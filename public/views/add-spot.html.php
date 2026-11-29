@@ -29,7 +29,7 @@
 <main class="page form-container">
     <header class="auth-header"><span class="radar-status">● NOWE MIEJSCE</span><h1 id="add-spot-heading">Dodaj spot</h1><p class="text-muted">Podziel się ciekawą lokalizacją ze społecznością SpotScout.</p></header>
     <?php if ($errors !== []): ?><div class="content-card form-error" role="alert"><ul><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul></div><?php endif; ?>
-    <form action="/spot/add" method="post" enctype="multipart/form-data" class="form-stack">
+    <form action="/spot/add" method="post" enctype="multipart/form-data" class="form-stack" id="spot-add-form">
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <section class="content-card form-stack" aria-labelledby="spot-info-heading">
             <h2 id="spot-info-heading">Informacje o miejscu</h2>
@@ -39,21 +39,39 @@
         </section>
         <section class="content-card form-stack" aria-labelledby="coordinates-heading">
             <div class="form-row-between"><h2 id="coordinates-heading">Lokalizacja na mapie</h2><span class="badge">Wymagane</span></div>
-            <p class="text-muted">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" aria-label="Mapa wyboru lokalizacji"></div>
-            <input type="hidden" id="latitude" name="latitude" required><input type="hidden" id="longitude" name="longitude" required>
+            <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help spot-location-error"></div>
+            <p class="form-error" id="spot-location-error" role="alert" tabindex="-1" hidden>Wskaż lokalizację na mapie przed wysłaniem formularza.</p>
+            <input type="hidden" id="latitude" name="latitude"><input type="hidden" id="longitude" name="longitude">
         </section>
         <div class="hero-actions" style="justify-content:flex-end"><a class="btn btn-outline" href="/explore">Anuluj</a><button class="btn btn-primary" type="submit">Dodaj spot →</button></div>
     </form>
 </main>
 <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add is-active">+ Dodaj</a><a href="/profile" class="mobile-nav-item">Profil</a></nav>
-<footer class="page site-footer"><p>&copy; 2026 SpotScout.</p></footer>
+<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>
 <script>
 const map = L.map('spot-map').setView([52.1, 19.4], 6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
 let marker;
-map.on('click', event => { document.getElementById('latitude').value = event.latlng.lat.toFixed(8); document.getElementById('longitude').value = event.latlng.lng.toFixed(8); if (marker) marker.setLatLng(event.latlng); else marker = L.marker(event.latlng).addTo(map); });
+const latitudeInput = document.getElementById('latitude');
+const longitudeInput = document.getElementById('longitude');
+const locationError = document.getElementById('spot-location-error');
+const spotAddForm = document.getElementById('spot-add-form');
+map.on('click', event => {
+    latitudeInput.value = event.latlng.lat.toFixed(8);
+    longitudeInput.value = event.latlng.lng.toFixed(8);
+    locationError.hidden = true;
+    document.getElementById('spot-map').removeAttribute('aria-invalid');
+    if (marker) marker.setLatLng(event.latlng); else marker = L.marker(event.latlng).addTo(map);
+});
+spotAddForm.addEventListener('submit', event => {
+    if (latitudeInput.value !== '' && longitudeInput.value !== '') return;
+    event.preventDefault();
+    locationError.hidden = false;
+    document.getElementById('spot-map').setAttribute('aria-invalid', 'true');
+    locationError.focus();
+});
 </script>
 </body>
 </html>

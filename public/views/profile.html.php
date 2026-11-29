@@ -124,7 +124,7 @@
     </form>
 </dialog>
 <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add">+ Dodaj</a><a href="/profile" class="mobile-nav-item is-active">Profil</a></nav>
-<footer class="page site-footer"><p>&copy; 2026 SpotScout.</p></footer>
+<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="/js/theme.js" defer></script>
 <script>
 const bioDialog = document.getElementById('bio-dialog');
