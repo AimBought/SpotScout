@@ -10,8 +10,14 @@ use App\Repository\ReportRepository;
 
 final class ModeratorController extends AppController
 {
-    public function __construct(private SpotRepository $spots, private NotificationRepository $notifications, private ReportRepository $reports)
+    public function __construct(
+        private SpotRepository $spots,
+        private NotificationRepository $notifications,
+        private ReportRepository $reports,
+        array $sharedViewData,
+    )
     {
+        parent::__construct($sharedViewData);
     }
 
     public function index(): void

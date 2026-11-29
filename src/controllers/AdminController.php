@@ -16,8 +16,10 @@ final class AdminController extends AppController
         private SpotRepository $spots,
         private NotificationRepository $notifications,
         private ReportRepository $reports,
+        array $sharedViewData,
     )
     {
+        parent::__construct($sharedViewData);
     }
 
     public function index(): void
