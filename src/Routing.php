@@ -119,17 +119,24 @@ final class Routing
                 continue;
             }
 
-            $parameters = array_filter(
-                $matches,
-                static fn (int|string $key): bool => is_string($key),
-                ARRAY_FILTER_USE_KEY,
-            );
+            $parameters = [];
+            foreach ($matches as $key => $value) {
+                if (!is_string($key)) {
+                    continue;
+                }
 
-            $parameters = array_map(
-                static fn (string $value): int|string =>
-                    ctype_digit($value) ? (int) $value : $value,
-                $parameters,
-            );
+                $parameter = filter_var(
+                    $value,
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 1]],
+                );
+                if ($parameter === false) {
+                    http_response_code(400);
+                    return true;
+                }
+
+                $parameters[$key] = $parameter;
+            }
 
             $controllerTarget = $route['controller'];
             $controller = is_string($controllerTarget) ? new $controllerTarget() : $controllerTarget;
