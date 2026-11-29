@@ -1,6 +1,6 @@
-FROM php:8.3-fpm-alpine
+FROM php:8.3.37-fpm-alpine3.24
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.10.3 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
 
@@ -33,5 +33,8 @@ RUN { \
         echo 'post_max_size = 512M'; \
         echo 'max_file_uploads = 20'; \
     } > /usr/local/etc/php/conf.d/mealplanner.ini
+
+COPY composer.json ./
+RUN composer dump-autoload --no-interaction --optimize
 
 COPY . .

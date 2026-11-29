@@ -1,0 +1,9 @@
+.env
+.env.*
+.git
+.idea
+.vscode
+vendor
+node_modules
+public/uploads/*
+!public/uploads/.gitkeep
