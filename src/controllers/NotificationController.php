@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Database;
 use App\Repository\NotificationRepository;
 
 final class NotificationController extends AppController
 {
     private NotificationRepository $notifications;
 
-    public function __construct()
+    public function __construct(
+        NotificationRepository $notifications,
+        array $sharedViewData,
+    )
     {
-        $this->notifications = new NotificationRepository((new Database())->connect());
+        parent::__construct($sharedViewData);
+        $this->notifications = $notifications;
     }
 
     public function index(): void

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Database;
 use App\DTO\SpotInputDTO;
 use App\Repository\NotificationRepository;
 use App\Repository\SpotRepository;
@@ -18,12 +17,16 @@ final class SpotController extends AppController
     private NotificationRepository $notifications;
     private ReportRepository $reports;
 
-    public function __construct()
-    {
-        $database = (new Database())->connect();
-        $this->spots = new SpotRepository($database);
-        $this->notifications = new NotificationRepository($database);
-        $this->reports = new ReportRepository($database);
+    public function __construct(
+        SpotRepository $spots,
+        NotificationRepository $notifications,
+        ReportRepository $reports,
+        array $sharedViewData,
+    ) {
+        parent::__construct($sharedViewData);
+        $this->spots = $spots;
+        $this->notifications = $notifications;
+        $this->reports = $reports;
     }
 
     public function explore(): void

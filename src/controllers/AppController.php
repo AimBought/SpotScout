@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Database;
-use App\Repository\NotificationRepository;
-
 /**
  * Bazowy kontroler aplikacji SpotScout.
  *
@@ -15,6 +12,11 @@ use App\Repository\NotificationRepository;
  */
 abstract class AppController
 {
+    /** @param array{unreadNotifications: array, unreadNotificationCount: int} $sharedViewData */
+    public function __construct(protected array $sharedViewData)
+    {
+    }
+
     protected function isPost(): bool
     {
         return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
@@ -84,16 +86,7 @@ abstract class AppController
     protected function render(string $template, array $variables = []): void
     {
         $variables['csrfToken'] ??= $this->csrfToken();
-        if (!array_key_exists('unreadNotifications', $variables)) {
-            $variables['unreadNotifications'] = [];
-            $variables['unreadNotificationCount'] = 0;
-            if (isset($_SESSION['user_id'])) {
-                $notificationRepository = new NotificationRepository((new Database())->connect());
-                $userId = (int) $_SESSION['user_id'];
-                $variables['unreadNotifications'] = $notificationRepository->findUnreadByUserId($userId);
-                $variables['unreadNotificationCount'] = $notificationRepository->countUnreadByUserId($userId);
-            }
-        }
+        $variables += $this->sharedViewData;
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';
 

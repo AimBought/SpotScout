@@ -20,7 +20,9 @@ final class SecurityController extends AppController
         private UserRepository $users,
         private MailService $mailService,
         private SpotRepository $spots,
+        array $sharedViewData,
     ) {
+        parent::__construct($sharedViewData);
     }
 
     /**

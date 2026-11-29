@@ -12,8 +12,9 @@ use App\Repository\SpotRepository;
  */
 final class DefaultController extends AppController
 {
-    public function __construct(private SpotRepository $spots)
+    public function __construct(private SpotRepository $spots, array $sharedViewData)
     {
+        parent::__construct($sharedViewData);
     }
     /**
      * Wyświetla stronę główną (Welcome / Landing Page) z wyróżnionymi lokacjami

@@ -13,7 +13,9 @@ final class ProfileController extends AppController
     public function __construct(
         private UserRepository $users,
         private SpotRepository $spots,
+        array $sharedViewData,
     ) {
+        parent::__construct($sharedViewData);
     }
 
     public function index(): void
