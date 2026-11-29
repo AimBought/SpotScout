@@ -193,8 +193,8 @@
                 <section class="content-card contribute-card" aria-labelledby="contribute-heading">
                     <h2 id="contribute-heading">Contribute photos</h2>
                     <p class="text-muted">Możesz mieć maksymalnie 5 własnych zdjęć przy tym spocie (pozostało: <?= max(0, 5 - $ownImageCount) ?>). Zdjęcia zostaną opublikowane po akceptacji moderatora; zdjęcia administratora pojawią się od razu.</p>
-                    <?php if ($contributionSuccess !== null): ?><p class="form-success"><?= htmlspecialchars($contributionSuccess, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
-                    <?php if ($contributionError !== null): ?><p class="form-error"><?= htmlspecialchars($contributionError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+                    <?php if ($contributionSuccess !== null): ?><p class="form-success" role="status"><?= htmlspecialchars($contributionSuccess, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+                    <?php if ($contributionError !== null): ?><p class="form-error" role="alert"><?= htmlspecialchars($contributionError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                     <?php if ($ownUnpublishedImages !== []): ?>
                         <div class="own-pending-photo-list" aria-label="Status Twoich zdjęć">
                             <?php foreach ($ownUnpublishedImages as $image): ?>
@@ -218,7 +218,7 @@
     </article>
 </main>
 <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add">+ Dodaj</a><a href="/profile" class="mobile-nav-item">Profil</a></nav>
-<footer class="page site-footer"><p>&copy; 2026 SpotScout.</p></footer>
+<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>
 <script src="/js/upvotes.js" defer></script>
