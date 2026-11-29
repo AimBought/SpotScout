@@ -1,3 +1,9 @@
+INSERT INTO categories (name)
+VALUES ('Abandoned'), ('Ruins'), ('Underground'), ('Water'), ('Forest'), ('Mountains'),
+       ('Interior'), ('Street'), ('Rural'), ('Architecture'), ('Industrial'), ('Urban'),
+       ('Nature'), ('Drone'), ('Night')
+ON CONFLICT (name) DO NOTHING;
+
 WITH sample_data AS (
     SELECT
         number,
@@ -24,21 +30,28 @@ WITH sample_data AS (
         latitude,
         longitude
     FROM sample_data
-)
-INSERT INTO spots (title, description, status, latitude, longitude, category, image_path, user_id)
+), inserted_spots AS (
+INSERT INTO spots (title, description, status, latitude, longitude, image_path, user_id)
 SELECT
     named_data.title,
     'Testowy spot SpotScout dodany do sprawdzenia paginacji w Explore.',
     'approved',
     named_data.latitude,
     named_data.longitude,
-    jsonb_build_array(named_data.category)::TEXT,
     NULL,
     NULL
 FROM named_data
 WHERE NOT EXISTS (
     SELECT 1 FROM spots existing WHERE existing.title = named_data.title
-);
+)
+RETURNING id, title
+)
+INSERT INTO spot_categories (spot_id, category_id)
+SELECT inserted_spots.id, categories.id
+FROM inserted_spots
+JOIN named_data ON named_data.title = inserted_spots.title
+JOIN categories ON categories.name = named_data.category
+ON CONFLICT (spot_id, category_id) DO NOTHING;
 
 SELECT COUNT(*) AS test_spot_count
 FROM spots
