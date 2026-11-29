@@ -32,6 +32,11 @@ RUN { \
         echo 'upload_max_filesize = 512M'; \
         echo 'post_max_size = 512M'; \
         echo 'max_file_uploads = 20'; \
+        echo 'display_errors = Off'; \
+        echo 'display_startup_errors = Off'; \
+        echo 'log_errors = On'; \
+        echo 'error_reporting = E_ALL'; \
+        echo 'error_log = /proc/self/fd/2'; \
     } > /usr/local/etc/php/conf.d/mealplanner.ini
 
 COPY composer.json ./

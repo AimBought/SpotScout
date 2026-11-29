@@ -21,6 +21,27 @@ use App\Service\MailService;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+ob_start();
+set_exception_handler(static function (Throwable $exception): void {
+    error_log(sprintf(
+        '[SpotScout] Uncaught %s: %s in %s:%d',
+        $exception::class,
+        $exception->getMessage(),
+        $exception->getFile(),
+        $exception->getLine(),
+    ));
+
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=UTF-8');
+    }
+
+    require dirname(__DIR__) . '/public/views/server-error.html.php';
+});
+
 $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && $_SERVER['HTTPS'] !== 'off';
 session_set_cookie_params([
     'httponly' => true,
