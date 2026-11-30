@@ -71,6 +71,39 @@ final class UserRepository
         return $role === false ? null : (string) $role;
     }
 
+    public function promoteFirstAdminByEmail(string $email): void
+    {
+        $this->database->beginTransaction();
+
+        try {
+            $this->database->exec('LOCK TABLE users IN EXCLUSIVE MODE');
+            $adminCount = (int) $this->database
+                ->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+                ->fetchColumn();
+
+            if ($adminCount > 0) {
+                throw new \LogicException('An administrator account already exists.');
+            }
+
+            $statement = $this->database->prepare(
+                "UPDATE users SET role = 'admin' WHERE LOWER(email) = LOWER(:email) RETURNING id"
+            );
+            $statement->execute(['email' => $email]);
+
+            if ($statement->fetchColumn() === false) {
+                throw new \OutOfBoundsException('No account was found for this e-mail address.');
+            }
+
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
     public function updateAvatar(int $userId, string $path): void
     {
         $statement = $this->database->prepare('UPDATE users SET avatar_path = :avatar_path WHERE id = :id');

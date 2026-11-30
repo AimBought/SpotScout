@@ -36,6 +36,22 @@ Panel pgAdmin: http://localhost:5050
 
 Mailpit: http://localhost:8025
 
+## Pierwsze konto administratora
+
+Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
+
+1. Uruchom aplikację i zarejestruj konto pod adresem http://localhost:8080/register.
+2. W katalogu projektu uruchom polecenie, podając adres e-mail zarejestrowanego konta:
+
+   ```bash
+   docker compose exec php php bin/promote-first-admin.php admin@example.com
+   ```
+
+3. Zaloguj się na to konto. Panel administratora będzie dostępny w profilu.
+4. W panelu administratora możesz nadawać pozostałym kontom role `user`, `moderator` i `admin`.
+
+Polecenie działa tylko w CLI i tylko wtedy, gdy w bazie nie ma jeszcze administratora. Wymaga istniejącego konta; nie tworzy użytkownika ani nie ustawia hasła. Jeśli administrator już istnieje, kolejne konta można awansować z panelu administratora.
+
 PostgreSQL zapisuje dane w nazwanym wolumenie `pg-data`, a autoloader PHP w wolumenie `php-vendor`. Zwykłe `docker compose down` zachowuje dane. Nie używaj `docker compose down -v`, jeśli chcesz zachować bazę. Po pierwszym podłączeniu nowego wolumenu Postgres inicjalizuje pustą bazę; jeśli masz dane z wcześniejszego uruchomienia bez nazwanego wolumenu, zrób ich kopię i przenieś je przed przełączeniem.
 
 ## Struktura projektu
