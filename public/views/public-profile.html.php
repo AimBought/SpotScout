@@ -9,24 +9,8 @@ declare(strict_types=1);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=public-profiles-1">
-    <style>
-        .public-profile-header{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1.25rem;padding:clamp(1.25rem,3vw,2rem);margin-block:1.5rem;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius);box-shadow:var(--shadow-card)}
-        .public-profile-avatar{width:clamp(5rem,12vw,8rem);height:clamp(5rem,12vw,8rem);object-fit:cover;border:3px solid var(--color-border);border-radius:50%}
-        .public-profile-header-content{min-width:0}
-        .public-profile-header h1{margin:0 0 .75rem}
-        .public-profile-stats{display:flex;flex-wrap:wrap;gap:.65rem;margin-bottom:.8rem}
-        .public-profile-stat{display:inline-flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-background);color:var(--color-muted);font-size:.92rem}
-        .public-profile-stat svg{width:1.1rem;height:1.1rem;flex:none;color:var(--color-brand)}
-        .public-profile-stat strong{color:var(--color-text);font-size:1rem}
-        .public-profile-bio{margin:.85rem 0 0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
-        .public-profile-spots{margin-block:2rem}
-        .public-profile-spots h2{margin-bottom:1rem}
-        .public-profile-spots .spot-card-visual.has-image{background-size:contain;background-repeat:no-repeat;background-position:center;background-color:var(--color-background);min-height:15rem}
-        .public-profile-upvotes{margin:.35rem 0 0;color:var(--color-muted);font-size:.9rem}
-        .public-profile-empty{padding:1.25rem;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-surface);color:var(--color-muted)}
-        @media(max-width:34rem){.public-profile-header{grid-template-columns:1fr;text-align:center}.public-profile-avatar{margin-inline:auto}.public-profile-stats{justify-content:center}}
-    </style>
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -54,7 +38,7 @@ declare(strict_types=1);
                 <?php $imagePath = $spot->getPreviewImagePath() ?? '/images/featured-spot.svg'; ?>
                 <article class="spot-card">
                     <a href="/spot/details/<?= (int) $spot->getId() ?>" class="spot-card-link">
-                        <div class="spot-card-visual has-image" style="background-image:url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')">
+                        <div class="spot-card-visual has-image" style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')">
                             <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>
                         </div>
                         <div class="spot-card-body">

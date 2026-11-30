@@ -1,16 +1,6 @@
 <?php
 ?>
-<style>
-    .report-location-map{height:20rem;margin:.75rem 0 1rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);overflow:hidden}
-    .report-category-fieldset{min-width:0;margin:0;padding:.85rem;border:1px solid var(--color-border);border-radius:var(--radius-sm)}
-    .report-category-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.5rem}
-    .report-category-options label{display:flex!important;align-items:center;justify-content:flex-start;gap:.6rem;padding:.55rem .7rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);cursor:pointer}
-    .report-category-options input[type=checkbox]{width:1rem!important;height:1rem;flex:0 0 auto;margin:0}
-    .report-selected-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.7rem}
-    .report-selected-photos figure{margin:0;padding:.5rem;border:1px solid var(--color-border);border-radius:var(--radius-sm)}
-    .report-selected-photos img{display:block;width:100%;height:8rem;object-fit:cover;border-radius:.35rem}
-    .report-selected-photos figcaption{margin-top:.4rem;color:var(--color-muted);font-size:.85rem}
-</style>
+
 <?php
 $renderReportCard = static function (\App\Model\Report $report, bool $escalated = false) use ($csrfToken, $reportImages): void {
     $typeLabels = ['category' => 'Kategoria', 'location' => 'Lokalizacja', 'photo' => 'Zdjęcie', 'delete' => 'Usunięcie spotu'];

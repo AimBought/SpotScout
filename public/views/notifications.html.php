@@ -9,19 +9,8 @@ declare(strict_types=1);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=full-notifications-1">
-    <style>
-        .notifications-page { max-width: 54rem; margin-inline: auto; }
-        .notifications-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: var(--space-3); }
-        .notifications-list { display: grid; gap: .8rem; }
-        .notification-full-item { padding: 1.1rem 1.25rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); box-shadow: var(--shadow-card); overflow-wrap: anywhere; }
-        .notification-full-item.is-unread { border-left: 4px solid var(--color-brand); }
-        .notification-full-message { margin: 0; white-space: pre-wrap; line-height: 1.65; }
-        .notification-full-meta { display: flex; justify-content: space-between; gap: .75rem; align-items: center; margin-top: .8rem; color: var(--color-muted); font-size: .85rem; }
-        .notification-read-state { color: var(--color-brand); font-size: .75rem; font-weight: 700; text-transform: uppercase; }
-        .notifications-actions { display: flex; align-items: center; gap: .75rem; }
-        .notifications-empty { padding: 1.25rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-muted); }
-    </style>
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>

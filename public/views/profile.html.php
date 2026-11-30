@@ -5,33 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=profile-stats-modal-1">
-    <style>
-        .profile-avatar{width:8rem;height:8rem;object-fit:cover;border-radius:50%;border:4px solid var(--color-surface);box-shadow:var(--shadow-card)}
-        .profile-avatar-trigger{display:block;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer;line-height:0}
-        .profile-avatar-trigger:focus-visible{outline:3px solid var(--color-brand);outline-offset:4px}
-        .profile-panel-links{display:flex;align-items:center;justify-content:flex-end;gap:.65rem;flex-wrap:wrap}
-        .profile-alert{padding:var(--space-2);border-radius:var(--radius-sm);background:var(--color-surface);border:1px solid var(--color-border);margin-bottom:var(--space-2)}
-        .profile-spots .spot-card-link{display:flex;flex-direction:column;height:100%;color:inherit}
-        .profile-spots .spot-card-visual.has-image{background-size:cover;background-position:center;min-height:13rem}
-        .avatar-dialog{width:min(92vw,30rem);border:1px solid var(--color-border);border-radius:var(--radius);padding:var(--space-3);background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-card)}
-        .avatar-dialog::backdrop{background:rgba(15,23,42,.68)}
-        .avatar-dialog h2{margin-top:0}
-        .avatar-crop-canvas{display:block;width:min(100%,20rem);aspect-ratio:1;margin:var(--space-2) auto;background:var(--color-background);border:1px solid var(--color-border);border-radius:var(--radius-sm);touch-action:none;cursor:grab}
-        .avatar-crop-canvas:active{cursor:grabbing}
-        .avatar-zoom{display:grid;gap:.4rem;margin-bottom:var(--space-2)}
-        .avatar-dialog-actions{display:flex;justify-content:flex-end;gap:var(--space-1);flex-wrap:wrap}
-        .profile-stats{display:flex;flex-wrap:wrap;gap:.65rem;margin:1rem 0}
-        .profile-stat{display:inline-flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-background);color:var(--color-muted);font-size:.92rem}
-        .profile-stat svg{width:1.1rem;height:1.1rem;flex:none;color:var(--color-brand)}
-        .profile-stat strong{color:var(--color-text);font-size:1rem}
-        .profile-bio-row{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-top:1rem}
-        .profile-bio-row p{margin:0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
-        .profile-bio-form{display:grid;gap:.65rem}
-        .profile-bio-dialog{width:min(92vw,36rem)}
-        .profile-bio-form label{font-weight:700}
-        .profile-bio-form textarea{width:100%;min-height:7rem;padding:.8rem .9rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-background);color:var(--color-text);font:inherit;line-height:1.5;resize:vertical}
-    </style>
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -45,7 +20,7 @@
                 <button class="profile-avatar-trigger" id="open-avatar-editor" type="button" aria-label="Zmień awatar użytkownika">
                     <img class="profile-avatar" src="<?= htmlspecialchars($user->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
                 </button>
-                <div><h1 id="profile-name" style="margin-bottom:.15rem"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted" style="margin:0"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
+                <div><h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
             </div>
             <div class="profile-panel-links">
                 <?php if (($_SESSION['user_role'] ?? null) === 'admin'): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
@@ -62,14 +37,14 @@
             <button class="btn btn-outline" id="open-bio-editor" type="button">Edytuj opis</button>
         </div>
     </section>
-    <section aria-labelledby="my-spots-heading" style="margin-bottom:var(--space-4)">
-        <header class="feed-header"><div><h2 id="my-spots-heading" style="margin:0">Moje spoty (<?= count($spots) ?>)</h2><p class="text-muted">Miejsca dodane przez Ciebie.</p></div><a class="btn btn-outline" href="/spot/add">+ Dodaj spot</a></header>
+    <section class="profile-section" aria-labelledby="my-spots-heading">
+        <header class="feed-header"><div><h2 class="profile-section-heading" id="my-spots-heading">Moje spoty (<?= count($spots) ?>)</h2><p class="text-muted">Miejsca dodane przez Ciebie.</p></div><a class="btn btn-outline" href="/spot/add">+ Dodaj spot</a></header>
         <?php if ($spots === []): ?><p class="content-card text-muted">Nie dodałeś jeszcze żadnego spotu.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($spots as $spot): ?>
                 <?php $imagePath = $spot->getPreviewImagePath() ?? '/images/featured-spot.svg'; ?>
                 <article class="spot-card"><a href="/spot/details/<?= (int) $spot->getId() ?>" class="spot-card-link">
-                    <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="background-image:url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>><?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?></div>
+                    <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>><?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?></div>
                     <div class="spot-card-body"><div class="spot-card-title-row"><h3 class="spot-title-link"><?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?></h3></div><p class="spot-meta"><?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?><?= htmlspecialchars(number_format($spot->getLatitude(), 5, '.', '') . ', ' . number_format($spot->getLongitude(), 5, '.', ''), ENT_QUOTES, 'UTF-8') ?><?php else: ?>Brak współrzędnych<?php endif; ?></p><footer class="spot-card-footer"><span class="light-tag">Zobacz szczegóły</span><span class="details-link">👍 <?= $spot->getUpvoteCount() ?> · Otwórz →</span></footer></div>
                 </a>
                 <?php if ($spot->getStatus() === 'pending'): ?><p class="spot-status-badge status-pending">Oczekuje na weryfikację</p><?php elseif ($spot->getStatus() === 'rejected'): ?><p class="spot-status-badge status-rejected">Odrzucony</p><?php elseif ($spot->getStatus() === 'approved'): ?><p class="spot-status-badge status-approved">Zatwierdzony</p><?php endif; ?>
@@ -82,14 +57,14 @@
             <?php endforeach; ?>
         </div>
     </section>
-    <section class="profile-saved-spots" aria-labelledby="saved-spots-heading" style="margin-bottom:var(--space-4)">
-        <header class="feed-header"><div><h2 id="saved-spots-heading" style="margin:0">Saved spots (<?= count($bookmarkedSpots) ?>)</h2><p class="text-muted">Lokacje, które zapisałeś na później.</p></div></header>
+    <section class="profile-saved-spots profile-section" aria-labelledby="saved-spots-heading">
+        <header class="feed-header"><div><h2 class="profile-section-heading" id="saved-spots-heading">Saved spots (<?= count($bookmarkedSpots) ?>)</h2><p class="text-muted">Lokacje, które zapisałeś na później.</p></div></header>
         <?php if ($bookmarkedSpots === []): ?><p class="content-card text-muted">Nie masz jeszcze zapisanych spotów. Użyj ikony zakładki na kafelku lub stronie spotu.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($bookmarkedSpots as $spot): ?>
                 <?php $imagePath = $spot->getPreviewImagePath() ?? '/images/featured-spot.svg'; ?>
                 <article class="spot-card"><a href="/spot/details/<?= (int) $spot->getId() ?>" class="spot-card-link">
-                    <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="background-image:url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>><?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?></div>
+                    <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>><?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?></div>
                     <div class="spot-card-body"><div class="spot-card-title-row"><h3 class="spot-title-link"><?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?></h3></div><p class="spot-meta"><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p><footer class="spot-card-footer"><span class="light-tag">Szczegóły</span><span class="details-link">Otwórz →</span></footer></div>
                 </a>
                 <form class="spot-bookmark-form" action="/spot/bookmark/<?= (int) $spot->getId() ?>" method="post">
