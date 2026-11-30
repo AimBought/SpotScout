@@ -31,7 +31,24 @@ abstract class AppController
     protected function requireLogin(): void
     {
         if (!isset($_SESSION['user_id'])) {
-            $this->redirect('/login');
+            http_response_code(401);
+            if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['error' => 'Authentication required.'], JSON_THROW_ON_ERROR);
+                exit;
+            }
+
+            $this->render('forbidden', [
+                'pageTitle' => 'Logowanie wymagane | SpotScout',
+                'statusCode' => 401,
+                'errorHeading' => 'Zaloguj się, aby kontynuować',
+                'errorMessage' => 'Ta funkcja jest dostępna po zalogowaniu.',
+                'homeUrl' => '/login',
+                'homeLabel' => 'Zaloguj się',
+                'secondaryUrl' => '/register',
+                'secondaryLabel' => 'Utwórz konto',
+            ]);
+            exit;
         }
     }
 
