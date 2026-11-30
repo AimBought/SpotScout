@@ -71,7 +71,6 @@ $securityController = new SecurityController($userRepository, $mailService, $spo
 $defaultController = new DefaultController($spotRepository, $sharedViewData);
 
 $routing->get('/', $defaultController, 'index');
-$routing->get('/about', $defaultController, 'about');
 $routing->get('/login', $securityController, 'login');
 $routing->post('/login', $securityController, 'login');
 $routing->get('/register', $securityController, 'register');

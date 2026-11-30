@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
 
 </head>
 <body>
@@ -25,6 +25,7 @@
             <div class="profile-panel-links">
                 <?php if (($_SESSION['user_role'] ?? null) === 'admin'): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
                 <?php if (($_SESSION['user_role'] ?? null) === 'moderator'): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
+                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Wyloguj się</span></button></form>
             </div>
         </div>
         <p class="text-muted">Kliknij zdjęcie profilowe, aby wybrać i wykadrować nowy awatar.</p>
@@ -98,7 +99,11 @@
         <div class="avatar-dialog-actions"><button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button><button class="btn btn-primary" type="submit">Zapisz opis</button></div>
     </form>
 </dialog>
-<nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add">+ Dodaj</a><a href="/profile" class="mobile-nav-item is-active">Profil</a></nav>
+<nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
+    <a href="/explore" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Explore</span></a>
+    <a href="/spot/add" class="mobile-nav-item mobile-nav-add" aria-label="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="mobile-nav-label">Dodaj</span></a>
+    <a href="/profile" class="mobile-nav-item is-active" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
+</nav>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="/js/theme.js" defer></script>
 <script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
