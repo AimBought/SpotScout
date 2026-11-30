@@ -62,6 +62,15 @@ final class UserRepository
         );
     }
 
+    public function findRoleById(int $userId): ?string
+    {
+        $statement = $this->database->prepare('SELECT role FROM users WHERE id = :id');
+        $statement->execute(['id' => $userId]);
+        $role = $statement->fetchColumn();
+
+        return $role === false ? null : (string) $role;
+    }
+
     public function updateAvatar(int $userId, string $path): void
     {
         $statement = $this->database->prepare('UPDATE users SET avatar_path = :avatar_path WHERE id = :id');
