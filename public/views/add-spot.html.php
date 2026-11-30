@@ -6,7 +6,7 @@
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
 
 </head>
 <body>
@@ -31,7 +31,11 @@
         <div class="hero-actions hero-actions-end"><a class="btn btn-outline" href="/explore">Anuluj</a><button class="btn btn-primary" type="submit">Dodaj spot →</button></div>
     </form>
 </main>
-<nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add is-active">+ Dodaj</a><a href="/profile" class="mobile-nav-item">Profil</a></nav>
+<nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
+    <a href="/explore" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Explore</span></a>
+    <a href="/spot/add" class="mobile-nav-item mobile-nav-add is-active" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="mobile-nav-label">Dodaj</span></a>
+    <a href="/profile" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
+</nav>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>

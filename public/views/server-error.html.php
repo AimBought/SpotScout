@@ -9,7 +9,7 @@ declare(strict_types=1);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Błąd serwera | SpotScout</title>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
 </head>
 <body>
     <main class="page auth-wrapper">

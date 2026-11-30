@@ -80,7 +80,9 @@
                     <li>
                         <form action="/logout" method="post" class="logout-form">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            <button type="submit" class="logout-link">Log out</button>
+                            <button type="submit" class="logout-link" aria-label="Wyloguj się" title="Wyloguj się">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
+                            </button>
                         </form>
                     </li>
                 <?php else: ?>
