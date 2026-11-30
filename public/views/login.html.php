@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=split-image-blend-1">
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
 </head>
 <body class="split-screen-body">
     <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -42,7 +42,7 @@
                         </div>
                         <button type="submit" class="btn btn-primary btn-block">Log In <span aria-hidden="true">→</span></button>
                     </form>
-                    <footer class="auth-footer"><p style="margin:0">Don't have an account? <a href="/register"><strong>Sign up</strong></a></p></footer>
+                    <footer class="auth-footer"><p>Don't have an account? <a href="/register"><strong>Sign up</strong></a></p></footer>
                 </section>
             </div>
             <footer class="split-footer"><a href="/">← Back to SpotScout</a></footer>

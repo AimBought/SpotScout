@@ -5,21 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=spot-layout-fix-2">
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-        .admin-table-wrap{overflow-x:auto}
-        .admin-table{width:100%;border-collapse:collapse;min-width:38rem}
-        .admin-table th,.admin-table td{padding:.85rem 1rem;border-bottom:1px solid var(--color-border);text-align:left;vertical-align:middle}
-        .admin-table th{color:var(--color-muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
-        .admin-role-form{display:flex;align-items:center;gap:.5rem;margin:0}
-        .admin-role-form select{min-width:9rem}
-        .admin-tabs{display:flex;gap:.5rem;margin-bottom:var(--space-2);border-bottom:1px solid var(--color-border)}
-        .admin-tab{display:inline-flex;padding:.75rem 1rem;border-bottom:3px solid transparent;color:var(--color-muted);font-weight:700;text-decoration:none}
-        .admin-tab:hover,.admin-tab[aria-current="page"]{color:var(--color-brand);border-bottom-color:var(--color-brand)}
-        .reports-grid{display:grid;gap:1rem}.report-card{padding:1.25rem;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-surface)}.report-card h3{margin:.2rem 0}.report-actions{display:grid;gap:.75rem;margin-top:1rem}.report-actions label{display:grid;gap:.35rem}.report-photo-option{display:flex;align-items:center;gap:.6rem}.report-photo-option img{width:72px;height:54px;object-fit:cover;border-radius:.4rem}.report-actions textarea{min-height:5rem}.report-actions .btn-danger{background:#fff1f0;color:#b42318;border:1px solid #fda29b}
-    </style>
+
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>

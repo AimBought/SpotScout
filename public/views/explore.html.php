@@ -6,29 +6,8 @@
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="/css/style.css?v=explore-upvote-ajax-2">
-    <style>
-        #explore-map{height:380px;border:1px solid var(--color-border);border-radius:var(--radius);margin-block:var(--space-2)}
-        .spot-card-link{display:flex;flex-direction:column;height:100%;color:inherit}
-        .spot-card-link:hover{color:inherit}
-        .spot-card-visual.has-image{background-size:cover;background-position:center;min-height:13rem}
-        .empty-spots{padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-muted)}
-        .leaflet-popup-content a{color:var(--color-brand);font-weight:700}
-        .spot-author-avatar{width:24px;height:24px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:.4rem}
-        .spot-card .spot-card-vote { position:absolute; z-index:3; top:.75rem; right:4rem; display:grid; justify-items:center; gap:.2rem; }
-        .spot-upvote-count { padding:.08rem .38rem; border-radius:999px; background:var(--color-surface); color:var(--color-text); font-size:.75rem; font-weight:700; line-height:1.3; box-shadow:0 2px 8px rgba(15,23,42,.2); }
-        .spot-card-author-link{display:inline-flex;align-items:center;align-self:flex-start;gap:.4rem;margin:0 var(--space-2) var(--space-2);color:var(--color-muted);font-size:.9rem;font-weight:600}
-        .spot-card-author-link:hover{color:var(--color-brand)}
-        .explore-pagination{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:1.25rem 0 0;padding:1rem 1.1rem;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-surface)}
-        .explore-pagination[hidden]{display:none}
-        .explore-page-size,.explore-page-controls{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
-        .explore-pagination select{min-height:2.5rem;padding:.45rem .7rem;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-background);color:var(--color-text);font:inherit}
-        .explore-pagination button{min-width:2.5rem;min-height:2.5rem;padding:.4rem .75rem;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:var(--color-background);color:var(--color-text);font:inherit;font-weight:700;cursor:pointer}
-        .explore-pagination button:hover:not(:disabled),.explore-pagination button[aria-current="page"]{border-color:var(--color-brand);background:var(--color-brand);color:#fff}
-        .explore-pagination button:disabled{opacity:.45;cursor:not-allowed}
-        .explore-pagination-status{margin:0;color:var(--color-muted)}
-        @media (min-width:48rem){.explore-layout{grid-template-columns:minmax(0,1fr)}.feed-column{min-width:0}.spots-grid{grid-template-columns:repeat(auto-fill,minmax(18rem,1fr))}#explore-map{height:min(52vh,520px)}}
-    </style>
+    <link rel="stylesheet" href="/css/style.css?v=design-system-2">
+
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -50,7 +29,7 @@
                 <?php $hasUpvoted = in_array((int) $spot->getId(), $upvotedSpotIds, true); ?>
                 <article class="spot-card"<?= $spotIndex++ >= 10 ? ' hidden' : '' ?> data-spot-id="<?= (int) $spot->getId() ?>" data-id="<?= (int) $spot->getId() ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>" data-upvotes="<?= $spot->getUpvoteCount() ?>" data-lat="<?= $spot->getLatitude() === null ? '' : htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-lng="<?= $spot->getLongitude() === null ? '' : htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>">
                     <a class="spot-card-link" href="/spot/details/<?= (int) $spot->getId() ?>">
-                        <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="background-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>>
+                        <div class="spot-card-visual<?= $imagePath !== null ? ' has-image' : '' ?>"<?php if ($imagePath !== null): ?> style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')"<?php endif; ?>>
                             <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>
                         </div>
                         <div class="spot-card-body"><div class="spot-card-title-row"><h2 class="spot-title-link"><?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?></h2></div>
