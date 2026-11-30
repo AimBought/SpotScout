@@ -53,6 +53,17 @@ session_start();
 $routing = new Routing();
 $database = (new Database())->connect();
 $userRepository = new UserRepository($database);
+if (isset($_SESSION['user_id'])) {
+    $sessionUserId = (int) $_SESSION['user_id'];
+    $currentRole = $userRepository->findRoleById($sessionUserId);
+
+    if ($currentRole === null) {
+        unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_avatar_path'], $_SESSION['user_role']);
+        session_regenerate_id(true);
+    } else {
+        $_SESSION['user_role'] = $currentRole;
+    }
+}
 $spotRepository = new SpotRepository($database);
 $notificationRepository = new NotificationRepository($database);
 $reportRepository = new ReportRepository($database);
