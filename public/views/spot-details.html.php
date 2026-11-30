@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script>(function(){var t=localStorage.getItem('theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);})();</script>
+    <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="/css/style.css?v=spot-upvote-layer-1">
     <style>.spot-hero-banner.has-image{background-image:linear-gradient(90deg,rgba(15,23,42,.9),rgba(15,23,42,.35)),url('<?= htmlspecialchars($spot->getPreviewImagePath() ?? '/images/featured-spot.svg', ENT_QUOTES, 'UTF-8') ?>');background-size:cover;background-position:center}.spot-hero-banner h1{margin-top:var(--space-1)}.spot-hero-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}.spot-author{color:#cbd5e1;display:inline-flex;align-items:center;gap:.5rem;line-height:1.4}.spot-created-at{white-space:nowrap;line-height:1.4}.spot-author-avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:0 0 32px}.spot-gallery{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--space-2)}.spot-gallery img{width:100%;max-height:32rem;object-fit:contain;border-radius:var(--radius-sm);background:var(--color-background);cursor:zoom-in}.gallery-control{min-width:2.75rem}.spot-gallery-delete-form{position:absolute;top:.75rem;right:4.75rem;margin:0;z-index:1}.spot-gallery-delete{width:2.75rem;height:2.75rem;display:grid;place-items:center;border:1px solid #fda29b;border-radius:50%;background:#fff1f0;color:#b42318;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.22)}.spot-gallery-delete:hover{background:#fee4e2}.gallery-contributor{margin:.6rem 0 0;color:var(--color-muted);font-size:.9rem}.gallery-image-status:empty{display:none}.own-pending-photo-list{display:grid;gap:.65rem}.own-pending-photo-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.65rem .8rem;border:1px solid var(--color-border);border-radius:var(--radius-sm)}.own-pending-photo-row p{margin:0;color:var(--color-muted)}.own-pending-photo-row .spot-gallery-delete{position:static;width:2.4rem;height:2.4rem;box-shadow:none}#spot-location-map{height:360px;border:1px solid var(--color-border);border-radius:var(--radius)}.spot-lightbox{width:100vw;height:100vh;max-width:none;max-height:none;padding:3rem;border:0;background:rgba(3,7,18,.96);color:#fff}.spot-lightbox::backdrop{background:rgba(3,7,18,.96)}.spot-lightbox img{display:block;width:100%;height:100%;object-fit:contain}.spot-lightbox-close{position:absolute;top:1rem;right:1rem;color:#fff;background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.4)}.spot-report-dialog{width:min(34rem,calc(100vw - 2rem));border:1px solid var(--color-border);border-radius:var(--radius);padding:0;background:var(--color-surface);color:var(--color-text);box-shadow:0 1rem 3rem rgba(0,0,0,.35)}.spot-report-dialog::backdrop{background:rgba(3,7,18,.72)}.spot-report-form{display:grid;gap:.75rem;padding:1.5rem}.spot-report-form h2{margin:0 2rem .5rem 0}.spot-report-form label{font-weight:700}.spot-report-form textarea{resize:vertical}.spot-report-close{position:absolute;top:.75rem;right:.75rem;width:2.25rem;height:2.25rem;border:0;border-radius:50%;background:transparent;color:inherit;font-size:1.5rem;cursor:pointer}.spot-report-trigger{margin:.75rem 0}#report-location-map{height:18rem;border:1px solid var(--color-border);border-radius:var(--radius-sm)}#report-location-picker[hidden]{display:none}.report-submitted{padding:.8rem 1rem;border-radius:var(--radius-sm);background:var(--color-surface);color:var(--color-brand)}@media(max-width:600px){.spot-gallery{grid-template-columns:2.75rem minmax(0,1fr) 2.75rem;gap:.5rem}.spot-lightbox{padding:3.5rem .5rem .5rem}}</style>
@@ -222,109 +222,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>
 <script src="/js/upvotes.js" defer></script>
-<script>
-const reportDialog = document.getElementById('report-dialog');
-const deleteSpotDialog = document.getElementById('delete-spot-dialog');
-document.getElementById('open-delete-spot')?.addEventListener('click', () => deleteSpotDialog.showModal());
-document.getElementById('close-delete-spot')?.addEventListener('click', () => deleteSpotDialog.close());
-let reportLocationMap = null;
-let reportLocationMarker = null;
-const reportTypeSelect = document.getElementById('report-type');
-const reportLocationPicker = document.getElementById('report-location-picker');
-const reportPhotoPicker = document.getElementById('report-photo-picker');
-function initReportLocationMap() {
-    if (reportLocationMap) { reportLocationMap.invalidateSize(); return; }
-    const originalLat = <?= json_encode($spot->getLatitude(), JSON_THROW_ON_ERROR) ?>;
-    const originalLng = <?= json_encode($spot->getLongitude(), JSON_THROW_ON_ERROR) ?>;
-    const initialCenter = originalLat !== null && originalLng !== null ? [originalLat, originalLng] : [52.2297, 21.0122];
-    reportLocationMap = L.map('report-location-map').setView(initialCenter, 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(reportLocationMap);
-    if (originalLat !== null && originalLng !== null) L.marker(initialCenter).addTo(reportLocationMap).bindPopup('Obecna lokalizacja');
-    reportLocationMap.on('click', event => {
-        const {lat, lng} = event.latlng;
-        document.getElementById('report-proposed-latitude').value = lat.toFixed(8);
-        document.getElementById('report-proposed-longitude').value = lng.toFixed(8);
-        if (reportLocationMarker) reportLocationMarker.setLatLng(event.latlng);
-        else reportLocationMarker = L.marker(event.latlng).addTo(reportLocationMap);
-    });
-}
-document.getElementById('open-report-dialog')?.addEventListener('click', () => reportDialog.showModal());
-document.getElementById('close-report-dialog')?.addEventListener('click', () => reportDialog.close());
-reportTypeSelect?.addEventListener('change', () => {
-    const isLocationReport = reportTypeSelect.value === 'location';
-    const isPhotoReport = reportTypeSelect.value === 'photo';
-    reportLocationPicker.hidden = !isLocationReport;
-    reportPhotoPicker.hidden = !isPhotoReport;
-    document.getElementById('report-proposed-latitude').required = isLocationReport;
-    document.getElementById('report-proposed-longitude').required = isLocationReport;
-    if (isLocationReport) requestAnimationFrame(initReportLocationMap);
-});
-document.querySelector('.spot-report-form')?.addEventListener('submit', event => {
-    if (reportTypeSelect.value === 'location'
-        && (!document.getElementById('report-proposed-latitude').value || !document.getElementById('report-proposed-longitude').value)) {
-        event.preventDefault();
-        alert('Zaznacz proponowaną lokalizację na mapie.');
-        return;
-    }
-    if (reportTypeSelect.value === 'photo' && reportPhotoPicker.querySelectorAll('input[name="photo_keys[]"]:checked').length === 0) {
-        event.preventDefault();
-        alert('Zaznacz przynajmniej jedno zdjęcie.');
-    }
-});
-<?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-const locationMap = L.map('spot-location-map').setView([<?= json_encode($spot->getLatitude(), JSON_THROW_ON_ERROR) ?>, <?= json_encode($spot->getLongitude(), JSON_THROW_ON_ERROR) ?>], 15);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(locationMap);
-L.marker([<?= json_encode($spot->getLatitude(), JSON_THROW_ON_ERROR) ?>, <?= json_encode($spot->getLongitude(), JSON_THROW_ON_ERROR) ?>]).addTo(locationMap).bindPopup(<?= json_encode($spot->getTitle(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>);
-<?php endif; ?>
-<?php if ($images !== []): ?>
-const galleryImages = <?= json_encode($displayImages, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;
-let galleryIndex = 0;
-const galleryImage = document.getElementById('gallery-image');
-const lightbox = document.getElementById('spot-lightbox');
-function showGalleryImage(index) {
-    galleryIndex = (index + galleryImages.length) % galleryImages.length;
-    const image = galleryImages[galleryIndex];
-    galleryImage.src = image.path;
-    document.getElementById('gallery-current').textContent = String(galleryIndex + 1);
-    const contributor = document.getElementById('gallery-contributor');
-    contributor.replaceChildren(document.createTextNode('Dodano przez '));
-    if (image.contributor_user_id !== null) {
-        const contributorLink = document.createElement('a');
-        contributorLink.href = `/users/${Number(image.contributor_user_id)}`;
-        contributorLink.textContent = image.author_name || 'Użytkownik';
-        contributor.appendChild(contributorLink);
-    } else {
-        contributor.appendChild(document.createTextNode(image.author_name || 'Użytkownik'));
-    }
-    document.getElementById('gallery-image-status').textContent = image.status === 'pending' ? 'Oczekuje na weryfikację' : (image.status === 'rejected' ? 'Zdjęcie odrzucone' : '');}
-function updateGalleryDeleteButton() {
-    const deleteForm = document.getElementById('delete-gallery-photo-form');
-    if (!deleteForm) return;
-    const image = galleryImages[galleryIndex];
-    const spotOwner = <?= json_encode($currentUserId !== null && $spot->getUserId() === $currentUserId) ?>;
-    const moderator = <?= json_encode(in_array($currentUserRole, ['admin', 'moderator'], true)) ?>;
-    const userId = <?= json_encode($currentUserId) ?>;
-    const photoAuthorId = image.contributor_user_id === null ? null : Number(image.contributor_user_id);
-    deleteForm.hidden = !(spotOwner || moderator || photoAuthorId === userId);
-    document.getElementById('gallery-photo-key').value = image.is_cover ? 'cover' : String(image.image_id);
-    const reasonInput = deleteForm.querySelector('.gallery-delete-reason');
-    if (reasonInput) reasonInput.required = moderator && !spotOwner;
-}
-const galleryDeleteDialog = document.getElementById('gallery-delete-dialog');
-document.getElementById('open-gallery-delete')?.addEventListener('click', event => {
-    if (event.currentTarget.type === 'button' && galleryDeleteDialog) galleryDeleteDialog.showModal();
-});
-document.getElementById('cancel-gallery-delete')?.addEventListener('click', () => galleryDeleteDialog?.close());
-showGalleryImage(0);
-updateGalleryDeleteButton();
-galleryImage.addEventListener('click', () => { document.getElementById('spot-lightbox-image').src = galleryImages[galleryIndex].path; lightbox.showModal(); });
-document.getElementById('spot-lightbox-close').addEventListener('click', () => lightbox.close());
-lightbox.addEventListener('click', event => { if (event.target === lightbox) lightbox.close(); });
-if (galleryImages.length > 1) {
-    document.getElementById('gallery-previous').addEventListener('click', () => { showGalleryImage(galleryIndex - 1); updateGalleryDeleteButton(); });
-    document.getElementById('gallery-next').addEventListener('click', () => { showGalleryImage(galleryIndex + 1); updateGalleryDeleteButton(); });
-}
-<?php endif; ?>
-</script>
+<script type="application/json" id="spot-details-config"><?= json_encode([
+    'latitude' => $spot->getLatitude(),
+    'longitude' => $spot->getLongitude(),
+    'title' => $spot->getTitle(),
+    'images' => $displayImages,
+    'spotOwner' => $currentUserId !== null && $spot->getUserId() === $currentUserId,
+    'moderator' => in_array($currentUserRole, ['admin', 'moderator'], true),
+    'userId' => $currentUserId,
+], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+<script src="/js/spot-details.js" defer></script>
 </body>
 </html>

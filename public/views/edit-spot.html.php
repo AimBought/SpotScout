@@ -8,7 +8,7 @@ declare(strict_types=1);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script>(function(){var t=localStorage.getItem('theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);})();</script>
+    <script src="/js/theme-init.js"></script>
     <?php if ($canEditMetadata): ?><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><?php endif; ?>
     <link rel="stylesheet" href="/css/style.css">
     <style>
@@ -91,7 +91,7 @@ declare(strict_types=1);
                     <article class="edit-photo-card">
                         <img src="<?= htmlspecialchars($image['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
                         <p><?= $image['is_cover'] ? 'Zdjęcie główne' : 'Dodano przez ' . htmlspecialchars($image['author_name'] ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
-                        <form class="edit-photo-delete-form" action="/spot/photo/delete" method="post" onsubmit="return confirm('Usunąć to zdjęcie?');">
+                        <form class="edit-photo-delete-form" action="/spot/photo/delete" method="post">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                             <input type="hidden" name="photo_key" value="<?= $image['is_cover'] ? 'cover' : (int) $image['image_id'] ?>">
@@ -113,7 +113,7 @@ declare(strict_types=1);
                 <?php foreach ($ownUnpublishedImages as $image): ?>
                     <div class="own-pending-photo-row">
                         <p><?= $image['status'] === 'pending' ? 'Oczekuje na weryfikację' : 'Zdjęcie odrzucone' ?></p>
-                        <form class="edit-photo-delete-form" action="/spot/image/delete/<?= (int) $image['id'] ?>" method="post" onsubmit="return confirm('Usunąć to zdjęcie?');">
+                        <form class="edit-photo-delete-form" action="/spot/image/delete/<?= (int) $image['id'] ?>" method="post">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <button class="spot-gallery-delete" type="submit" aria-label="Usuń swoje zdjęcie" title="Usuń swoje zdjęcie"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6"/></svg></button>
                         </form>
@@ -126,21 +126,8 @@ declare(strict_types=1);
 </main>
 <?php if ($canEditMetadata): ?>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script>
-    const latitudeInput = document.getElementById('spot-latitude');
-    const longitudeInput = document.getElementById('spot-longitude');
-    const initialLatitude = Number(latitudeInput.value) || 52.2297;
-    const initialLongitude = Number(longitudeInput.value) || 21.0122;
-    const map = L.map('edit-spot-map').setView([initialLatitude, initialLongitude], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
-    let marker = L.marker([initialLatitude, initialLongitude]).addTo(map);
-    map.on('click', event => {
-        latitudeInput.value = event.latlng.lat.toFixed(8);
-        longitudeInput.value = event.latlng.lng.toFixed(8);
-        marker.setLatLng(event.latlng);
-    });
-    </script>
 <?php endif; ?>
+<script src="/js/edit-spot.js" defer></script>
 <script src="/js/theme.js" defer></script>
 </body>
 </html>

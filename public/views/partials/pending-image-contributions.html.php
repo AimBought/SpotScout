@@ -59,21 +59,5 @@
             <button class="btn btn-outline" type="button" id="pending-contribution-lightbox-close">Zamknij ✕</button>
             <img id="pending-contribution-lightbox-image" alt="Powiększone zdjęcie">
         </dialog>
-        <script>
-            document.querySelectorAll('.pending-photo-spot-card .pending-spot-map').forEach((element) => {
-                const latitude = Number(element.dataset.latitude);
-                const longitude = Number(element.dataset.longitude);
-                const map = L.map(element).setView([latitude, longitude], 14);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
-                L.marker([latitude, longitude]).addTo(map).bindPopup(document.createTextNode(element.dataset.title));
-            });
-            const contributionLightbox = document.getElementById('pending-contribution-lightbox');
-            document.querySelectorAll('.pending-contribution-image-button').forEach((button) => button.addEventListener('click', () => {
-                document.getElementById('pending-contribution-lightbox-image').src = button.dataset.imageSrc;
-                contributionLightbox.showModal();
-            }));
-            document.getElementById('pending-contribution-lightbox-close').addEventListener('click', () => contributionLightbox.close());
-            contributionLightbox.addEventListener('click', (event) => { if (event.target === contributionLightbox) contributionLightbox.close(); });
-        </script>
     <?php endif; ?>
 </section>
