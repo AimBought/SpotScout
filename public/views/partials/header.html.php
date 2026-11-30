@@ -269,4 +269,4 @@
     </div>
 </header>
 <script src="/js/site-header.js?v=floating-1" defer></script>
-<script src="/js/script.js?v=spot-search-8" defer></script>
+<script src="/js/script.js?v=spot-search-9" defer></script>

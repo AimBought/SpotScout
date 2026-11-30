@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script>(function(){var t=localStorage.getItem('theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);})();</script>
+    <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="/css/style.css?v=profile-stats-modal-1">
     <style>
         .profile-avatar{width:8rem;height:8rem;object-fit:cover;border-radius:50%;border:4px solid var(--color-surface);box-shadow:var(--shadow-card)}
@@ -74,7 +74,7 @@
                 </a>
                 <?php if ($spot->getStatus() === 'pending'): ?><p class="spot-status-badge status-pending">Oczekuje na weryfikację</p><?php elseif ($spot->getStatus() === 'rejected'): ?><p class="spot-status-badge status-rejected">Odrzucony</p><?php elseif ($spot->getStatus() === 'approved'): ?><p class="spot-status-badge status-approved">Zatwierdzony</p><?php endif; ?>
                 <?php if ($spot->getStatus() === 'rejected' && $spot->getRejectionReason() !== null): ?><p class="spot-rejection-reason profile-spot-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
-                <form class="profile-spot-delete" action="/spot/delete/<?= (int) $spot->getId() ?>" method="post" onsubmit="return confirm('Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.');">
+                <form class="profile-spot-delete" action="/spot/delete/<?= (int) $spot->getId() ?>" method="post">
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <button class="spot-delete-icon" type="submit" aria-label="Delete spot: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" title="Delete spot"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6"/></svg></button>
                 </form>
@@ -126,111 +126,7 @@
 <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna"><a href="/explore" class="mobile-nav-item">Explore</a><a href="/spot/add" class="mobile-nav-item mobile-nav-add">+ Dodaj</a><a href="/profile" class="mobile-nav-item is-active">Profil</a></nav>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="/js/theme.js" defer></script>
-<script>
-const bioDialog = document.getElementById('bio-dialog');
-document.getElementById('open-bio-editor').addEventListener('click', () => bioDialog.showModal());
-document.getElementById('cancel-bio-edit').addEventListener('click', () => bioDialog.close());
-bioDialog.addEventListener('click', event => { if (event.target === bioDialog) bioDialog.close(); });
-<?php if ($errors !== []): ?>bioDialog.showModal();<?php endif; ?>
-
-const avatarDialog = document.getElementById('avatar-dialog');
-const avatarFileInput = document.getElementById('avatar-file');
-const avatarCanvas = document.getElementById('avatar-crop-canvas');
-const avatarContext = avatarCanvas.getContext('2d');
-const avatarZoom = document.getElementById('avatar-zoom');
-const saveAvatarButton = document.getElementById('save-avatar');
-let sourceImage = null;
-let crop = { x: 0, y: 0, side: 0 };
-let dragPoint = null;
-
-function clampCrop() {
-    const maxX = Math.max(0, sourceImage.naturalWidth - crop.side);
-    const maxY = Math.max(0, sourceImage.naturalHeight - crop.side);
-    crop.x = Math.max(0, Math.min(maxX, crop.x));
-    crop.y = Math.max(0, Math.min(maxY, crop.y));
-}
-
-function drawAvatarCrop() {
-    if (!sourceImage) return;
-    clampCrop();
-    avatarContext.clearRect(0, 0, avatarCanvas.width, avatarCanvas.height);
-    avatarContext.drawImage(sourceImage, crop.x, crop.y, crop.side, crop.side, 0, 0, avatarCanvas.width, avatarCanvas.height);
-}
-
-function chooseAvatarImage() {
-    avatarFileInput.value = '';
-    avatarFileInput.click();
-}
-document.getElementById('open-avatar-editor').addEventListener('click', () => {
-    avatarDialog.showModal();
-    chooseAvatarImage();
-});
-document.getElementById('choose-avatar-file').addEventListener('click', chooseAvatarImage);
-document.getElementById('cancel-avatar-edit').addEventListener('click', () => avatarDialog.close());
-avatarFileInput.addEventListener('change', () => {
-    const file = avatarFileInput.files?.[0];
-    if (!file) return;
-    sourceImage = null;
-    saveAvatarButton.disabled = true;
-    avatarZoom.disabled = true;
-    const imageUrl = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-        if (sourceImage?.src.startsWith('blob:')) URL.revokeObjectURL(sourceImage.src);
-        sourceImage = image;
-        crop.side = Math.min(image.naturalWidth, image.naturalHeight);
-        crop.x = (image.naturalWidth - crop.side) / 2;
-        crop.y = (image.naturalHeight - crop.side) / 2;
-        avatarZoom.value = '1';
-        avatarZoom.disabled = false;
-        saveAvatarButton.disabled = false;
-        drawAvatarCrop();
-    };
-    image.onerror = () => URL.revokeObjectURL(imageUrl);
-    image.src = imageUrl;
-});
-avatarZoom.addEventListener('input', () => {
-    if (!sourceImage) return;
-    const centerX = crop.x + crop.side / 2;
-    const centerY = crop.y + crop.side / 2;
-    crop.side = Math.min(sourceImage.naturalWidth, sourceImage.naturalHeight) / Number(avatarZoom.value);
-    crop.x = centerX - crop.side / 2;
-    crop.y = centerY - crop.side / 2;
-    drawAvatarCrop();
-});
-avatarCanvas.addEventListener('pointerdown', event => {
-    if (!sourceImage) return;
-    dragPoint = { x: event.clientX, y: event.clientY };
-    avatarCanvas.setPointerCapture(event.pointerId);
-});
-avatarCanvas.addEventListener('pointermove', event => {
-    if (!sourceImage || !dragPoint) return;
-    const rect = avatarCanvas.getBoundingClientRect();
-    const scale = crop.side / rect.width;
-    crop.x -= (event.clientX - dragPoint.x) * scale;
-    crop.y -= (event.clientY - dragPoint.y) * scale;
-    dragPoint = { x: event.clientX, y: event.clientY };
-    drawAvatarCrop();
-});
-avatarCanvas.addEventListener('pointerup', () => { dragPoint = null; });
-avatarCanvas.addEventListener('pointercancel', () => { dragPoint = null; });
-const avatarForm = document.getElementById('avatar-form');
-avatarForm.addEventListener('submit', event => {
-    if (!sourceImage) return;
-    event.preventDefault();
-    saveAvatarButton.disabled = true;
-    avatarCanvas.toBlob(blob => {
-        if (!blob) {
-            saveAvatarButton.disabled = false;
-            return;
-        }
-        const croppedFile = new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
-        const transfer = new DataTransfer();
-        transfer.items.add(croppedFile);
-        avatarFileInput.files = transfer.files;
-        avatarForm.submit();
-    }, 'image/jpeg', 0.92);
-});
-</script>
+<script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+<script src="/js/profile.js" defer></script>
 </body>
 </html>

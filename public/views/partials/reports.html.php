@@ -52,20 +52,6 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
     <?php if ($pendingReports === []): ?><div class="content-card text-muted">Brak zgłoszeń oczekujących na rozpatrzenie.</div><?php else: ?><div class="reports-grid"><?php foreach ($pendingReports as $report) { $renderReportCard($report); } ?></div><?php endif; ?>
 </section>
 <?php if (($_SESSION['user_role'] ?? null) === 'admin'): ?><section aria-labelledby="escalated-reports-heading"><header class="feed-header"><div><h2 id="escalated-reports-heading">Eskalowane do administratora</h2></div></header><?php if ($escalatedReports === []): ?><div class="content-card text-muted">Brak eskalowanych zgłoszeń.</div><?php else: ?><div class="reports-grid"><?php foreach ($escalatedReports as $report) { $renderReportCard($report, true); } ?></div><?php endif; ?></section><?php endif; ?>
-<script>
-const reportLocationMaps = <?= json_encode(array_values(array_map(static function (\App\Model\Report $report): array {
-    if ($report->getReportType() !== 'location' || $report->getProposedLatitude() === null || $report->getProposedLongitude() === null) { return []; }
+<script type="application/json" id="report-location-map-data"><?= json_encode(array_values(array_map(static function (\App\Model\Report $report): array {
     return ['id' => $report->getId(), 'current' => [$report->getLatitude(), $report->getLongitude()], 'proposed' => [$report->getProposedLatitude(), $report->getProposedLongitude()]];
-}, [...$pendingReports, ...$escalatedReports])), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>.filter(Boolean);
-for (const report of reportLocationMaps) {
-    const map = L.map(`report-location-map-${report.id}`).setView(report.proposed, 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
-    const bounds = [report.proposed];
-    L.marker(report.proposed).addTo(map).bindPopup('Proponowana lokalizacja');
-    if (report.current[0] !== null && report.current[1] !== null) {
-        L.marker(report.current).addTo(map).bindPopup('Obecna lokalizacja');
-        bounds.push(report.current);
-    }
-    map.fitBounds(bounds, {padding: [28, 28], maxZoom: 15});
-}
-</script>
+}, array_filter([...$pendingReports, ...$escalatedReports], static fn (\App\Model\Report $report): bool => $report->getReportType() === 'location' && $report->getProposedLatitude() !== null && $report->getProposedLongitude() !== null))), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script>(function(){var t=localStorage.getItem('theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);})();</script>
+    <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="/css/style.css">
     <style>
@@ -50,28 +50,6 @@
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>
-<script>
-const map = L.map('spot-map').setView([52.1, 19.4], 6);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
-let marker;
-const latitudeInput = document.getElementById('latitude');
-const longitudeInput = document.getElementById('longitude');
-const locationError = document.getElementById('spot-location-error');
-const spotAddForm = document.getElementById('spot-add-form');
-map.on('click', event => {
-    latitudeInput.value = event.latlng.lat.toFixed(8);
-    longitudeInput.value = event.latlng.lng.toFixed(8);
-    locationError.hidden = true;
-    document.getElementById('spot-map').removeAttribute('aria-invalid');
-    if (marker) marker.setLatLng(event.latlng); else marker = L.marker(event.latlng).addTo(map);
-});
-spotAddForm.addEventListener('submit', event => {
-    if (latitudeInput.value !== '' && longitudeInput.value !== '') return;
-    event.preventDefault();
-    locationError.hidden = false;
-    document.getElementById('spot-map').setAttribute('aria-invalid', 'true');
-    locationError.focus();
-});
-</script>
+<script src="/js/add-spot.js" defer></script>
 </body>
 </html>
