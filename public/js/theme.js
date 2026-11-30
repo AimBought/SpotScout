@@ -7,8 +7,16 @@
 
     var toggle = document.querySelector('.theme-toggle');
 
+    function readStoredTheme() {
+        try {
+            return localStorage.getItem(STORAGE_KEY);
+        } catch {
+            return null;
+        }
+    }
+
     function getPreferred() {
-        var stored = localStorage.getItem(STORAGE_KEY);
+        var stored = readStoredTheme();
         if (stored === DARK || stored === LIGHT) {
             return stored;
         }
@@ -17,7 +25,11 @@
 
     function apply(theme) {
         document.documentElement.setAttribute('data-theme', theme);
-        localStorage.setItem(STORAGE_KEY, theme);
+        try {
+            localStorage.setItem(STORAGE_KEY, theme);
+        } catch {
+            // Keep the selected theme for this page even if persistence is blocked.
+        }
 
         var isDark = theme === DARK;
 
@@ -40,7 +52,8 @@
     // React when the OS-level preference changes while the page is open.
     window.matchMedia('(prefers-color-scheme: dark)')
         .addEventListener('change', function (e) {
-            if (!localStorage.getItem(STORAGE_KEY)) {
+            var stored = readStoredTheme();
+            if (stored !== DARK && stored !== LIGHT) {
                 apply(e.matches ? DARK : LIGHT);
             }
         });
