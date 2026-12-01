@@ -30,6 +30,10 @@ abstract class AppController
 
     protected function requireLogin(): void
     {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
         if (!isset($_SESSION['user_id'])) {
             http_response_code(401);
             if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
