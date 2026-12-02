@@ -7,6 +7,7 @@ services:
       - "${APP_PORT:-8080}:80"
     volumes:
       - .:/app/
+      - uploads:/app/public/uploads:ro
     depends_on:
       - php
     networks:
@@ -37,9 +38,20 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
+    # Uploady są w nazwanym wolumenie, a PHP-FPM działa jako www-data, więc katalogi
+    # uploadów muszą należeć do www-data. Bez tego upload nie działa na Linuksie,
+    # gdzie podmontowane pliki projektu należą do użytkownika hosta.
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /app/public/uploads/spots /app/public/uploads/avatars
+        && chown www-data:www-data /app/public/uploads /app/public/uploads/spots /app/public/uploads/avatars
+        && exec php-fpm
     volumes:
       - .:/app
       - php-vendor:/app/vendor
+      - uploads:/app/public/uploads
     environment:
       POSTGRES_HOST: ${POSTGRES_HOST:-db}
       POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:-5432}
@@ -62,7 +74,7 @@ services:
   pgadmin-wdpai:
     image: dpage/pgadmin4:9.19.0
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@spotscout.local}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-spotscout_local_admin}
     ports:
       - "${PGADMIN_PORT:-5050}:80"
@@ -75,3 +87,4 @@ networks:
 volumes:
   pg-data:
   php-vendor:
+  uploads:

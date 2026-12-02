@@ -27,17 +27,20 @@ RUN apk add --no-cache \
         pdo_pgsql \
     && apk del .build-deps
 
+# Limity uploadu są równe client_max_body_size w nginx (32M). Każde żądanie przyjęte
+# przez nginx trafia do aplikacji, która pilnuje właściwego limitu (5 MB na zdjęcie)
+# i pokazuje czytelny komunikat walidacji.
 RUN { \
-        echo 'memory_limit = -1'; \
-        echo 'upload_max_filesize = 512M'; \
-        echo 'post_max_size = 512M'; \
+        echo 'memory_limit = 256M'; \
+        echo 'upload_max_filesize = 32M'; \
+        echo 'post_max_size = 32M'; \
         echo 'max_file_uploads = 20'; \
         echo 'display_errors = Off'; \
         echo 'display_startup_errors = Off'; \
         echo 'log_errors = On'; \
         echo 'error_reporting = E_ALL'; \
         echo 'error_log = /proc/self/fd/2'; \
-    } > /usr/local/etc/php/conf.d/mealplanner.ini
+    } > /usr/local/etc/php/conf.d/spotscout.ini
 
 COPY composer.json ./
 RUN composer dump-autoload --no-interaction --optimize
