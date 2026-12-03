@@ -5,28 +5,24 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\DTO\SpotInputDTO;
+use App\Model\SpotCategory;
 use App\Repository\NotificationRepository;
 use App\Repository\SpotRepository;
 use App\Repository\ReportRepository;
+use App\Service\ImageUploadService;
 use DomainException;
 use RuntimeException;
 
 final class SpotController extends AppController
 {
-    private SpotRepository $spots;
-    private NotificationRepository $notifications;
-    private ReportRepository $reports;
-
     public function __construct(
-        SpotRepository $spots,
-        NotificationRepository $notifications,
-        ReportRepository $reports,
+        private SpotRepository $spots,
+        private NotificationRepository $notifications,
+        private ReportRepository $reports,
+        private ImageUploadService $images,
         array $sharedViewData,
     ) {
         parent::__construct($sharedViewData);
-        $this->spots = $spots;
-        $this->notifications = $notifications;
-        $this->reports = $reports;
     }
 
     public function explore(): void
@@ -70,7 +66,7 @@ final class SpotController extends AppController
             $latitude = filter_var($latitudeInput, FILTER_VALIDATE_FLOAT);
             $longitude = filter_var($longitudeInput, FILTER_VALIDATE_FLOAT);
             if ($title === '' || mb_strlen($title) > 150) $errors[] = 'Podaj tytuł (maksymalnie 150 znaków).';
-            $allowedCategories = ['Architecture', 'Industrial', 'Urban', 'Nature', 'Drone', 'Night', 'Abandoned', 'Ruins', 'Underground', 'Water', 'Forest', 'Mountains', 'Interior', 'Street', 'Rural'];
+            $allowedCategories = SpotCategory::values();
             if ($categories === [] || count($categories) > count($allowedCategories) || array_diff($categories, $allowedCategories) !== []) {
                 $errors[] = 'Wybierz co najmniej jedną prawidłową kategorię.';
             }
@@ -79,7 +75,7 @@ final class SpotController extends AppController
             $imagePaths = [];
             if ($errors === []) {
                 try {
-                    $imagePaths = $this->storeUploadedImages($_FILES['image'] ?? null);
+                    $imagePaths = $this->images->storeSpotImages($_FILES['image'] ?? null);
                 } catch (RuntimeException $exception) {
                     $errors[] = $exception->getMessage();
                 }
@@ -99,7 +95,7 @@ final class SpotController extends AppController
 
         $this->render('add-spot', [
             'pageTitle' => 'Add New Spot | SpotScout',
-            'categories' => ['Architecture', 'Industrial', 'Urban', 'Nature', 'Drone', 'Night', 'Abandoned', 'Ruins', 'Underground', 'Water', 'Forest', 'Mountains', 'Interior', 'Street', 'Rural'],
+            'categories' => SpotCategory::values(),
             'csrfToken' => $this->csrfToken(),
             'errors' => $errors,
         ]);
@@ -161,7 +157,7 @@ final class SpotController extends AppController
         )) > 0;
         if (!$canEditMetadata && !$canManageOwnPhotos) { http_response_code(403); return; }
 
-        $categories = ['Architecture', 'Industrial', 'Urban', 'Nature', 'Drone', 'Night', 'Abandoned', 'Ruins', 'Underground', 'Water', 'Forest', 'Mountains', 'Interior', 'Street', 'Rural'];
+        $categories = SpotCategory::values();
         $errors = [];
         $moderationReason = '';
         if ($this->isPost()) {
@@ -228,7 +224,7 @@ final class SpotController extends AppController
         if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { http_response_code(400); return; }
         $deleted = $this->spots->deletePhotoForModeration((int) $spotId, $photoKey);
         if ($deleted === null) { http_response_code(409); return; }
-        $this->removeSpotImageFile($deleted['image_path']);
+        $this->images->delete($deleted['image_path']);
         if ($deleted['author_id'] !== null && $deleted['author_id'] !== $userId) {
             $message = $moderationReasonRequired
                 ? 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte przez moderację. Powód: ' . $reason
@@ -315,7 +311,7 @@ final class SpotController extends AppController
         }
 
         try {
-            $imagePaths = $this->storeUploadedImages($_FILES['images'] ?? null);
+            $imagePaths = $this->images->storeSpotImages($_FILES['images'] ?? null);
         } catch (RuntimeException $exception) {
             $_SESSION['contribution_error'] = $exception->getMessage();
             $this->redirect('/spot/details/' . $id);
@@ -326,9 +322,7 @@ final class SpotController extends AppController
         try {
             $imageIds = $this->spots->addImageContribution($id, $userId, $imagePaths, $status);
         } catch (DomainException $exception) {
-            foreach ($imagePaths as $path) {
-                @unlink(dirname(__DIR__, 2) . '/public' . $path);
-            }
+            $this->images->deleteAll($imagePaths);
             $_SESSION['contribution_error'] = $exception->getMessage();
             $this->redirect('/spot/details/' . $id);
         }
@@ -358,7 +352,7 @@ final class SpotController extends AppController
             return;
         }
 
-        $this->removeSpotImageFile($deleted['image_path']);
+        $this->images->delete($deleted['image_path']);
         $_SESSION['contribution_success'] = 'Twoje zdjęcie zostało usunięte.';
         $this->redirect('/spot/details/' . $deleted['spot_id']);
     }
@@ -378,20 +372,9 @@ final class SpotController extends AppController
             return;
         }
 
-        $this->removeSpotImageFile($deleted['image_path']);
+        $this->images->delete($deleted['image_path']);
         $_SESSION['contribution_success'] = 'Twoje zdjęcie zostało usunięte.';
         $this->redirect('/spot/details/' . $deleted['spot_id']);
-    }
-
-    private function removeSpotImageFile(string $path): void
-    {
-        if (!str_starts_with($path, '/uploads/spots/') || basename($path) !== substr($path, strlen('/uploads/spots/'))) {
-            return;
-        }
-        $filePath = dirname(__DIR__, 2) . '/public' . $path;
-        if (is_file($filePath)) {
-            @unlink($filePath);
-        }
     }
 
     public function delete(int $id): void
@@ -448,17 +431,7 @@ final class SpotController extends AppController
             $this->spots->delete($id);
         }
 
-        $uploadsDirectory = dirname(__DIR__, 2) . '/public/uploads/spots/';
-        foreach ($imagePaths as $imagePath) {
-            $relativePath = substr($imagePath, strlen('/uploads/spots/'));
-            if (str_starts_with($imagePath, '/uploads/spots/') && $relativePath !== '' && basename($relativePath) === $relativePath) {
-                $filePath = $uploadsDirectory . $relativePath;
-                if (is_file($filePath)) {
-                    @unlink($filePath);
-                }
-            }
-        }
-
+        $this->images->deleteAll($imagePaths);
         $this->redirect('/explore');
     }
 
@@ -543,72 +516,5 @@ final class SpotController extends AppController
             ? $requestedReturn
             : '/explore';
         $this->redirect($returnTo);
-    }
-
-    public function profile(): void
-    {
-        $this->requireLogin();
-        $this->redirect('/explore');
-    }
-
-    /** Validate image bytes and store a uniquely named JPEG or PNG. */
-    private function storeUploadedImage(mixed $file): string
-    {
-        if (!is_array($file) || !isset($file['error'], $file['tmp_name'], $file['size'], $file['name']) || !is_int($file['error'])) {
-            throw new RuntimeException('Dodaj zdjęcie w formacie JPEG lub PNG.');
-        }
-        if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
-            throw new RuntimeException('Przesyłanie zdjęcia nie powiodło się.');
-        }
-        if ((int) $file['size'] < 1 || (int) $file['size'] > 5 * 1024 * 1024) {
-            throw new RuntimeException('Zdjęcie musi mieć maksymalnie 5 MB.');
-        }
-
-        $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file((string) $file['tmp_name']);
-        $allowed = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
-        if (!isset($allowed[$extension]) || $mime !== $allowed[$extension] || @getimagesize((string) $file['tmp_name']) === false) {
-            throw new RuntimeException('Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.');
-        }
-
-        $directory = dirname(__DIR__, 2) . '/public/uploads/spots';
-        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            throw new RuntimeException('Nie można przygotować katalogu na zdjęcia.');
-        }
-        $filename = uniqid('spot_', true) . '.' . $extension;
-        if (!move_uploaded_file((string) $file['tmp_name'], $directory . '/' . $filename)) {
-            throw new RuntimeException('Nie udało się zapisać zdjęcia.');
-        }
-        return '/uploads/spots/' . $filename;
-    }
-
-    /** @return array<int, string> */
-    private function storeUploadedImages(mixed $files): array
-    {
-        if (!is_array($files) || !isset($files['name'], $files['type'], $files['tmp_name'], $files['error'], $files['size']) || !is_array($files['name'])) {
-            throw new RuntimeException('Dodaj co najmniej jedno zdjęcie.');
-        }
-        $count = count($files['name']);
-        if ($count < 1 || $count > 5) {
-            throw new RuntimeException('Możesz dodać od 1 do 5 zdjęć.');
-        }
-
-        $paths = [];
-        try {
-            for ($index = 0; $index < $count; $index++) {
-                $paths[] = $this->storeUploadedImage([
-                    'name' => $files['name'][$index] ?? '',
-                    'tmp_name' => $files['tmp_name'][$index] ?? '',
-                    'error' => $files['error'][$index] ?? UPLOAD_ERR_NO_FILE,
-                    'size' => $files['size'][$index] ?? 0,
-                ]);
-            }
-        } catch (RuntimeException $exception) {
-            foreach ($paths as $path) {
-                @unlink(dirname(__DIR__, 2) . '/public' . $path);
-            }
-            throw $exception;
-        }
-        return $paths;
     }
 }

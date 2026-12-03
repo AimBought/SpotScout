@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\EmailAlreadyRegisteredException;
 use App\Repository\UserRepository;
 use App\Repository\SpotRepository;
 use App\Service\MailService;
-use PDOException;
+use App\Service\UserSession;
 use RuntimeException;
 
 /**
- * Kontroler odpowiedzialny za widoki uwierzytelniania:
- * logowanie oraz rejestrację użytkownika.
+ * Kontroler odpowiedzialny za uwierzytelnianie:
+ * logowanie, rejestrację i wylogowanie użytkownika.
  */
 final class SecurityController extends AppController
 {
@@ -20,6 +21,7 @@ final class SecurityController extends AppController
         private UserRepository $users,
         private MailService $mailService,
         private SpotRepository $spots,
+        private UserSession $session,
         array $sharedViewData,
     ) {
         parent::__construct($sharedViewData);
@@ -51,13 +53,7 @@ final class SecurityController extends AppController
                 if ($user === null || !password_verify($password, $user['password_hash'])) {
                     $errors[] = 'Nieprawidłowy adres e-mail lub hasło.';
                 } else {
-                    session_regenerate_id(true);
-                    $_SESSION['user_id'] = (int) $user['id'];
-                    $_SESSION['user_name'] = $user['name'];
-                    $_SESSION['user_avatar_path'] = $user['avatar_path'] ?? null;
-                    $_SESSION['user_role'] = $user['role'];
-                    unset($_SESSION['csrf_token']);
-                    $this->csrfToken();
+                    $this->session->login((int) $user['id']);
                     $this->redirect('/explore');
                 }
             }
@@ -67,11 +63,15 @@ final class SecurityController extends AppController
             http_response_code($csrfError ? 403 : 401);
         }
 
+        $mailStatus = $_GET['mail'] ?? null;
         $this->render('login', [
             'pageTitle' => 'Log In | SpotScout',
             'errors' => $errors,
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
+            'registrationMailStatus' => ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true)
+                ? $mailStatus
+                : null,
         ]);
     }
 
@@ -126,13 +126,8 @@ final class SecurityController extends AppController
                             error_log($exception->getMessage());
                             $this->redirect('/login?registered=1&mail=failed');
                         }
-                    } catch (PDOException $exception) {
-                        if ($exception->getCode() === '23505') {
-                            $errors[] = 'Konto z tym adresem e-mail już istnieje.';
-                        } else {
-                            error_log($exception->getMessage());
-                            $errors[] = 'Nie udało się utworzyć konta. Spróbuj ponownie.';
-                        }
+                    } catch (EmailAlreadyRegisteredException) {
+                        $errors[] = 'Konto z tym adresem e-mail już istnieje.';
                     }
                 }
             }
@@ -158,20 +153,7 @@ final class SecurityController extends AppController
             return;
         }
 
-        $_SESSION = [];
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', [
-                'expires' => time() - 42000,
-                'path' => $params['path'],
-                'domain' => $params['domain'],
-                'secure' => $params['secure'],
-                'httponly' => $params['httponly'],
-                'samesite' => $params['samesite'] ?? 'Lax',
-            ]);
-        }
-        session_destroy();
+        $this->session->logout();
         $this->redirect('/');
     }
-
 }

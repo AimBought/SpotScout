@@ -18,9 +18,9 @@
                         <p class="text-muted">Sign in to access your saved spots and scouting notes.</p>
                     </header>
 
-                    <?php if (($_GET['registered'] ?? '') === '1' && ($_GET['mail'] ?? '') === 'sent'): ?>
+                    <?php if ($registrationMailStatus === 'sent'): ?>
                         <p class="form-success" role="status">Your account has been created. A welcome email is on its way.</p>
-                    <?php elseif (($_GET['registered'] ?? '') === '1' && ($_GET['mail'] ?? '') === 'failed'): ?>
+                    <?php elseif ($registrationMailStatus === 'failed'): ?>
                         <p class="form-warning" role="status">Your account was created, but the welcome email could not be sent.</p>
                     <?php endif; ?>
 
