@@ -15,6 +15,9 @@ use RuntimeException;
 
 final class SpotController extends AppController
 {
+    private const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
+    private const REASON_REQUIRED = 'Podaj powód (od 1 do 1000 znaków).';
+
     public function __construct(
         private SpotRepository $spots,
         private NotificationRepository $notifications,
@@ -42,6 +45,20 @@ final class SpotController extends AppController
                 'longitude' => $spot->getLongitude(),
             ], array_filter($spots, static fn ($spot): bool => $spot->getLatitude() !== null && $spot->getLongitude() !== null))),
         ]);
+    }
+
+    /**
+     * Przyjazny adres kategorii, np. /explore/category/nature. Przekierowuje do Explore
+     * z zaznaczonym filtrem kategorii (query parametr `categories[]`).
+     */
+    public function exploreCategory(string $category): void
+    {
+        $spotCategory = SpotCategory::fromSlug($category);
+        if ($spotCategory === null) {
+            $this->abort(404, 'Kategoria „' . $category . '” nie istnieje.');
+        }
+
+        $this->redirect('/explore?categories%5B%5D=' . rawurlencode($spotCategory->value));
     }
 
     public function add(): void
@@ -104,16 +121,10 @@ final class SpotController extends AppController
     public function details(int $id): void
     {
         $spot = $this->spots->find($id);
-        if ($spot === null) {
-            http_response_code(404);
-            $this->render('not-found', ['pageTitle' => 'Spot not found | SpotScout', 'errorMessage' => 'Spot #' . $id . ' does not exist.']);
-            return;
-        }
-        $isOwner = isset($_SESSION['user_id']) && $spot->getUserId() === (int) $_SESSION['user_id'];
-        if ($spot->getStatus() !== 'approved' && !$isOwner && !$this->hasRole(['admin', 'moderator'])) {
-            http_response_code(404);
-            $this->render('not-found', ['pageTitle' => 'Spot not found | SpotScout', 'errorMessage' => 'Spot #' . $id . ' does not exist.']);
-            return;
+        $isOwner = $spot !== null && isset($_SESSION['user_id']) && $spot->getUserId() === (int) $_SESSION['user_id'];
+        // Spot oczekujący na moderację jest widoczny tylko dla autora i moderacji, dla innych go „nie ma”.
+        if ($spot === null || ($spot->getStatus() !== 'approved' && !$isOwner && !$this->hasRole(['admin', 'moderator']))) {
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
         $contributionSuccess = is_string($_SESSION['contribution_success'] ?? null) ? $_SESSION['contribution_success'] : null;
         $contributionError = is_string($_SESSION['contribution_error'] ?? null) ? $_SESSION['contribution_error'] : null;
@@ -141,10 +152,11 @@ final class SpotController extends AppController
     public function edit(): void
     {
         $this->requireLogin();
+        // Identyfikator spotu przychodzi jako query parametr (?id=) przy GET albo pole spot_id przy POST.
         $spotId = filter_var($this->isPost() ? ($_POST['spot_id'] ?? null) : ($_GET['id'] ?? null), FILTER_VALIDATE_INT);
-        if ($spotId === false || $spotId < 1) { http_response_code(400); return; }
+        if ($spotId === false || $spotId < 1) { $this->abort(400, 'Brak lub nieprawidłowy identyfikator spotu (parametr id).'); }
         $spot = $this->spots->find((int) $spotId);
-        if ($spot === null) { http_response_code(404); return; }
+        if ($spot === null) { $this->abort(404, self::SPOT_NOT_FOUND); }
         $userId = (int) $_SESSION['user_id'];
         $isOwner = $spot->getUserId() === $userId;
         $isPrivileged = $this->hasRole(['admin', 'moderator']);
@@ -155,13 +167,13 @@ final class SpotController extends AppController
             $images,
             static fn (array $image): bool => $image['contributor_user_id'] === $userId,
         )) > 0;
-        if (!$canEditMetadata && !$canManageOwnPhotos) { http_response_code(403); return; }
+        if (!$canEditMetadata && !$canManageOwnPhotos) { $this->abort(403, 'Możesz edytować tylko własne spoty i zdjęcia.'); }
 
         $categories = SpotCategory::values();
         $errors = [];
         $moderationReason = '';
         if ($this->isPost()) {
-            if (!$canEditMetadata) { http_response_code(403); return; }
+            if (!$canEditMetadata) { $this->abort(403, 'Możesz edytować tylko własne spoty.'); }
             $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
             if (!$this->isCsrfTokenValid($token)) { http_response_code(403); $errors[] = 'Nieprawidłowy token bezpieczeństwa.'; }
             $moderationReason = trim(is_string($_POST['moderation_reason'] ?? null) ? $_POST['moderation_reason'] : '');
@@ -178,7 +190,7 @@ final class SpotController extends AppController
             if ($selectedCategories === [] || array_diff($selectedCategories, $categories) !== []) { $errors[] = 'Wybierz co najmniej jedną kategorię.'; }
             if ($latitude === false || $longitude === false || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) { $errors[] = 'Wskaż prawidłową lokalizację na mapie.'; }
             if ($errors === []) {
-                if (!$this->spots->updateMetadata((int) $spotId, $title, $selectedCategories, (float) $latitude, (float) $longitude)) { http_response_code(409); return; }
+                if (!$this->spots->updateMetadata((int) $spotId, $title, $selectedCategories, (float) $latitude, (float) $longitude)) { $this->abort(409); }
                 if ($spot->getUserId() !== null && $spot->getUserId() !== $userId && $isPrivileged) {
                     $this->notifications->create($spot->getUserId(), 'Twój spot „' . $title . '” został zaktualizowany przez moderację. Powód: ' . $moderationReason);
                 }
@@ -208,22 +220,21 @@ final class SpotController extends AppController
     public function deletePhoto(): void
     {
         $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) { http_response_code(403); return; }
+        $this->requireCsrfToken();
         $spotId = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
         $photoKey = is_string($_POST['photo_key'] ?? null) ? $_POST['photo_key'] : '';
-        if ($spotId === false || $spotId < 1 || !preg_match('/^(cover|[1-9][0-9]*)$/', $photoKey)) { http_response_code(400); return; }
+        if ($spotId === false || $spotId < 1 || !preg_match('/^(cover|[1-9][0-9]*)$/', $photoKey)) { $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.'); }
         $spot = $this->spots->find((int) $spotId);
         $photo = $this->spots->findPhotoOwnership((int) $spotId, $photoKey);
-        if ($spot === null || $photo === null) { http_response_code(404); return; }
+        if ($spot === null || $photo === null) { $this->abort(404, 'Nie znaleziono zdjęcia.'); }
         $userId = (int) $_SESSION['user_id'];
         $privileged = $this->hasRole(['admin', 'moderator']);
-        if (!$privileged && $spot->getUserId() !== $userId && $photo['author_id'] !== $userId) { http_response_code(403); return; }
+        if (!$privileged && $spot->getUserId() !== $userId && $photo['author_id'] !== $userId) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
         $moderationReasonRequired = $privileged && $spot->getUserId() !== $userId;
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
-        if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { http_response_code(400); return; }
+        if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { $this->abort(400, self::REASON_REQUIRED); }
         $deleted = $this->spots->deletePhotoForModeration((int) $spotId, $photoKey);
-        if ($deleted === null) { http_response_code(409); return; }
+        if ($deleted === null) { $this->abort(409); }
         $this->images->delete($deleted['image_path']);
         if ($deleted['author_id'] !== null && $deleted['author_id'] !== $userId) {
             $message = $moderationReasonRequired
@@ -244,23 +255,17 @@ final class SpotController extends AppController
     public function report(): void
     {
         $this->requireRole('user');
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
         $id = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1) { http_response_code(400); return; }
+        if ($id === false || $id < 1) { $this->abort(400, 'Nieprawidłowy identyfikator spotu.'); }
         $spot = $this->spots->find((int) $id);
         if ($spot === null || $spot->getStatus() !== 'approved') {
-            http_response_code(404);
-            return;
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
         $type = is_string($_POST['report_type'] ?? null) ? $_POST['report_type'] : '';
         $description = trim(is_string($_POST['description'] ?? null) ? $_POST['description'] : '');
         if (!in_array($type, ['category', 'location', 'photo', 'delete'], true) || $description === '' || mb_strlen($description) > 2000) {
-            http_response_code(400);
-            return;
+            $this->abort(400, 'Wybierz typ zgłoszenia i opisz problem (od 1 do 2000 znaków).');
         }
         $proposedLatitude = null;
         $proposedLongitude = null;
@@ -269,15 +274,14 @@ final class SpotController extends AppController
             $latitude = filter_var($_POST['proposed_latitude'] ?? null, FILTER_VALIDATE_FLOAT);
             $longitude = filter_var($_POST['proposed_longitude'] ?? null, FILTER_VALIDATE_FLOAT);
             if ($latitude === false || $longitude === false || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
-                http_response_code(400);
-                return;
+                $this->abort(400, 'Wskaż prawidłową lokalizację na mapie.');
             }
             $proposedLatitude = (float) $latitude;
             $proposedLongitude = (float) $longitude;
         }
         if ($type === 'photo') {
             $submittedPhotoKeys = $_POST['photo_keys'] ?? [];
-            if (!is_array($submittedPhotoKeys)) { http_response_code(400); return; }
+            if (!is_array($submittedPhotoKeys)) { $this->abort(400, 'Wybierz co najmniej jedno zdjęcie z galerii spotu.'); }
             $proposedPhotoKeys = array_values(array_unique(array_filter($submittedPhotoKeys, 'is_string')));
             $gallery = $this->spots->findGalleryImages($spot);
             $availablePhotoKeys = array_map(
@@ -285,8 +289,7 @@ final class SpotController extends AppController
                 $gallery,
             );
             if ($proposedPhotoKeys === [] || array_diff($proposedPhotoKeys, $availablePhotoKeys) !== []) {
-                http_response_code(400);
-                return;
+                $this->abort(400, 'Wybierz co najmniej jedno zdjęcie z galerii spotu.');
             }
         }
         $reporterId = (int) $_SESSION['user_id'];
@@ -298,16 +301,11 @@ final class SpotController extends AppController
     public function contribute(int $id): void
     {
         $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $spot = $this->spots->find($id);
         if ($spot === null || $spot->getStatus() !== 'approved') {
-            http_response_code(404);
-            return;
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
 
         try {
@@ -340,16 +338,11 @@ final class SpotController extends AppController
     public function deleteImage(int $id): void
     {
         $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $deleted = $this->spots->deleteOwnImage($id, (int) $_SESSION['user_id']);
         if ($deleted === null) {
-            http_response_code(404);
-            return;
+            $this->abort(404, 'Nie znaleziono Twojego zdjęcia o tym identyfikatorze.');
         }
 
         $this->images->delete($deleted['image_path']);
@@ -360,16 +353,11 @@ final class SpotController extends AppController
     public function deleteCoverImage(int $id): void
     {
         $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $deleted = $this->spots->deleteOwnCoverImage($id, (int) $_SESSION['user_id']);
         if ($deleted === null) {
-            http_response_code(404);
-            return;
+            $this->abort(404, 'Nie znaleziono Twojego zdjęcia głównego w tym spocie.');
         }
 
         $this->images->delete($deleted['image_path']);
@@ -380,22 +368,15 @@ final class SpotController extends AppController
     public function delete(int $id): void
     {
         $this->requireLogin();
-
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $userId = (int) $_SESSION['user_id'];
         $spot = $this->spots->find($id);
         if ($spot === null) {
-            http_response_code(404);
-            return;
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
         if ($spot->getUserId() !== $userId && !$this->hasRole(['admin', 'moderator'])) {
-            http_response_code(403);
-            return;
+            $this->abort(403, 'Możesz usuwać tylko własne spoty.');
         }
 
         $isOwner = $spot->getUserId() === $userId;
@@ -403,8 +384,7 @@ final class SpotController extends AppController
         $isAdminDeletion = $this->hasRole('admin') && !$isOwner;
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
         if (($isModeratorEscalation || $isAdminDeletion) && ($reason === '' || mb_strlen($reason) > 1000)) {
-            http_response_code(400);
-            return;
+            $this->abort(400, self::REASON_REQUIRED);
         }
 
         if ($isModeratorEscalation) {
@@ -424,8 +404,7 @@ final class SpotController extends AppController
         $imagePaths = $this->spots->findImagePaths($id, $spot->getImagePath());
         if ($spot->getUserId() === $userId) {
             if (!$this->spots->deleteOwnedByUser($id, $userId)) {
-                http_response_code(404);
-                return;
+                $this->abort(404, self::SPOT_NOT_FOUND);
             }
         } else {
             $this->spots->delete($id);
@@ -438,15 +417,9 @@ final class SpotController extends AppController
     public function toggleBookmark(int $id): void
     {
         $this->requireLogin();
-
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
         if ($this->spots->find($id) === null) {
-            http_response_code(404);
-            return;
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
 
         $this->spots->toggleBookmark((int) $_SESSION['user_id'], $id);
@@ -461,52 +434,24 @@ final class SpotController extends AppController
     public function upvote(int $id): void
     {
         $this->requireLogin();
-        $wantsJson = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            if ($wantsJson) {
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['error' => 'Nieprawidłowy token bezpieczeństwa.'], JSON_THROW_ON_ERROR);
-            }
-            return;
-        }
+        $this->requireCsrfToken();
 
         $spot = $this->spots->find($id);
-        if ($spot === null) {
-            http_response_code(404);
-            if ($wantsJson) {
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['error' => 'Nie znaleziono spotu.'], JSON_THROW_ON_ERROR);
-            }
-            return;
+        $canSeeSpot = $spot !== null
+            && ($spot->getStatus() === 'approved' || $spot->getUserId() === (int) $_SESSION['user_id'] || $this->hasRole(['admin', 'moderator']));
+        if (!$canSeeSpot) {
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
         if ($spot->getStatus() !== 'approved') {
-            $isOwner = $spot->getUserId() === (int) $_SESSION['user_id'];
-            if ($isOwner || $this->hasRole(['admin', 'moderator'])) {
-                if ($wantsJson) {
-                    http_response_code(409);
-                    header('Content-Type: application/json; charset=utf-8');
-                    echo json_encode(['error' => 'Spot oczekuje na weryfikację i nie można go jeszcze oceniać.'], JSON_THROW_ON_ERROR);
-                    return;
-                }
+            if (!$this->wantsJson()) {
                 $this->redirect('/spot/details/' . $id);
             }
-            http_response_code(404);
-            if ($wantsJson) {
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['error' => 'Nie znaleziono spotu.'], JSON_THROW_ON_ERROR);
-            }
-            return;
+            $this->abort(409, 'Spot oczekuje na weryfikację i nie można go jeszcze oceniać.');
         }
 
         $upvoted = $this->spots->toggleUpvote((int) $_SESSION['user_id'], $id);
-        if ($wantsJson) {
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode([
-                'upvoted' => $upvoted,
-                'count' => $this->spots->countUpvotes($id),
-            ], JSON_THROW_ON_ERROR);
+        if ($this->wantsJson()) {
+            $this->json(['upvoted' => $upvoted, 'count' => $this->spots->countUpvotes($id)]);
             return;
         }
 

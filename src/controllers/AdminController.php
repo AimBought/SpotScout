@@ -156,22 +156,15 @@ final class AdminController extends AppController
     public function changeRole(): void
     {
         $this->requireRole('admin');
-
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $userId = filter_var($_POST['user_id'] ?? null, FILTER_VALIDATE_INT);
         $role = is_string($_POST['role'] ?? null) ? $_POST['role'] : '';
         if ($userId === false || $userId < 1 || !in_array($role, ['user', 'moderator', 'admin'], true)) {
-            http_response_code(400);
-            return;
+            $this->abort(400, 'Nieprawidłowy użytkownik lub rola. Dozwolone role: user, moderator, admin.');
         }
         if ($this->users->findById($userId) === null) {
-            http_response_code(404);
-            return;
+            $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
         }
 
         $this->users->updateRole($userId, $role);

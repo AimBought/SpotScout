@@ -147,12 +147,7 @@ final class SecurityController extends AppController
 
     public function logout(): void
     {
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(400);
-            return;
-        }
-
+        $this->requireCsrfToken();
         $this->session->logout();
         $this->redirect('/');
     }
