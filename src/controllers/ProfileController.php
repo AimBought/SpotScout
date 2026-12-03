@@ -100,6 +100,7 @@ final class ProfileController extends AppController
             'errors' => $errors,
             'avatarUpdated' => ($_GET['avatar'] ?? null) === 'updated',
             'bioUpdated' => ($_GET['bio'] ?? null) === 'updated',
+            'spotPending' => ($_GET['spot'] ?? null) === 'pending',
         ]);
     }
 }

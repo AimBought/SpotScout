@@ -1394,6 +1394,10 @@ body.split-screen-body > .site-header + .split-screen .split-image {
 .error-card .form-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 .badge-link { color: inherit; text-decoration: none; }
 .badge-link:hover { text-decoration: underline; }
+.form-textarea { resize: vertical; min-height: 7rem; }
+.char-counter { display: block; margin-top: .3rem; text-align: right; }
+.char-counter.is-near-limit { color: #b42318; font-weight: 700; }
+.spot-description { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 42rem) {
   .admin-table-wrap { padding: 0; }
   .admin-role-form { align-items: stretch; flex-direction: column; }

@@ -38,14 +38,14 @@ final class SpotService
      *
      * @return bool true, gdy spot jest od razu opublikowany
      */
-    public function create(User $author, string $title, array $categories, float $latitude, float $longitude, array $imagePaths): bool
+    public function create(User $author, string $title, ?string $description, array $categories, float $latitude, float $longitude, array $imagePaths): bool
     {
         if ($imagePaths === []) {
             throw new InvalidArgumentException('Spot wymaga co najmniej jednego zdjęcia.');
         }
 
         $status = $author->isAdmin() ? Spot::STATUS_APPROVED : Spot::STATUS_PENDING;
-        $spotId = $this->spots->save(new SpotInputDTO($title, $status, $latitude, $longitude, $categories, $imagePaths[0], $author->getId()));
+        $spotId = $this->spots->save(new SpotInputDTO($title, $status, $latitude, $longitude, $categories, $imagePaths[0], $author->getId(), $description));
         $this->spots->saveAdditionalImages($spotId, array_slice($imagePaths, 1), $author->getId());
 
         if ($status === Spot::STATUS_PENDING) {
@@ -85,15 +85,15 @@ final class SpotService
     }
 
     /**
-     * Zapisuje nazwę, kategorie i lokalizację. Gdy cudzy spot edytuje moderacja, autor dostaje powiadomienie z powodem.
+     * Zapisuje nazwę, opis, kategorie i lokalizację. Gdy cudzy spot edytuje moderacja, autor dostaje powiadomienie z powodem.
      *
      * @param array<int, string> $categories
      *
      * @return bool false, gdy spot w międzyczasie zniknął
      */
-    public function updateMetadata(Spot $spot, User $editor, string $title, array $categories, float $latitude, float $longitude, string $reason): bool
+    public function updateMetadata(Spot $spot, User $editor, string $title, ?string $description, array $categories, float $latitude, float $longitude, string $reason): bool
     {
-        if (!$this->spots->updateMetadata($spot->getId(), $title, $categories, $latitude, $longitude)) {
+        if (!$this->spots->updateMetadata($spot->getId(), $title, $description, $categories, $latitude, $longitude)) {
             return false;
         }
 

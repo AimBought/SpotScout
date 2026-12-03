@@ -18,7 +18,7 @@ declare(strict_types=1);
 <main class="page">
     <section class="content-card">
         <h1><?= $canEditMetadata ? 'Edytuj Spot' : 'Zarządzaj swoimi zdjęciami' ?></h1>
-        <p class="text-muted"><?= $canEditMetadata ? 'Zmień nazwę, kategorie lub wskaż nowe miejsce na mapie.' : 'Możesz usunąć zdjęcia dodane przez siebie do tego spotu.' ?></p>
+        <p class="text-muted"><?= $canEditMetadata ? 'Zmień nazwę, opis, kategorie lub wskaż nowe miejsce na mapie.' : 'Możesz usunąć zdjęcia dodane przez siebie do tego spotu.' ?></p>
         <?php if ($errors !== []): ?><div class="edit-spot-errors" role="alert"><ul><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
         <?php if ($canEditMetadata): ?>
@@ -27,6 +27,9 @@ declare(strict_types=1);
                 <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                 <label for="spot-title">Nazwa spotu</label>
                 <input id="spot-title" name="title" type="text" maxlength="150" required value="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
+                <label for="spot-description">Opis <span class="form-hint">Opcjonalnie: dojazd, najlepsza pora dnia, wymagane pozwolenia</span></label>
+                <textarea id="spot-description" name="description" rows="5" maxlength="<?= (int) $descriptionMaxLength ?>" data-char-counter="spot-description-counter" aria-describedby="spot-description-counter"><?= htmlspecialchars($spot->getDescription() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                <small class="form-hint char-counter" id="spot-description-counter">Maksymalnie <?= (int) $descriptionMaxLength ?> znaków</small>
                 <fieldset>
                     <legend>Kategorie</legend>
                     <?php foreach ($categories as $category): ?>
@@ -97,6 +100,7 @@ declare(strict_types=1);
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <?php endif; ?>
 <script src="/js/edit-spot.js" defer></script>
+<script src="/js/char-counter.js" defer></script>
 <script src="/js/theme.js" defer></script>
 </body>
 </html>

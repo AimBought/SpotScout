@@ -10,20 +10,79 @@ Projekt indywidualny.
 |---|---|
 | Filip Tacik | Całość projektu |
 
-## Funkcje
+## Opis problemu i główne funkcje
 
-| Obszar | Co robi |
+**Problem.** Fotografowie i filmowcy ciągle szukają ciekawych miejsc do zdjęć i nagrań: opuszczonych fabryk, punktów widokowych czy miejskich zakamarków. Informacje o takich lokacjach są rozproszone po prywatnych mapach, grupach i forach. Często nie wiadomo, gdzie miejsce dokładnie jest, jak tam dojść i czy w ogóle jeszcze istnieje.
+
+**Rozwiązanie.** SpotScout to wspólna, moderowana baza lokacji. Każdy spot ma pinezkę na mapie, zdjęcia, kategorie i opis praktyczny (dojazd, najlepsza pora, pozwolenia). Nowe spoty i zdjęcia trafiają do publikacji dopiero po zatwierdzeniu przez moderatora. Społeczność ocenia miejsca, zapisuje je i zgłasza nieaktualne informacje.
+
+**Dla kogo:** fotografowie, filmowcy, operatorzy dronów i osoby szukające lokacji do sesji (location scouting).
+
+### Funkcje według ról
+
+| Rola | Co może zrobić |
 |---|---|
-| Strona startowa | Krótki opis funkcji |
+| Gość | Strona startowa z najwyżej ocenianym spotem, szczegóły zatwierdzonych spotów, profile publiczne autorów, rejestracja (z e-mailem powitalnym) i logowanie |
+| Użytkownik | **Explore:** lista spotów i mapa (Leaflet + OpenStreetMap), wyszukiwanie, filtry kategorii, minimalnej liczby głosów i promienia od wskazanego punktu, sortowanie, paginacja, link do wyników |
+| | **Dodawanie spotu:** od 1 do 5 zdjęć, opis, kategorie i pinezka na mapie. Spot trafia do moderacji. Autor może później edytować i usuwać własne spoty. |
+| | **Społeczność:** głosy (Fetch API bez przeładowania strony), zakładki, dodawanie zdjęć do cudzych spotów (po moderacji), zgłoszenia błędnej kategorii, lokalizacji lub zdjęć oraz wnioski o usunięcie spotu |
+| | **Konto:** profil z awatarem (kadrowanie w przeglądarce), opisem, własnymi i zapisanymi spotami, powiadomienia w nagłówku, motyw jasny lub ciemny |
+| Moderator | Panel moderatora: zatwierdzanie i odrzucanie spotów oraz zdjęć (odrzucenie wymaga podania powodu), rozpatrywanie zgłoszeń, edycja i usuwanie zdjęć w cudzych spotach z podaniem powodu, przekazywanie wniosków o usunięcie spotu administratorowi. Nie może zatwierdzać własnych treści. |
+| Administrator | Wszystko, co moderator, a także zarządzanie rolami użytkowników, usuwanie spotów z powodem przekazywanym autorowi i decyzje w zgłoszeniach eskalowanych. Spoty i zdjęcia administratora są publikowane od razu. |
+
+Każda decyzja moderacji trafia do autora jako powiadomienie w aplikacji, razem z powodem.
+
+### Główny proces: cykl życia spotu
+
+```mermaid
+stateDiagram-v2
+    state "Oczekujący (pending)" as pending
+    state "Zatwierdzony (approved)" as approved
+    state "Odrzucony (rejected)" as rejected
+    state "Zgłoszony przez użytkownika" as reported
+    state "Wniosek o usunięcie u administratora" as escalated
+    state "Usunięty" as deleted
+    [*] --> pending : użytkownik dodaje spot
+    [*] --> approved : administrator dodaje spot
+    pending --> approved : moderator zatwierdza
+    pending --> rejected : moderator odrzuca z powodem
+    pending --> deleted : autor wycofuje spot
+    rejected --> deleted : autor usuwa spot
+    approved --> reported : użytkownik zgłasza problem
+    reported --> approved : moderacja poprawia spot albo odrzuca zgłoszenie
+    reported --> escalated : moderator przekazuje wniosek o usunięcie
+    approved --> escalated : moderator zgłasza spot do usunięcia
+    escalated --> deleted : administrator usuwa spot z powodem
+    escalated --> approved : administrator odrzuca wniosek
+    approved --> deleted : autor albo administrator usuwa spot
+    deleted --> [*]
+```
+
+W bazie status spotu to `pending`, `approved` albo `rejected`. Stany „zgłoszony” i „wniosek o usunięcie” są zapisywane w tabeli `reports` (statusy `pending` i `escalated`). Spot pozostaje w tym czasie widoczny w Explore.
+
+### Scenariusz demo
+
+Scenariusz przechodzi cały główny proces na trzech kontach. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker).
+
+1. **Konta.** Zarejestruj trzy konta: autora, moderatora i administratora. E-maile powitalne zobaczysz w Mailpicie (http://localhost:8025). Nadaj rolę administratora poleceniem z sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora), a potem w panelu administratora zmień rolę drugiego konta na `moderator`.
+2. **Autor dodaje spot.** Explore pokazuje mapę, wyszukiwarkę i filtry. Przez „+ New Spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
+3. **Moderator zatwierdza.** Dzwonek w nagłówku pokazuje powiadomienie. W panelu moderatora zatwierdź spot. Autor dostaje powiadomienie, a spot pojawia się w Explore i na mapie.
+4. **Społeczność.** Inne konto oddaje głos (licznik zmienia się bez przeładowania strony), zapisuje spot w zakładkach i dodaje do niego zdjęcie, które trafia do moderacji.
+5. **Zgłoszenie.** Autor zgłasza błędną kategorię innego spotu. Moderator poprawia ją w zakładce „Zgłoszenia”, a właściciel spotu dostaje powiadomienie z powodem zmiany.
+6. **Usunięcie z eskalacją.** Moderator na stronie cudzego spotu używa ikony kosza, w oknie „Oznacz spot do usunięcia” podaje powód i zatwierdza. Wniosek trafia do administratora, który usuwa spot w zakładce „Zgłoszenia”. Autor dostaje powiadomienie, a pliki zdjęć znikają z dysku.
+7. **Bezpieczeństwo.**
+   - `/admin` otwarty jako autor zwraca 403, a `/spot/details/0` zwraca 400.
+   - Po wylogowaniu przycisk Wstecz nie pokazuje chronionej strony.
 
 ## Tech stack
 
 | Warstwa | Technologie |
 |---|---|
-| Backend | PHP 8.3 (PHP-FPM) |
+| Backend | PHP 8.3 (PHP-FPM), bez frameworka, autoloader Composera (PSR-4) |
 | Baza danych | PostgreSQL 16 |
+| Frontend | HTML, CSS (zmienne CSS, Flexbox, Grid), JavaScript (Fetch API), Leaflet 1.9.4 z mapami OpenStreetMap |
 | Serwer HTTP | Nginx |
-| Poczta (lokalnie) | Mailpit |
+| Poczta (lokalnie) | SMTP przez Mailpit |
 | Konteneryzacja | Docker Compose |
 
 ## Architektura
@@ -337,7 +396,7 @@ Każdy wzorzec jest kompilowany do wyrażenia regularnego z nazwanymi grupami, n
 | `categories[]` | `/explore?categories[]=Nature&categories[]=Night` | Filtr kategorii, ustawiany też przez `/explore/category/{category}` | Tylko wartości z enuma `SpotCategory`, pozostałe są pomijane |
 | `id` | `/spot/edit?id=12` | Spot do edycji | Liczba całkowita ≥ 1 (inaczej 400), spot musi istnieć (inaczej 404) |
 | `registered`, `mail` | `/login?registered=1&mail=sent` | Komunikat po rejestracji (wzorzec Post/Redirect/Get) | Uwzględniane są tylko wartości `sent` i `failed` |
-| `avatar`, `bio`, `report` | `/profile?avatar=updated` | Komunikat po zmianie awatara lub opisu albo po wysłaniu zgłoszenia | Porównanie z oczekiwaną wartością |
+| `avatar`, `bio`, `spot`, `report` | `/profile?spot=pending` | Komunikat po zmianie awatara lub opisu, po dodaniu spotu czekającego na moderację albo po wysłaniu zgłoszenia | Porównanie z oczekiwaną wartością |
 
 ### Obsługa błędów
 

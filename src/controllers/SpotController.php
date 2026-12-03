@@ -22,6 +22,7 @@ final class SpotController extends AppController
 {
     private const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
     private const REASON_REQUIRED = 'Podaj powód (od 1 do 1000 znaków).';
+    private const DESCRIPTION_MAX_LENGTH = 2000;
 
     public function __construct(
         private readonly SpotRepositoryInterface $spots,
@@ -82,7 +83,7 @@ final class SpotController extends AppController
             }
 
             if ($errors === []) {
-                $published = $this->spotService->create($user, $form['title'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $imagePaths);
+                $published = $this->spotService->create($user, $form['title'], $form['description'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $imagePaths);
                 $this->redirect($published ? '/explore' : '/profile?spot=pending');
             }
         }
@@ -91,6 +92,9 @@ final class SpotController extends AppController
             'pageTitle' => 'Add New Spot | SpotScout',
             'categories' => SpotCategory::values(),
             'errors' => $errors,
+            'descriptionMaxLength' => self::DESCRIPTION_MAX_LENGTH,
+            // Po błędzie walidacji formularz wraca z wpisanymi wartościami (poza plikami, których przeglądarka nie odtwarza).
+            'submitted' => $form ?? null,
         ]);
     }
 
@@ -153,13 +157,13 @@ final class SpotController extends AppController
             $form = $this->readSpotForm();
             $errors = [...$errors, ...$form['errors']];
             if ($errors === []) {
-                if (!$this->spotService->updateMetadata($spot, $user, $form['title'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $moderationReason)) {
+                if (!$this->spotService->updateMetadata($spot, $user, $form['title'], $form['description'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $moderationReason)) {
                     $this->abort(409);
                 }
                 $this->redirect('/spot/details/' . $spotId);
             }
             // Formularz wraca z błędami i z wartościami wpisanymi przez użytkownika.
-            $spot = $spot->withMetadata($form['title'], $form['categories'], $form['latitude'] ?? $spot->getLatitude(), $form['longitude'] ?? $spot->getLongitude());
+            $spot = $spot->withMetadata($form['title'], $form['description'], $form['categories'], $form['latitude'] ?? $spot->getLatitude(), $form['longitude'] ?? $spot->getLongitude());
         }
 
         $this->render('edit-spot', [
@@ -174,6 +178,7 @@ final class SpotController extends AppController
             'currentUserRole' => $user->getRole(),
             'currentUserId' => $userId,
             'errors' => $errors,
+            'descriptionMaxLength' => self::DESCRIPTION_MAX_LENGTH,
         ]);
     }
 
@@ -375,11 +380,14 @@ final class SpotController extends AppController
     /**
      * Odczytuje i waliduje pola wspólne dla dodawania i edycji spotu.
      *
-     * @return array{title: string, categories: array<int, string>, latitude: ?float, longitude: ?float, errors: array<int, string>}
+     * @return array{title: string, description: ?string, categories: array<int, string>, latitude: ?float, longitude: ?float, errors: array<int, string>}
      */
     private function readSpotForm(): array
     {
         $title = trim(is_string($_POST['title'] ?? null) ? $_POST['title'] : '');
+        // Przeglądarka liczy koniec linii w polu tekstowym jako 1 znak, ale wysyła go jako \r\n.
+        // Ujednolicenie do \n sprawia, że limit długości działa tak samo po obu stronach.
+        $description = str_replace(["\r\n", "\r"], "\n", trim(is_string($_POST['description'] ?? null) ? $_POST['description'] : ''));
         $submittedCategories = $_POST['categories'] ?? [];
         $categories = is_array($submittedCategories) ? array_values(array_unique(array_filter($submittedCategories, 'is_string'))) : [];
         $latitude = filter_var($_POST['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
@@ -391,6 +399,9 @@ final class SpotController extends AppController
         if ($title === '' || mb_strlen($title) > 150) {
             $errors[] = 'Podaj nazwę spotu (od 1 do 150 znaków).';
         }
+        if (mb_strlen($description) > self::DESCRIPTION_MAX_LENGTH) {
+            $errors[] = 'Opis może mieć maksymalnie ' . self::DESCRIPTION_MAX_LENGTH . ' znaków.';
+        }
         if ($categories === [] || array_diff($categories, SpotCategory::values()) !== []) {
             $errors[] = 'Wybierz co najmniej jedną prawidłową kategorię.';
         }
@@ -398,7 +409,14 @@ final class SpotController extends AppController
             $errors[] = 'Wskaż prawidłową lokalizację na mapie.';
         }
 
-        return ['title' => $title, 'categories' => $categories, 'latitude' => $latitude, 'longitude' => $longitude, 'errors' => $errors];
+        return [
+            'title' => $title,
+            'description' => $description === '' ? null : $description,
+            'categories' => $categories,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'errors' => $errors,
+        ];
     }
 
     /**
