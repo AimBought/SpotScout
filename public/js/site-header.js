@@ -35,7 +35,7 @@
         }
 
         notifications.forEach(notification => {
-            const item = document.createElement('article');
+            const item = document.createElement('div');
             item.className = 'notification-item';
             const message = document.createElement('span');
             message.className = 'notification-message';

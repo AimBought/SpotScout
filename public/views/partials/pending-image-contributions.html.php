@@ -25,14 +25,14 @@
                             <a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Otwórz stronę spotu</a>
                         </div>
                         <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-                            <div id="pending-photo-map-<?= (int) $spot->getId() ?>" class="pending-spot-map" data-latitude="<?= htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-longitude="<?= htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Mapa lokalizacji spotu"></div>
+                            <div role="region" id="pending-photo-map-<?= (int) $spot->getId() ?>" class="pending-spot-map" data-latitude="<?= htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-longitude="<?= htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Mapa lokalizacji spotu"></div>
                         <?php else: ?>
                             <p class="text-muted">Lokalizacja nie została podana.</p>
                         <?php endif; ?>
                     </div>
                     <div class="pending-contribution-images">
                         <?php foreach ($group['images'] as $contribution): ?>
-                            <article class="pending-contribution-item">
+                            <div class="pending-contribution-item">
                                 <button class="pending-contribution-image-button" type="button" data-image-src="<?= htmlspecialchars($contribution['image_path'], ENT_QUOTES, 'UTF-8') ?>" aria-label="Powiększ zdjęcie">
                                     <img class="pending-contribution-image" src="<?= htmlspecialchars($contribution['image_path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie zgłoszone do spotu <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
                                 </button>
@@ -49,7 +49,7 @@
                                         <button class="btn btn-danger" type="submit">Odrzuć zdjęcie</button>
                                     </form>
                                 </div>
-                            </article>
+                            </div>
                         <?php endforeach; ?>
                     </div>
                 </article>
@@ -57,7 +57,7 @@
         </div>
         <dialog class="pending-contribution-lightbox" id="pending-contribution-lightbox" aria-label="Powiększone zdjęcie">
             <button class="btn btn-outline" type="button" id="pending-contribution-lightbox-close">Zamknij ✕</button>
-            <img id="pending-contribution-lightbox-image" alt="Powiększone zdjęcie">
+            <img id="pending-contribution-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie">
         </dialog>
     <?php endif; ?>
 </section>

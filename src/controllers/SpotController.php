@@ -68,7 +68,7 @@ final class SpotController extends AppController
         if ($this->isPost()) {
             if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
                 http_response_code(403);
-                $errors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież formularz.';
+                $errors['_form'] = 'Nieprawidłowy token bezpieczeństwa. Odśwież formularz.';
             }
             $form = $this->readSpotForm();
             $errors = [...$errors, ...$form['errors']];
@@ -78,7 +78,7 @@ final class SpotController extends AppController
                 try {
                     $imagePaths = $this->images->storeSpotImages($_FILES['image'] ?? null);
                 } catch (RuntimeException $exception) {
-                    $errors[] = $exception->getMessage();
+                    $errors['image'] = $exception->getMessage();
                 }
             }
 
@@ -149,10 +149,10 @@ final class SpotController extends AppController
         $moderationReasonRequired = $isPrivileged && !$isOwner;
         if ($this->isPost()) {
             if (!$canEditMetadata) { $this->abort(403, 'Możesz edytować tylko własne spoty.'); }
-            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) { http_response_code(403); $errors[] = 'Nieprawidłowy token bezpieczeństwa.'; }
+            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) { http_response_code(403); $errors['_form'] = 'Nieprawidłowy token bezpieczeństwa.'; }
             $moderationReason = trim(is_string($_POST['moderation_reason'] ?? null) ? $_POST['moderation_reason'] : '');
             if ($moderationReasonRequired && ($moderationReason === '' || mb_strlen($moderationReason) > 1000)) {
-                $errors[] = 'Podaj powód zmian (maksymalnie 1000 znaków).';
+                $errors['moderation_reason'] = 'Podaj powód zmian (maksymalnie 1000 znaków).';
             }
             $form = $this->readSpotForm();
             $errors = [...$errors, ...$form['errors']];
@@ -380,7 +380,7 @@ final class SpotController extends AppController
     /**
      * Odczytuje i waliduje pola wspólne dla dodawania i edycji spotu.
      *
-     * @return array{title: string, description: ?string, categories: array<int, string>, latitude: ?float, longitude: ?float, errors: array<int, string>}
+     * @return array{title: string, description: ?string, categories: array<int, string>, latitude: ?float, longitude: ?float, errors: array<string, string>}
      */
     private function readSpotForm(): array
     {
@@ -395,18 +395,19 @@ final class SpotController extends AppController
         $latitude = $latitude === false ? null : $latitude;
         $longitude = $longitude === false ? null : $longitude;
 
+        // Klucze odpowiadają polom formularza, żeby widok mógł pokazać błąd przy właściwym polu.
         $errors = [];
         if ($title === '' || mb_strlen($title) > 150) {
-            $errors[] = 'Podaj nazwę spotu (od 1 do 150 znaków).';
+            $errors['title'] = 'Podaj nazwę spotu (od 1 do 150 znaków).';
         }
         if (mb_strlen($description) > self::DESCRIPTION_MAX_LENGTH) {
-            $errors[] = 'Opis może mieć maksymalnie ' . self::DESCRIPTION_MAX_LENGTH . ' znaków.';
+            $errors['description'] = 'Opis może mieć maksymalnie ' . self::DESCRIPTION_MAX_LENGTH . ' znaków.';
         }
         if ($categories === [] || array_diff($categories, SpotCategory::values()) !== []) {
-            $errors[] = 'Wybierz co najmniej jedną prawidłową kategorię.';
+            $errors['categories'] = 'Wybierz co najmniej jedną prawidłową kategorię.';
         }
         if ($latitude === null || $longitude === null || abs($latitude) > 90 || abs($longitude) > 180) {
-            $errors[] = 'Wskaż prawidłową lokalizację na mapie.';
+            $errors['location'] = 'Wskaż prawidłową lokalizację na mapie.';
         }
 
         return [

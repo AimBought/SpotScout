@@ -99,7 +99,7 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 | Serwisy | `src/services/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `ImageUploadService` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
 | Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs. | Modeli, DTO, połączenia PDO (`src/Database.php`) |
 | Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekt wejściowy `SpotInputDTO` (`readonly`) i wyjątki domenowe | Niczego |
-| Widoki | `public/views/` | Wyłącznie prezentacja: szablony `.html.php`, wspólne fragmenty w `partials/`, każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
+| Widoki | `public/views/`, `src/View/` | Wyłącznie prezentacja: szablony `.html.php` ze wspólnymi fragmentami w `partials/` (patrz [Szablony widoków i HTML](#szablony-widoków-i-html)), każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
 | Frontend | `public/js/`, `public/css/` | Zachowanie interfejsu (walidacja, filtrowanie, mapa, Fetch API) i style | Endpointów HTTP aplikacji |
 
 ### Kierunek zależności
@@ -244,9 +244,47 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── repositories/       # repozytoria z zapytaniami SQL i ich interfejsy (App\Repository)
 │   ├── models/             # modele domeny i enum kategorii (App\Model)
 │   ├── DTO/                # obiekty wejściowe (App\DTO)
-│   └── Exception/          # wyjątki domenowe (App\Exception)
+│   ├── Exception/          # wyjątki domenowe (App\Exception)
+│   └── View/               # pomocnicze klasy widoków, np. błędy formularzy (App\View)
 ├── composer.json           # autoloader PSR-4
 └── docker-compose.yaml
+```
+
+### Szablony widoków i HTML
+
+Powtarzające się części stron są wydzielone do wspólnych szablonów w [public/views/partials/](public/views/partials):
+
+| Szablon | Zawartość | Gdzie |
+|---|---|---|
+| `head.html.php` | Meta, tytuł, skrypt motywu uruchamiany przed renderem (bez mignięcia jasnego tła), style, a na stronach z mapą także Leaflet | Wszystkie widoki |
+| `header.html.php` | Logo, wyszukiwarka z filtrami, powiadomienia, menu konta, przełącznik motywu | Wszystkie widoki poza stroną błędu 500 |
+| `mobile-nav.html.php` | Dolna nawigacja na telefonach: Explore, Dodaj i Profil po zalogowaniu, logowanie i rejestracja dla gościa | Strony aplikacji |
+| `site-footer.html.php` | Stopka | Strony aplikacji |
+| `featured-spot-panel.html.php` | Panel z najwyżej ocenianym spotem | Strona startowa, logowanie, rejestracja |
+| `pending-spots.html.php`, `pending-image-contributions.html.php`, `reports.html.php` | Kolejka moderacji: spoty, zdjęcia, zgłoszenia | Panel administratora i moderatora |
+
+**Zasady w widokach:**
+- Każda strona ma jeden `h1` i jeden `main`. Do budowy służą elementy semantyczne: `header`, `nav`, `main`, `section`, `article`, `footer`, `dialog`, `time`, `figure`.
+- Obrazy mają tekst alternatywny.
+- Mapy są regionami z nazwą (`role="region"` i `aria-label`).
+- Język dokumentu (`<html lang>`) ustawia jedna zmienna `$pageLang`.
+
+**Formularze:**
+- Każde pole ma etykietę `label` i typ odpowiedni do danych: `email`, `password`, `search`, `number` dla współrzędnych, `file` z `accept`.
+- Ograniczenia `required`, `minlength` i `maxlength` są sprawdzane w przeglądarce i ponownie na serwerze.
+- Po błędzie walidacji formularz pokazuje listę błędów na górze (`role="alert"`) oraz komunikat pod konkretnym polem.
+- Pole z błędem dostaje `aria-invalid="true"` i `aria-describedby` wskazujący komunikat, więc czytnik ekranu odczyta błąd przy wejściu w pole. Przygotowuje to klasa [FormErrors](src/View/FormErrors.php).
+- Wpisane wartości zostają w formularzu, poza hasłami i plikami.
+
+**Poprawność HTML.** Sprawdzona oficjalnym walidatorem W3C (Nu HTML Checker 24.10.17, ten sam co na validator.w3.org) uruchomionym lokalnie. Test objął 25 wyrenderowanych stron z danymi przykładowymi, z perspektywy gościa, użytkownika, moderatora i administratora, łącznie ze stronami błędów 401, 403 i 404 oraz formularzami z błędami walidacji.
+
+Wynik z 03.12.2026: **0 błędów, 0 ostrzeżeń**. Przed poprawkami walidator zgłaszał 9 błędów (`<img>` bez `src` w oknach powiększania zdjęć, `role="alert"` na liście `<ul>`) i 229 ostrzeżeń (głównie powiadomienia oznaczone jako `article` bez nagłówka i `aria-label` na elementach bez roli).
+
+Sprawdzenie dowolnej strony lokalnie (zapisz jej HTML, np. przez „Zapisz stronę jako”):
+
+```bash
+docker run -d --rm --name vnu -p 8888:8888 ghcr.io/validator/validator:24.10.17
+curl -s -H "Content-Type: text/html; charset=utf-8" --data-binary @strona.html "http://localhost:8888/?out=gnu"
 ```
 
 ## Diagram ERD bazy danych

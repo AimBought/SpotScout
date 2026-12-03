@@ -8,6 +8,7 @@ use App\Exception\HttpException;
 use App\Model\SpotCategory;
 use App\Model\User;
 use App\Service\UserSession;
+use App\View\FormErrors;
 
 /**
  * Bazowy kontroler aplikacji SpotScout.
@@ -151,6 +152,9 @@ abstract class AppController
     {
         $variables['csrfToken'] ??= $this->csrfToken();
         $variables['currentUser'] ??= $this->currentUser();
+        // Język dokumentu (<html lang>) ustawiany w jednym miejscu; kontroler może go nadpisać.
+        $variables['pageLang'] ??= 'pl';
+        $variables['formErrors'] ??= new FormErrors(is_array($variables['errors'] ?? null) ? $variables['errors'] : []);
         $variables += $this->sharedViewData + $this->layoutViewData();
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';

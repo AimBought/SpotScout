@@ -1,16 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
+<?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body class="split-screen-body">
     <?php require __DIR__ . '/partials/header.html.php'; ?>
     <main class="split-screen">
-        <section class="split-content">
+        <div class="split-content">
             <div class="split-main split-auth-main">
                 <section aria-labelledby="login-heading">
                     <header class="auth-header">
@@ -25,20 +21,22 @@
                     <?php endif; ?>
 
                     <?php if ($errors !== []): ?>
-                        <ul class="form-errors" role="alert">
-                            <?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?>
-                        </ul>
+                        <div id="form-errors" role="alert">
+                            <ul class="form-errors"><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul>
+                        </div>
                     <?php endif; ?>
 
+                    <?php // Błędne dane logowania dotyczą obu pól naraz, więc oba wskazują wspólny komunikat. ?>
+                    <?php $credentialsError = $formErrors->has('credentials') ? ' aria-invalid="true" aria-describedby="form-errors"' : ''; ?>
                     <form action="/login" method="post" class="form-stack">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="email" class="form-label-row">Username or e-mail</label>
-                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required>
+                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required<?= $credentialsError ?>>
                         </div>
                         <button type="submit" class="btn btn-primary btn-block">Log In <span aria-hidden="true">→</span></button>
                     </form>
@@ -46,9 +44,8 @@
                 </section>
             </div>
             <footer class="split-footer"><a href="/">← Back to SpotScout</a></footer>
-        </section>
+        </div>
         <?php require __DIR__ . '/partials/featured-spot-panel.html.php'; ?>
     </main>
-    <script src="/js/theme.js" defer></script>
 </body>
 </html>

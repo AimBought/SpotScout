@@ -46,12 +46,13 @@ final class SecurityController extends AppController
 
             if (!$this->isCsrfTokenValid($token)) {
                 $csrfError = true;
-                $errors[] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
+                $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
             } else {
                 $user = $this->users->findByEmailOrName($email);
 
+                // Wspólny komunikat dla obu pól, żeby nie zdradzać, czy konto o tej nazwie istnieje.
                 if ($user === null || !password_verify($password, $user['password_hash'])) {
-                    $errors[] = 'Nieprawidłowy adres e-mail lub hasło.';
+                    $errors['credentials'] = 'Nieprawidłowy adres e-mail lub hasło.';
                 } else {
                     $this->session->login((int) $user['id']);
                     $this->redirect('/explore');
@@ -66,7 +67,9 @@ final class SecurityController extends AppController
         $mailStatus = $_GET['mail'] ?? null;
         $this->render('login', [
             'pageTitle' => 'Log In | SpotScout',
+            'pageLang' => 'en',
             'errors' => $errors,
+            'submitted' => ['email' => $email ?? ''],
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
             'registrationMailStatus' => ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true)
@@ -89,31 +92,30 @@ final class SecurityController extends AppController
 
         if ($this->isPost()) {
             $token = $this->submittedCsrfToken();
-            $name =trim(is_string($_POST['username'] ?? null) ? $_POST['username'] : '');
+            $name = trim(is_string($_POST['username'] ?? null) ? $_POST['username'] : '');
             $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $passwordRepeat = is_string($_POST['password_repeat'] ?? null) ? $_POST['password_repeat'] : '';
 
             if (!$this->isCsrfTokenValid($token)) {
                 $csrfError = true;
-                $errors[] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
+                $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
             } else {
                 $nameLength = preg_match_all('/./us', $name);
                 if ($name === '' || $nameLength === false || $nameLength > 100) {
-                    $errors[] = 'Nazwa musi mieć od 1 do 100 znaków.';
+                    $errors['username'] = 'Nazwa musi mieć od 1 do 100 znaków.';
                 }
                 $emailLength = preg_match_all('/./us', $email);
                 if ($emailLength === false || $emailLength > 100) {
-                    $errors[] = 'Adres e-mail nie może przekraczać 100 znaków.';
-                }
-                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    $errors[] = 'Podaj prawidłowy adres e-mail (maksymalnie 100 znaków).';
+                    $errors['email'] = 'Adres e-mail nie może przekraczać 100 znaków.';
+                } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $errors['email'] = 'Podaj prawidłowy adres e-mail (maksymalnie 100 znaków).';
                 }
                 if (strlen($password) < 8) {
-                    $errors[] = 'Hasło musi mieć co najmniej 8 znaków.';
+                    $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
                 }
                 if ($password !== $passwordRepeat) {
-                    $errors[] = 'Podane hasła nie są zgodne.';
+                    $errors['password_repeat'] = 'Podane hasła nie są zgodne.';
                 }
 
                 if ($errors === []) {
@@ -127,7 +129,7 @@ final class SecurityController extends AppController
                             $this->redirect('/login?registered=1&mail=failed');
                         }
                     } catch (EmailAlreadyRegisteredException) {
-                        $errors[] = 'Konto z tym adresem e-mail już istnieje.';
+                        $errors['email'] = 'Konto z tym adresem e-mail już istnieje.';
                     }
                 }
             }
@@ -139,7 +141,10 @@ final class SecurityController extends AppController
 
         $this->render('register', [
             'pageTitle' => 'Join SpotScout | Create an Account',
+            'pageLang' => 'en',
             'errors' => $errors,
+            // Po błędzie formularz zachowuje nazwę i e-mail (hasła celowo nie są odsyłane).
+            'submitted' => ['username' => $name ?? '', 'email' => $email ?? ''],
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
         ]);

@@ -1,14 +1,7 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
-
-
-
+<?php $withMap = true; require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -44,7 +37,7 @@
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
-            <p class="spot-hero-upvote-count" aria-label="Liczba upvote’ów"><span class="spot-hero-upvote-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong data-upvote-count><?= $spot->getUpvoteCount() ?></strong><span>upvotes</span></span></p>
+            <p class="spot-hero-upvote-count"><span class="spot-hero-upvote-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong data-upvote-count><?= $spot->getUpvoteCount() ?></strong><span>upvotes</span></span></p>
             <?php if ($currentUserRole === 'user' && $spot->getStatus() === 'approved'): ?>
                 <button class="btn btn-outline spot-report-trigger" type="button" id="open-report-dialog">Zgłoś Spot</button>
             <?php endif; ?>
@@ -76,7 +69,7 @@
                     <select id="report-type" name="report_type" required><option value="">Wybierz powód</option><option value="category">Kategoria</option><option value="location">Lokalizacja</option><option value="photo">Zdjęcie</option><option value="delete">Usunięcie spotu</option></select>
                     <div id="report-location-picker" hidden>
                         <p class="text-muted">Kliknij mapę, aby wskazać proponowaną lokalizację.</p>
-                        <div id="report-location-map" aria-label="Wybierz proponowaną lokalizację"></div>
+                        <div id="report-location-map" role="region" aria-label="Wybierz proponowaną lokalizację"></div>
                         <input type="hidden" id="report-proposed-latitude" name="proposed_latitude">
                         <input type="hidden" id="report-proposed-longitude" name="proposed_longitude">
                     </div>
@@ -104,7 +97,7 @@
                 <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?><a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=<?= rawurlencode((string) $spot->getLatitude()) ?>&amp;mlon=<?= rawurlencode((string) $spot->getLongitude()) ?>#map=16/<?= rawurlencode((string) $spot->getLatitude()) ?>/<?= rawurlencode((string) $spot->getLongitude()) ?>">Otwórz w OpenStreetMap</a><?php endif; ?>
             </section>
             <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-                <section class="content-card" aria-labelledby="spot-map-heading"><h2 id="spot-map-heading">Lokalizacja</h2><div id="spot-location-map" aria-label="Mapa lokalizacji spotu"></div></section>
+                <section class="content-card" aria-labelledby="spot-map-heading"><h2 id="spot-map-heading">Lokalizacja</h2><div id="spot-location-map" role="region" aria-label="Mapa lokalizacji spotu"></div></section>
             <?php endif; ?>
             <?php if ($images !== []): ?>
                 <?php $displayImages = $images; ?>
@@ -143,7 +136,7 @@
                     <p class="text-muted gallery-image-status" id="gallery-image-status"><?= ($displayImages[0]['status'] ?? 'approved') === 'pending' ? 'Oczekuje na weryfikację' : ((($displayImages[0]['status'] ?? 'approved') === 'rejected') ? 'Zdjęcie odrzucone' : '') ?></p>
                     <?php if ($currentUserId !== null): ?><p class="text-muted">Twoje zdjęcia przy tym spocie: <?= (int) $ownImageCount ?> / 5</p><?php endif; ?>
                 </section>
-                <dialog class="spot-lightbox" id="spot-lightbox" aria-label="Powiększone zdjęcie"><button class="btn btn-outline spot-lightbox-close" type="button" id="spot-lightbox-close" aria-label="Zamknij zdjęcie">Zamknij ✕</button><img id="spot-lightbox-image" alt="Powiększone zdjęcie spotu"></dialog>
+                <dialog class="spot-lightbox" id="spot-lightbox" aria-label="Powiększone zdjęcie"><button class="btn btn-outline spot-lightbox-close" type="button" id="spot-lightbox-close" aria-label="Zamknij zdjęcie">Zamknij ✕</button><img id="spot-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie spotu"></dialog>
             <?php endif; ?>
 
             <?php if ($currentUserId !== null && $spot->getStatus() === 'approved'): ?>
@@ -153,7 +146,7 @@
                     <?php if ($contributionSuccess !== null): ?><p class="form-success" role="status"><?= htmlspecialchars($contributionSuccess, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                     <?php if ($contributionError !== null): ?><p class="form-error" role="alert"><?= htmlspecialchars($contributionError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                     <?php if ($ownUnpublishedImages !== []): ?>
-                        <div class="own-pending-photo-list" aria-label="Status Twoich zdjęć">
+                        <div class="own-pending-photo-list" role="group" aria-label="Status Twoich zdjęć">
                             <?php foreach ($ownUnpublishedImages as $image): ?>
                                 <div class="own-pending-photo-row">
                                     <p><?= $image['status'] === 'pending' ? 'Twoje zdjęcie oczekuje na akceptację moderatora.' : 'Twoje zdjęcie zostało odrzucone.' ?></p>
@@ -174,21 +167,8 @@
         </div></div>
     </article>
 </main>
-<?php if ($currentUserId !== null): ?>
-    <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
-        <a href="/explore" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Explore</span></a>
-        <a href="/spot/add" class="mobile-nav-item mobile-nav-add" aria-label="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="mobile-nav-label">Dodaj</span></a>
-        <a href="/profile" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
-    </nav>
-<?php else: ?>
-    <nav class="mobile-bottom-nav mobile-bottom-nav-guest" aria-label="Logowanie lub rejestracja">
-        <a href="/login" class="mobile-nav-item mobile-nav-auth"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Logowanie</span></a>
-        <a href="/register" class="mobile-nav-item mobile-nav-auth mobile-nav-auth-primary"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg><span>Rejestracja</span></a>
-    </nav>
-<?php endif; ?>
+<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/js/theme.js" defer></script>
 <script src="/js/upvotes.js?v=ajax-feedback-1" defer></script>
 <script type="application/json" id="spot-details-config"><?= json_encode([
     'latitude' => $spot->getLatitude(),

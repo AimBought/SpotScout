@@ -1,16 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
+<?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body class="split-screen-body">
     <?php require __DIR__ . '/partials/header.html.php'; ?>
     <main class="split-screen">
-        <section class="split-content">
+        <div class="split-content">
             <div class="split-main split-auth-main">
                 <section aria-labelledby="register-heading">
                     <header class="auth-header">
@@ -19,28 +15,32 @@
                     </header>
 
                     <?php if ($errors !== []): ?>
-                        <ul class="form-errors" role="alert">
-                            <?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?>
-                        </ul>
+                        <div id="form-errors" role="alert">
+                            <ul class="form-errors"><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul>
+                        </div>
                     <?php endif; ?>
 
                     <form action="/register" method="post" class="form-stack">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="username" class="form-label-row">Username</label>
-                            <input type="text" id="username" name="username" class="form-input" placeholder="@lens_explorer" autocomplete="username" required>
+                            <input type="text" id="username" name="username" class="form-input" placeholder="@lens_explorer" autocomplete="username" maxlength="100" required value="<?= htmlspecialchars($submitted['username'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('username') ?>>
+                            <?= $formErrors->message('username') ?>
                         </div>
                         <div class="form-group">
                             <label for="email" class="form-label-row">E-mail</label>
-                            <input type="email" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" required>
+                            <input type="email" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" maxlength="100" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('email') ?>>
+                            <?= $formErrors->message('email') ?>
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password') ?>>
+                            <?= $formErrors->message('password') ?>
                         </div>
                         <div class="form-group">
                             <label for="password-repeat" class="form-label-row">Repeat password</label>
-                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required>
+                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password_repeat') ?>>
+                            <?= $formErrors->message('password_repeat') ?>
                         </div>
                         <label class="checkbox-label"><input type="checkbox" name="terms" required><span>I agree to the Community Scouting Guidelines &amp; Terms</span></label>
                         <button type="submit" class="btn btn-primary btn-block">Create account <span aria-hidden="true">→</span></button>
@@ -49,9 +49,8 @@
                 </section>
             </div>
             <footer class="split-footer"><a href="/">← Back to SpotScout</a></footer>
-        </section>
+        </div>
         <?php require __DIR__ . '/partials/featured-spot-panel.html.php'; ?>
     </main>
-    <script src="/js/theme.js" defer></script>
 </body>
 </html>

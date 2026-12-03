@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
+// Widok renderowany przez globalną obsługę wyjątków w public/index.php, poza kontrolerem,
+// dlatego tytuł strony jest ustawiany tutaj.
+$pageTitle = 'Błąd serwera | SpotScout';
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Błąd serwera | SpotScout</title>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
+<?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
     <main class="page auth-wrapper">

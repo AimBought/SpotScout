@@ -24,7 +24,7 @@
                     </div>
                 <?php endif; ?>
                 <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-                    <div id="pending-spot-map-<?= (int) $spot->getId() ?>" class="pending-spot-map" data-latitude="<?= htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-longitude="<?= htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Mapa lokalizacji spotu"></div>
+                    <div role="region" id="pending-spot-map-<?= (int) $spot->getId() ?>" class="pending-spot-map" data-latitude="<?= htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-longitude="<?= htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Mapa lokalizacji spotu"></div>
                 <?php else: ?>
                     <p class="text-muted">Lokalizacja nie zosta&#322;a podana.</p>
                 <?php endif; ?>
@@ -48,7 +48,7 @@
     <dialog class="pending-image-lightbox" id="pending-image-lightbox" aria-label="Powiększone zdjęcie spotu">
         <button class="btn btn-outline pending-lightbox-close" id="pending-lightbox-close" type="button" aria-label="Zamknij">Zamknij &#10005;</button>
         <button class="btn btn-outline pending-lightbox-previous" id="pending-lightbox-previous" type="button" aria-label="Poprzednie zdjęcie">&#8592;</button>
-        <img id="pending-lightbox-image" alt="Powiększone zdjęcie spotu">
+        <img id="pending-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie spotu">
         <button class="btn btn-outline pending-lightbox-next" id="pending-lightbox-next" type="button" aria-label="Następne zdjęcie">&#8594;</button>
         <span class="pending-lightbox-author" id="pending-lightbox-author"></span>
     </dialog>

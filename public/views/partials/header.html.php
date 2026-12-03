@@ -29,7 +29,7 @@
                             <label class="filter-category-chip"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span></label>
                         <?php endforeach; ?>
                     </div>
-                    <label class="filter-number-control" for="minUpvotesInput"><span>Min. upvotes</span><input type="number" id="minUpvotesInput" min="0" placeholder="Min. upvotes" inputmode="numeric"></label>
+                    <label class="filter-number-control" for="minUpvotesInput"><span>Min. upvotes</span><input type="number" id="minUpvotesInput" min="0" placeholder="Min. upvotes"></label>
                     <label class="filter-sort-control" for="spotSortSelect"><span>Sort by upvotes</span><select id="spotSortSelect"><option value="default">Default order</option><option value="upvotes-desc">Most upvotes</option><option value="upvotes-asc">Fewest upvotes</option></select></label>
                     <label class="filter-radius-control" for="radiusSelect"><span>Radius from map point</span><select id="radiusSelect"><option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option><option value="5">5 km</option><option value="10" selected>10 km</option><option value="15">15 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="75">75 km</option><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="500">500 km</option></select></label>
                     <button type="button" id="pickLocationBtn" class="btn btn-outline filter-panel-action">Wybierz punkt na mapie</button>
@@ -59,7 +59,7 @@
                                 <p class="notification-error" data-notification-error role="alert" hidden></p>
                                 <div data-notification-items aria-live="polite">
                                     <?php if ($unreadNotifications === []): ?><p class="notification-empty">Brak nowych powiadomień.</p>
-                                    <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><article class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></article><?php endforeach; ?><?php endif; ?>
+                                    <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><div class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></div><?php endforeach; ?><?php endif; ?>
                                 </div>
                                 <form action="/notifications/read" method="post" data-notification-read-form <?= $unreadNotifications === [] ? 'hidden' : '' ?>>
                                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">

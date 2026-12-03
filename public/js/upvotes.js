@@ -54,7 +54,6 @@ document.addEventListener('submit', async event => {
         const countContainer = form.closest('.spot-card-vote') || form.closest('.spot-hero-actions')?.parentElement;
         countContainer?.querySelectorAll('[data-upvote-count]').forEach(count => {
             count.textContent = String(result.count);
-            count.setAttribute('aria-label', `Liczba upvote’ów: ${result.count}`);
         });
 
         const spotCard = form.closest('.spot-card');

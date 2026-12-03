@@ -1397,6 +1397,11 @@ body.split-screen-body > .site-header + .split-screen .split-image {
 .form-textarea { resize: vertical; min-height: 7rem; }
 .char-counter { display: block; margin-top: .3rem; text-align: right; }
 .char-counter.is-near-limit { color: #b42318; font-weight: 700; }
+.field-error { margin: .35rem 0 0; color: #b42318; font-size: .85rem; font-weight: 600; }
+.form-input[aria-invalid="true"],
+.form-textarea[aria-invalid="true"],
+.edit-spot-form input[aria-invalid="true"],
+.edit-spot-form textarea[aria-invalid="true"] { border-color: #b42318; }
 .spot-description { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 42rem) {
   .admin-table-wrap { padding: 0; }
