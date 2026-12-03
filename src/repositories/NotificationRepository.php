@@ -8,7 +8,7 @@ use App\Model\Notification;
 use DateTimeImmutable;
 use PDO;
 
-final class NotificationRepository
+final class NotificationRepository implements NotificationRepositoryInterface
 {
     public function __construct(private PDO $database)
     {

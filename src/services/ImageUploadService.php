@@ -7,12 +7,12 @@ namespace App\Service;
 use RuntimeException;
 
 /**
- * Przyjmuje, weryfikuje i usuwa zdjęcia przesyłane przez użytkowników.
+ * Przechowywanie zdjęć na lokalnym dysku: weryfikacja, zapis i usuwanie.
  *
  * Pliki trafiają do katalogów public/uploads/spots i public/uploads/avatars,
  * a do bazy zapisywana jest wyłącznie ścieżka publiczna, np. /uploads/spots/spot_<hex>.jpg.
  */
-final class ImageUploadService
+final class ImageUploadService implements ImageStorageInterface
 {
     private const MAX_FILE_SIZE = 5 * 1024 * 1024;
     private const MAX_SPOT_IMAGES = 5;

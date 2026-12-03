@@ -5,47 +5,42 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\User;
-use App\Repository\SpotRepository;
-use App\Repository\UserRepository;
-use App\Service\ImageUploadService;
+use App\Repository\SpotRepositoryInterface;
+use App\Repository\UserRepositoryInterface;
+use App\Service\ImageStorageInterface;
+use App\Service\UserSession;
 use RuntimeException;
 
+/** Profil zalogowanego użytkownika (opis, awatar, spoty, zakładki) i profile publiczne. */
 final class ProfileController extends AppController
 {
+    private const FLASH_ERRORS = 'profile_errors';
+
     public function __construct(
-        private UserRepository $users,
-        private SpotRepository $spots,
-        private ImageUploadService $images,
+        private readonly UserRepositoryInterface $users,
+        private readonly SpotRepositoryInterface $spots,
+        private readonly ImageStorageInterface $images,
+        UserSession $session,
         array $sharedViewData,
     ) {
-        parent::__construct($sharedViewData);
+        parent::__construct($session, $sharedViewData);
     }
 
     public function index(): void
     {
-        $this->requireLogin();
-        $user = $this->users->findById((int) $_SESSION['user_id']);
-        if ($user === null) {
-            $_SESSION = [];
-            $this->redirect('/login');
-        }
+        $user = $this->requireLogin();
+        $errors = $this->session->pullFlash(self::FLASH_ERRORS);
 
-        $errors = is_array($_SESSION['profile_errors'] ?? null) ? $_SESSION['profile_errors'] : [];
-        unset($_SESSION['profile_errors']);
-
-        $this->renderProfile($user, $errors);
+        $this->renderProfile($user, is_array($errors) ? $errors : []);
     }
 
     public function publicProfile(int $id): void
     {
-        if (isset($_SESSION['user_id']) && (int) $_SESSION['user_id'] === $id) {
+        if ($this->currentUser()?->getId() === $id) {
             $this->redirect('/profile');
         }
 
-        $user = $this->users->findById($id);
-        if ($user === null) {
-            $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
-        }
+        $user = $this->users->findById($id) ?? $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
 
         $this->render('public-profile', [
             'pageTitle' => $user->getName() . ' | Profil SpotScout',
@@ -56,44 +51,40 @@ final class ProfileController extends AppController
 
     public function updateBio(): void
     {
-        $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            $_SESSION['profile_errors'] = ['Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy.'];
+        $user = $this->requireLogin();
+        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
+            $this->session->flash(self::FLASH_ERRORS, ['Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy.']);
             $this->redirect('/profile');
         }
 
         $bio = trim(is_string($_POST['bio'] ?? null) ? $_POST['bio'] : '');
         if (mb_strlen($bio) > 500) {
-            $_SESSION['profile_errors'] = ['Opis może mieć maksymalnie 500 znaków.'];
+            $this->session->flash(self::FLASH_ERRORS, ['Opis może mieć maksymalnie 500 znaków.']);
             $this->redirect('/profile');
         }
 
-        $this->users->updateBio((int) $_SESSION['user_id'], $bio === '' ? null : $bio);
+        $this->users->updateBio($user->getId(), $bio === '' ? null : $bio);
         $this->redirect('/profile?bio=updated');
     }
 
     public function uploadAvatar(): void
     {
-        $this->requireLogin();
-        $userId = (int) $_SESSION['user_id'];
+        $user = $this->requireLogin();
         $errors = [];
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
+        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
             http_response_code(403);
             $errors[] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy.';
         } else {
             try {
-                $this->users->updateAvatar($userId, $this->images->storeAvatar($_FILES['avatar'] ?? null));
-                $this->redirect('/profile?avatar=updated');
+                $avatarPath = $this->images->storeAvatar($_FILES['avatar'] ?? null);
             } catch (RuntimeException $exception) {
                 $errors[] = $exception->getMessage();
             }
         }
 
-        $user = $this->users->findById($userId);
-        if ($user === null) {
-            $this->redirect('/login');
+        if ($errors === []) {
+            $this->users->updateAvatar($user->getId(), $avatarPath);
+            $this->redirect('/profile?avatar=updated');
         }
         $this->renderProfile($user, $errors);
     }
@@ -106,7 +97,6 @@ final class ProfileController extends AppController
             'user' => $user,
             'spots' => $this->spots->findByUserId($user->getId()),
             'bookmarkedSpots' => $this->spots->findBookmarkedByUserId($user->getId()),
-            'csrfToken' => $this->csrfToken(),
             'errors' => $errors,
             'avatarUpdated' => ($_GET['avatar'] ?? null) === 'updated',
             'bioUpdated' => ($_GET['bio'] ?? null) === 'updated',

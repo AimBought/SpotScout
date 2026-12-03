@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Model\Notification;
+
+/** Powiadomienia wyświetlane użytkownikom w aplikacji. */
+interface NotificationRepositoryInterface
+{
+    public function create(int $userId, string $message): int;
+
+    public function notifyAdmins(string $message): void;
+
+    /** Powiadamia moderatorów i administratorów (poza autorem) o spocie czekającym na moderację. */
+    public function notifyModeratorsAboutPendingSpot(int $spotId, string $title): void;
+
+    /** Powiadamia moderatorów i administratorów (poza zgłaszającym) o nowym zgłoszeniu. */
+    public function notifyModeratorsAboutReport(int $reportId, string $spotTitle, int $reporterId): void;
+
+    /** Powiadamia moderatorów i administratorów (poza autorem zdjęcia) o zdjęciu czekającym na moderację. */
+    public function notifyModeratorsAboutPendingImage(int $imageId, string $spotTitle, int $contributorId): void;
+
+    /** @return array<int, Notification> */
+    public function findUnreadByUserId(int $userId): array;
+
+    /** @return array<int, Notification> */
+    public function findAllByUserId(int $userId): array;
+
+    public function countUnreadByUserId(int $userId): int;
+
+    /** Oznacza powiadomienie jako przeczytane, o ile należy do użytkownika. */
+    public function markAsRead(int $notificationId, int $userId): void;
+}

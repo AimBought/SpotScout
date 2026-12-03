@@ -4,36 +4,35 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Repository\NotificationRepository;
+use App\Repository\NotificationRepositoryInterface;
+use App\Service\UserSession;
 
+/** Lista powiadomień, endpoint JSON z nieprzeczytanymi i oznaczanie jako przeczytane. */
 final class NotificationController extends AppController
 {
-    private NotificationRepository $notifications;
-
     public function __construct(
-        NotificationRepository $notifications,
+        private readonly NotificationRepositoryInterface $notifications,
+        UserSession $session,
         array $sharedViewData,
-    )
-    {
-        parent::__construct($sharedViewData);
-        $this->notifications = $notifications;
+    ) {
+        parent::__construct($session, $sharedViewData);
     }
 
     public function index(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->render('notifications', [
             'pageTitle' => 'Powiadomienia | SpotScout',
-            'notifications' => $this->notifications->findAllByUserId((int) $_SESSION['user_id']),
+            'notifications' => $this->notifications->findAllByUserId($user->getId()),
         ]);
     }
 
     /** Endpoint JSON dla Fetch API: nieprzeczytane powiadomienia zalogowanego użytkownika. */
     public function unread(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
 
-        $notifications = $this->notifications->findUnreadByUserId((int) $_SESSION['user_id']);
+        $notifications = $this->notifications->findUnreadByUserId($user->getId());
         $this->json([
             'count' => count($notifications),
             'notifications' => array_map(static fn ($notification): array => [
@@ -47,7 +46,7 @@ final class NotificationController extends AppController
 
     public function markRead(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
         $ids = $_POST['notification_ids'] ?? [];
@@ -55,7 +54,7 @@ final class NotificationController extends AppController
             foreach ($ids as $id) {
                 $notificationId = filter_var($id, FILTER_VALIDATE_INT);
                 if ($notificationId !== false && $notificationId > 0) {
-                    $this->notifications->markAsRead((int) $notificationId, (int) $_SESSION['user_id']);
+                    $this->notifications->markAsRead($notificationId, $user->getId());
                 }
             }
         }

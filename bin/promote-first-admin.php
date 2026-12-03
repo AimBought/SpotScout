@@ -25,7 +25,8 @@ if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
 }
 
 try {
-    $users = new UserRepository((new Database())->connect());
+    $config = require dirname(__DIR__) . '/config.php';
+    $users = new UserRepository((new Database(...$config['database']))->connect());
     $users->promoteFirstAdminByEmail($email);
     fwrite(STDOUT, "Rola administratora została nadana kontu {$email}.\n");
 } catch (LogicException $exception) {

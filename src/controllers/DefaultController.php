@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Exception\HttpException;
-use App\Repository\SpotRepository;
+use App\Repository\SpotRepositoryInterface;
+use App\Service\UserSession;
 
 /**
  * Kontroler strony głównej i stron błędów HTTP.
@@ -22,9 +23,12 @@ final class DefaultController extends AppController
         409 => ['Konflikt danych', 'Dane zmieniły się w międzyczasie. Odśwież stronę i spróbuj ponownie.'],
     ];
 
-    public function __construct(private SpotRepository $spots, array $sharedViewData)
-    {
-        parent::__construct($sharedViewData);
+    public function __construct(
+        private readonly SpotRepositoryInterface $spots,
+        UserSession $session,
+        array $sharedViewData,
+    ) {
+        parent::__construct($session, $sharedViewData);
     }
 
     /**
@@ -32,7 +36,7 @@ final class DefaultController extends AppController
      */
     public function index(): void
     {
-        if (isset($_SESSION['user_id'])) {
+        if ($this->currentUser() !== null) {
             $this->redirect('/explore');
         }
 
@@ -64,7 +68,7 @@ final class DefaultController extends AppController
         http_response_code($statusCode);
         [$primaryLink, $secondaryLink] = match (true) {
             $statusCode === 401 => [['/login', 'Zaloguj się'], ['/register', 'Utwórz konto']],
-            isset($_SESSION['user_id']) => [['/explore', 'Wróć do Explore'], ['/profile', 'Przejdź do profilu']],
+            $this->currentUser() !== null => [['/explore', 'Wróć do Explore'], ['/profile', 'Przejdź do profilu']],
             default => [['/', 'Strona główna'], ['/login', 'Zaloguj się']],
         };
 

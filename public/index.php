@@ -12,14 +12,16 @@ use App\Controller\SecurityController;
 use App\Controller\SpotController;
 use App\Database;
 use App\Exception\HttpException;
-use App\Service\ImageUploadService;
-use App\Service\NotificationViewDataProvider;
-use App\Repository\SpotRepository;
-use App\Repository\UserRepository;
 use App\Repository\NotificationRepository;
 use App\Repository\ReportRepository;
+use App\Repository\SpotRepository;
+use App\Repository\UserRepository;
 use App\Routing;
+use App\Service\ImageUploadService;
 use App\Service\MailService;
+use App\Service\ModerationQueue;
+use App\Service\NotificationViewDataProvider;
+use App\Service\SpotService;
 use App\Service\UserSession;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -45,31 +47,35 @@ set_exception_handler(static function (Throwable $exception): void {
     require dirname(__DIR__) . '/public/views/server-error.html.php';
 });
 
+$config = require dirname(__DIR__) . '/config.php';
 $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && $_SERVER['HTTPS'] !== 'off';
 
-$routing = new Routing();
-$database = (new Database())->connect();
+// Composition root: jedyne miejsce, w którym powstają konkretne implementacje.
+// Kontrolery i serwisy dostają je przez konstruktory jako interfejsy.
+$database = (new Database(...$config['database']))->connect();
 $userRepository = new UserRepository($database);
-$userSession = new UserSession($userRepository);
-$userSession->start($isHttps);
-$currentUser = $userSession->currentUser();
-
 $spotRepository = new SpotRepository($database);
 $notificationRepository = new NotificationRepository($database);
 $reportRepository = new ReportRepository($database);
-$imageUploadService = new ImageUploadService(__DIR__);
-$notificationViewDataProvider = new NotificationViewDataProvider($notificationRepository);
-$sharedViewData = $notificationViewDataProvider->forUser($currentUser?->getId()) + ['currentUser' => $currentUser];
+$imageStorage = new ImageUploadService(__DIR__);
+$mailer = new MailService(...$config['mail']);
 
-$profileController = new ProfileController($userRepository, $spotRepository, $imageUploadService, $sharedViewData);
-$adminController = new AdminController($userRepository, $spotRepository, $notificationRepository, $reportRepository, $sharedViewData);
-$moderatorController = new ModeratorController($spotRepository, $notificationRepository, $reportRepository, $sharedViewData);
-$moderationController = new ModerationController($spotRepository, $notificationRepository, $reportRepository, $imageUploadService, $sharedViewData);
-$notificationController = new NotificationController($notificationRepository, $sharedViewData);
-$spotController = new SpotController($spotRepository, $notificationRepository, $reportRepository, $imageUploadService, $sharedViewData);
-$mailService = new MailService();
-$securityController = new SecurityController($userRepository, $mailService, $spotRepository, $userSession, $sharedViewData);
-$defaultController = new DefaultController($spotRepository, $sharedViewData);
+$userSession = new UserSession($userRepository);
+$userSession->start($isHttps);
+$spotService = new SpotService($spotRepository, $notificationRepository, $reportRepository, $imageStorage);
+$moderationQueue = new ModerationQueue($spotRepository, $reportRepository);
+$sharedViewData = (new NotificationViewDataProvider($notificationRepository))->forUser($userSession->currentUser()?->getId());
+
+$defaultController = new DefaultController($spotRepository, $userSession, $sharedViewData);
+$securityController = new SecurityController($userRepository, $mailer, $spotRepository, $userSession, $sharedViewData);
+$spotController = new SpotController($spotRepository, $spotService, $imageStorage, $userSession, $sharedViewData);
+$profileController = new ProfileController($userRepository, $spotRepository, $imageStorage, $userSession, $sharedViewData);
+$adminController = new AdminController($userRepository, $moderationQueue, $userSession, $sharedViewData);
+$moderatorController = new ModeratorController($moderationQueue, $userSession, $sharedViewData);
+$moderationController = new ModerationController($spotRepository, $notificationRepository, $reportRepository, $imageStorage, $spotService, $userSession, $sharedViewData);
+$notificationController = new NotificationController($notificationRepository, $userSession, $sharedViewData);
+
+$routing = new Routing();
 
 $routing->get('/', $defaultController, 'index');
 $routing->get('/login', $securityController, 'login');

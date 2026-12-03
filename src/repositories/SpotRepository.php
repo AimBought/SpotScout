@@ -10,7 +10,7 @@ use DateTimeImmutable;
 use DomainException;
 use PDO;
 
-final class SpotRepository
+final class SpotRepository implements SpotRepositoryInterface
 {
     public function __construct(private PDO $database)
     {
@@ -190,7 +190,7 @@ final class SpotRepository
         return true;
     }
 
-    public function save(SpotInputDTO $dto): int
+    public function save(SpotInputDTO $input): int
     {
         $this->database->beginTransaction();
         try {
@@ -198,16 +198,16 @@ final class SpotRepository
                 'INSERT INTO spots (title, description, status, latitude, longitude, image_path, user_id) VALUES (:title, :description, :status, :latitude, :longitude, :image_path, :user_id) RETURNING id'
             );
             $statement->execute([
-                'title' => $dto->title,
-                'description' => $dto->description,
-                'status' => $dto->status,
-                'latitude' => $dto->latitude,
-                'longitude' => $dto->longitude,
-                'image_path' => $dto->image_path,
-                'user_id' => $dto->user_id,
+                'title' => $input->title,
+                'description' => $input->description,
+                'status' => $input->status,
+                'latitude' => $input->latitude,
+                'longitude' => $input->longitude,
+                'image_path' => $input->coverImagePath,
+                'user_id' => $input->authorId,
             ]);
             $spotId = (int) $statement->fetchColumn();
-            $this->replaceSpotCategories($spotId, $this->decodeCategories($dto->category));
+            $this->replaceSpotCategories($spotId, $input->categories);
             $this->database->commit();
 
             return $spotId;
@@ -487,8 +487,10 @@ final class SpotRepository
     /** @return array{spot_id:int, image_path:string}|null */
     public function deleteOwnCoverImage(int $spotId, int $userId): ?array
     {
+        // RETURNING zwraca wartości po UPDATE (tu NULL), więc starą ścieżkę pliku bierzemy ze złączenia "old".
         $statement = $this->database->prepare(
-            'UPDATE spots SET image_path = NULL WHERE id = :spot_id AND user_id = :user_id AND image_path IS NOT NULL RETURNING image_path'
+            'UPDATE spots s SET image_path = NULL FROM (SELECT id, image_path FROM spots WHERE id = :spot_id AND user_id = :user_id AND image_path IS NOT NULL) old '
+            . 'WHERE s.id = old.id RETURNING old.image_path'
         );
         $statement->execute(['spot_id' => $spotId, 'user_id' => $userId]);
         $imagePath = $statement->fetchColumn();
@@ -567,7 +569,9 @@ final class SpotRepository
     {
         if ($photoKey === 'cover') {
             $statement = $this->database->prepare(
-                'UPDATE spots SET image_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = :spot_id AND image_path IS NOT NULL RETURNING id AS spot_id, image_path, user_id AS author_id'
+                'UPDATE spots s SET image_path = NULL, updated_at = CURRENT_TIMESTAMP '
+                . 'FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
+                . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
             );
         } else {
             $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
@@ -617,7 +621,11 @@ final class SpotRepository
     public function deleteReportedPhoto(int $spotId, string $photoKey): ?string
     {
         if ($photoKey === 'cover') {
-            $statement = $this->database->prepare('UPDATE spots SET image_path = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = :spot_id AND image_path IS NOT NULL RETURNING image_path');
+            $statement = $this->database->prepare(
+                'UPDATE spots s SET image_path = NULL, updated_at = CURRENT_TIMESTAMP '
+                . 'FROM (SELECT id, image_path FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
+                . 'WHERE s.id = old.id RETURNING old.image_path'
+            );
             $statement->execute(['spot_id' => $spotId]);
             $path = $statement->fetchColumn();
             return $path === false ? null : (string) $path;
@@ -628,20 +636,6 @@ final class SpotRepository
         $statement->execute(['id' => $imageId, 'spot_id' => $spotId]);
         $path = $statement->fetchColumn();
         return $path === false ? null : (string) $path;
-    }
-
-    public function update(Spot $spot): void
-    {
-        $statement = $this->database->prepare(
-            'UPDATE spots SET title = :title, description = :description, status = :status, '
-            . 'updated_at = CURRENT_TIMESTAMP WHERE id = :id'
-        );
-        $statement->execute([
-            'id' => $spot->getId(),
-            'title' => $spot->getTitle(),
-            'description' => $spot->getDescription(),
-            'status' => $spot->getStatus(),
-        ]);
     }
 
     public function delete(int $id): void
@@ -661,25 +655,24 @@ final class SpotRepository
     /** @param array<string, mixed> $row */
     private function mapRowToSpot(array $row): Spot
     {
-        $spot = new Spot();
-        $spot->setId((int) $row['id']);
-        $spot->setTitle((string) $row['title']);
-        $spot->setDescription($row['description'] === null ? null : (string) $row['description']);
-        $spot->setStatus((string) $row['status']);
-        $spot->setRejectionReason(isset($row['rejection_reason']) && $row['rejection_reason'] !== null ? (string) $row['rejection_reason'] : null);
-        $spot->setCreatedAt(new DateTimeImmutable((string) $row['created_at']));
-        $spot->setUpdatedAt(new DateTimeImmutable((string) $row['updated_at']));
-        $spot->setLatitude($row['latitude'] === null ? null : (float) $row['latitude']);
-        $spot->setLongitude($row['longitude'] === null ? null : (float) $row['longitude']);
-        $spot->setCategory($row['category'] === null ? null : (string) $row['category']);
-        $spot->setImagePath($row['image_path'] === null ? null : (string) $row['image_path']);
-        $spot->setPreviewImagePath(isset($row['preview_image_path']) && $row['preview_image_path'] !== null ? (string) $row['preview_image_path'] : null);
-        $spot->setUserId($row['user_id'] === null ? null : (int) $row['user_id']);
-        $spot->setAuthorName($row['author_name'] === null ? null : (string) $row['author_name']);
-        $spot->setAuthorAvatarPath($row['author_avatar_path'] === null ? null : (string) $row['author_avatar_path']);
-        $spot->setUpvoteCount((int) ($row['upvote_count'] ?? 0));
-
-        return $spot;
+        return new Spot(
+            id: (int) $row['id'],
+            title: (string) $row['title'],
+            description: $row['description'] === null ? null : (string) $row['description'],
+            status: (string) $row['status'],
+            rejectionReason: isset($row['rejection_reason']) ? (string) $row['rejection_reason'] : null,
+            createdAt: new DateTimeImmutable((string) $row['created_at']),
+            updatedAt: new DateTimeImmutable((string) $row['updated_at']),
+            latitude: $row['latitude'] === null ? null : (float) $row['latitude'],
+            longitude: $row['longitude'] === null ? null : (float) $row['longitude'],
+            categories: $this->decodeCategories($row['category'] ?? null),
+            imagePath: $row['image_path'] === null ? null : (string) $row['image_path'],
+            previewImagePath: isset($row['preview_image_path']) ? (string) $row['preview_image_path'] : null,
+            userId: $row['user_id'] === null ? null : (int) $row['user_id'],
+            authorName: $row['author_name'] === null ? null : (string) $row['author_name'],
+            authorAvatarPath: $row['author_avatar_path'] === null ? null : (string) $row['author_avatar_path'],
+            upvoteCount: (int) ($row['upvote_count'] ?? 0),
+        );
     }
 
     /** @param array<int, string> $categories */
@@ -701,13 +694,15 @@ final class SpotRepository
         }
     }
 
-    /** @return array<int, string> */
-    private function decodeCategories(?string $categoryJson): array
+    /**
+     * Zamienia listę kategorii zwróconą przez PostgreSQL (json_agg jako tekst) na tablicę nazw.
+     *
+     * @return array<int, string>
+     */
+    private function decodeCategories(mixed $categoriesJson): array
     {
-        if ($categoryJson === null || $categoryJson === '') {
-            return [];
-        }
-        $decoded = json_decode($categoryJson, true);
-        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [$categoryJson];
+        $decoded = is_string($categoriesJson) ? json_decode($categoriesJson, true) : null;
+
+        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
     }
 }

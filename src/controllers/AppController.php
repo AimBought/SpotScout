@@ -7,20 +7,24 @@ namespace App\Controller;
 use App\Exception\HttpException;
 use App\Model\SpotCategory;
 use App\Model\User;
+use App\Service\UserSession;
 
 /**
  * Bazowy kontroler aplikacji SpotScout.
  *
- * Dostarcza wspólne metody pomocnicze (np. renderowanie widoków)
- * dla wszystkich kontrolerów dziedziczących po tej klasie.
+ * Dostarcza wspólne metody pomocnicze dla wszystkich kontrolerów: renderowanie widoków,
+ * odpowiedzi JSON i błędy HTTP, a także dostęp do zalogowanego użytkownika i tokenu CSRF
+ * przez UserSession (kontrolery nie czytają $_SESSION bezpośrednio).
  */
 abstract class AppController
 {
     private const SEARCH_QUERY_MAX_LENGTH = 100;
 
-    /** @param array{unreadNotifications: array, unreadNotificationCount: int, currentUser: ?User} $sharedViewData */
-    public function __construct(protected array $sharedViewData)
-    {
+    /** @param array{unreadNotifications: array, unreadNotificationCount: int} $sharedViewData Dane wspólne dla każdego widoku */
+    public function __construct(
+        protected readonly UserSession $session,
+        private readonly array $sharedViewData,
+    ) {
     }
 
     protected function isPost(): bool
@@ -59,58 +63,76 @@ abstract class AppController
         echo json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
     }
 
-    protected function requireLogin(): void
+    /** Zalogowany użytkownik albo null dla gościa. */
+    protected function currentUser(): ?User
+    {
+        return $this->session->currentUser();
+    }
+
+    /**
+     * Zwraca zalogowanego użytkownika. Gościa zatrzymuje kodem 401.
+     * Strony chronione nie trafiają do cache przeglądarki, więc przycisk Wstecz po wylogowaniu ich nie pokaże.
+     */
+    protected function requireLogin(): User
     {
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache');
         header('Expires: 0');
 
-        if (!isset($_SESSION['user_id'])) {
-            $this->abort(401, 'Ta funkcja jest dostępna po zalogowaniu.');
-        }
+        return $this->currentUser() ?? $this->abort(401, 'Ta funkcja jest dostępna po zalogowaniu.');
     }
 
     /** @param string|array<int, string> $roles */
     protected function hasRole(string|array $roles): bool
     {
-        $allowedRoles = is_array($roles) ? $roles : [$roles];
-        $userRole = $_SESSION['user_role'] ?? null;
-
-        return is_string($userRole) && in_array($userRole, $allowedRoles, true);
+        return $this->currentUser()?->hasRole(...(array) $roles) ?? false;
     }
 
-    /** @param string|array<int, string> $roles */
-    protected function requireRole(string|array $roles): void
+    /**
+     * Zwraca zalogowanego użytkownika z jedną z podanych ról. W przeciwnym razie zatrzymuje żądanie kodem 401 albo 403.
+     *
+     * @param string|array<int, string> $roles
+     */
+    protected function requireRole(string|array $roles): User
     {
-        $this->requireLogin();
-        if (!$this->hasRole($roles)) {
+        $user = $this->requireLogin();
+        if (!$user->hasRole(...(array) $roles)) {
             $this->abort(403, 'Twoja rola nie pozwala na wykonanie tej operacji.');
         }
+
+        return $user;
     }
 
     /** Odrzuca żądanie POST bez prawidłowego tokenu CSRF (403). */
     protected function requireCsrfToken(): void
     {
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isCsrfTokenValid($token)) {
+        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
             $this->abort(403, 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Odśwież stronę i spróbuj ponownie.');
         }
     }
 
+    /** Token wysłany w polu `_csrf_token` formularza. */
+    protected function submittedCsrfToken(): string
+    {
+        return is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
+    }
+
     protected function csrfToken(): string
     {
-        if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
+        return $this->session->csrfToken();
+    }
 
-        return $_SESSION['csrf_token'];
+    /** Jednorazowy komunikat tekstowy zapisany przed przekierowaniem (albo null). */
+    protected function pullFlashMessage(string $key): ?string
+    {
+        $message = $this->session->pullFlash($key);
+
+        return is_string($message) ? $message : null;
     }
 
     protected function isCsrfTokenValid(string $token): bool
     {
-        return isset($_SESSION['csrf_token'])
-            && is_string($_SESSION['csrf_token'])
-            && hash_equals($_SESSION['csrf_token'], $token);
+        return $this->session->isCsrfTokenValid($token);
     }
 
     /**
@@ -128,6 +150,7 @@ abstract class AppController
     protected function render(string $template, array $variables = []): void
     {
         $variables['csrfToken'] ??= $this->csrfToken();
+        $variables['currentUser'] ??= $this->currentUser();
         $variables += $this->sharedViewData + $this->layoutViewData();
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';

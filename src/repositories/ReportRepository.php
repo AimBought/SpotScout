@@ -8,7 +8,7 @@ use App\Model\Report;
 use DateTimeImmutable;
 use PDO;
 
-final class ReportRepository
+final class ReportRepository implements ReportRepositoryInterface
 {
     public function __construct(private PDO $database)
     {
@@ -89,7 +89,7 @@ final class ReportRepository
             (string) $row['spot_title'], $row['owner_id'] === null ? null : (int) $row['owner_id'],
             $row['owner_name'] === null ? null : (string) $row['owner_name'],
             $row['reporter_name'] === null ? null : (string) $row['reporter_name'],
-            $row['category'] === null ? null : (string) $row['category'],
+            array_values(array_filter(json_decode((string) $row['category'], true) ?: [], 'is_string')),
             $row['latitude'] === null ? null : (float) $row['latitude'],
             $row['longitude'] === null ? null : (float) $row['longitude'],
             $row['image_path'] === null ? null : (string) $row['image_path'],

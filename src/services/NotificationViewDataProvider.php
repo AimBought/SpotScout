@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Repository\NotificationRepository;
+use App\Repository\NotificationRepositoryInterface;
 
+/** Dane powiadomień wyświetlanych w nagłówku każdej strony. */
 final class NotificationViewDataProvider
 {
-    public function __construct(private NotificationRepository $notifications)
+    public function __construct(private NotificationRepositoryInterface $notifications)
     {
     }
 
