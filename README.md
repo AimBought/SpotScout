@@ -62,16 +62,16 @@ W bazie status spotu to `pending`, `approved` albo `rejected`. Stany „zgłoszo
 
 ### Scenariusz demo
 
-Scenariusz przechodzi cały główny proces na trzech kontach. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker). Jeśli w trakcie scenariusza chcesz pokazywać zapytania SQL wykonywane przez aplikację, przed startem przygotuj podgląd logu według [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo). W krokach 1–4 log pokaże kolejno logowanie, dodanie spotu, akceptację i upvote.
+Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker). Przy pierwszym starcie baza dostaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, 15 spotów, zgłoszenia i powiadomienia. Wszystkie konta mają hasło `Demo1234!`. Jeśli w trakcie scenariusza chcesz pokazywać zapytania SQL wykonywane przez aplikację, przed startem przygotuj podgląd logu według [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo). W krokach 1–4 log pokaże kolejno logowanie, dodanie spotu, akceptację i upvote.
 
-1. **Konta.** Zarejestruj trzy konta: autora, moderatora i administratora. E-maile powitalne zobaczysz w Mailpicie (http://localhost:8025). Nadaj rolę administratora poleceniem z sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora), a potem w panelu administratora zmień rolę drugiego konta na `moderator`.
-2. **Autor dodaje spot.** Explore pokazuje mapę, wyszukiwarkę i filtry. Przez „+ New Spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
-3. **Moderator zatwierdza.** Dzwonek w nagłówku pokazuje powiadomienie. W panelu moderatora zatwierdź spot. Autor dostaje powiadomienie, a spot pojawia się w Explore i na mapie.
-4. **Społeczność.** Inne konto oddaje głos (licznik zmienia się bez przeładowania strony), zapisuje spot w zakładkach i dodaje do niego zdjęcie, które trafia do moderacji.
-5. **Zgłoszenie.** Autor zgłasza błędną kategorię innego spotu. Moderator poprawia ją w zakładce „Zgłoszenia”, a właściciel spotu dostaje powiadomienie z powodem zmiany.
-6. **Usunięcie z eskalacją.** Moderator na stronie cudzego spotu używa ikony kosza, w oknie „Oznacz spot do usunięcia” podaje powód i zatwierdza. Wniosek trafia do administratora, który usuwa spot w zakładce „Zgłoszenia”. Autor dostaje powiadomienie, a pliki zdjęć znikają z dysku.
+1. **Logowanie.** Zaloguj się jako `ola` (użytkownik). Explore pokazuje mapę, wyszukiwarkę, filtry i paginację, a dzwonek w nagłówku informuje o odrzuconym spocie.
+2. **Autor dodaje spot.** Przez „+ New Spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
+3. **Moderator zatwierdza.** Zaloguj się jako `moderator`. W panelu moderatora oprócz nowego spotu czekają już spoty „Połonina Wetlińska jesienią” i „Elektrownia Szombierki”. Zatwierdź spot dodany przez `ola`. Autorka dostaje powiadomienie, a spot pojawia się w Explore i na mapie.
+4. **Społeczność.** Jako `marek` oddaj głos (licznik zmienia się bez przeładowania strony), zapisz spot w zakładkach i dodaj do niego zdjęcie. Zdjęcie trafia do zakładki „Oczekujące zdjęcia” moderatora, gdzie czeka już zdjęcie bramy zamku Ogrodzieniec.
+5. **Zgłoszenia.** W zakładce „Zgłoszenia” moderatora czekają trzy zgłoszenia: zmiana kategorii, poprawka lokalizacji z proponowaną pinezką i zdjęcie do usunięcia. Rozwiąż zgłoszenie kategorii. Właściciel spotu dostaje powiadomienie z powodem zmiany.
+6. **Usunięcie z eskalacją.** Moderator na stronie cudzego spotu używa ikony kosza, w oknie „Oznacz spot do usunięcia” podaje powód i zatwierdza. Wniosek trafia do administratora (konto `admin`), który usuwa spot w zakładce „Zgłoszenia”. Autor dostaje powiadomienie, a zdjęcia przesłane przez użytkowników znikają z dysku. Ilustracje demonstracyjne z repozytorium zostają.
 7. **Bezpieczeństwo.**
-   - `/admin` otwarty jako autor zwraca 403, a `/spot/details/0` zwraca 400.
+   - `/admin` otwarty jako `ola` zwraca 403, a `/spot/details/0` zwraca 400.
    - Po wylogowaniu przycisk Wstecz nie pokazuje chronionej strony.
 
 ## Tech stack
@@ -226,14 +226,14 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 
 ```text
 .
-├── bin/                    # skrypty CLI (nadanie roli pierwszemu administratorowi)
+├── bin/                    # skrypty CLI: nadanie roli pierwszemu administratorowi, sprawdzenie eksportu bazy
 ├── config.php              # konfiguracja przekazywana do konstruktorów (baza, poczta)
-├── database/               # migracje SQL uruchamiane przy pierwszym starcie bazy
+├── database/               # migracje SQL i dane demonstracyjne (demo-data.sql) ładowane przy pierwszym starcie
 ├── database-export.sql     # eksport schematu i danych demonstracyjnych
 ├── docker/                 # Dockerfile'e i konfiguracja nginx
 ├── public/                 # katalog publiczny serwera (document root)
 │   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
-│   ├── css/, js/, images/  # zasoby frontendu
+│   ├── css/, js/, images/  # zasoby frontendu; images/demo/ to ilustracje spotów demonstracyjnych
 │   ├── uploads/            # zdjęcia użytkowników (wolumen Dockera)
 │   └── views/              # szablony widoków, wspólne fragmenty w partials/
 ├── src/
@@ -751,6 +751,8 @@ Pierwsze uruchomienie buduje obrazy i tworzy bazę, co może potrwać kilka minu
 | pgAdmin | http://localhost:5050 |
 | PostgreSQL z hosta (np. DBeaver) | `localhost:5433` |
 
+Baza startuje z danymi demonstracyjnymi. Zaloguj się na jedno z [kont demo](#konta-demonstracyjne), np. `ola` z hasłem `Demo1234!`.
+
 ### Usługi i porty
 
 | Usługa | Obraz | Port hosta → kontenera | Rola |
@@ -794,7 +796,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
 - migracje `01-…` – `22-…`, które tworzą schemat;
-- `test-spots-50.sql`, który dodaje 50 przykładowych spotów.
+- `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
 
@@ -861,7 +863,83 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 
 Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tylko przy tworzeniu bazy. Zmiana po pierwszym uruchomieniu wymaga odtworzenia wolumenu `pg-data`.
 
+## Import bazy i dane demonstracyjne
+
+[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–22. Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
+
+### Import do pustej bazy
+
+Polecenia tworzą w kontenerze `db` nową, pustą bazę `spotscout_import` i importują do niej plik. Działają w PowerShell i w bashu:
+
+```bash
+docker compose cp database-export.sql db:/tmp/database-export.sql
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" spotscout_import && psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d spotscout_import -f /tmp/database-export.sql'
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d spotscout_import -c "SELECT name, email, role FROM users"'
+```
+
+Ostatnie polecenie wyświetla konta demo. Plik nie używa poleceń specyficznych dla `psql`, więc można go też wykonać w Query Tool pgAdmina na pustej bazie.
+
+Aplikacja działa na bazie z Dockera. Ta baza ma dokładnie te same dane co import eksportu, co potwierdza skrypt z sekcji [Sprawdzenie eksportu](#sprawdzenie-eksportu). Żeby wrócić do czystych danych demo, odtwórz bazę: `docker compose down -v`, a potem `docker compose up -d`. To polecenie usuwa wszystkie dane z lokalnej bazy i przesłane zdjęcia.
+
+### Konta demonstracyjne
+
+Wszystkie konta mają hasło `Demo1234!`. Zalogujesz się adresem e-mail albo nazwą.
+
+| Rola | E-mail | Nazwa | Co pokazuje |
+|---|---|---|---|
+| Administrator | `admin@spotscout.example` | `admin` | Panel administratora: role kont, zgłoszenia eskalowane do usunięcia |
+| Moderator | `moderator@spotscout.example` | `moderator` | Kolejka moderacji: 2 spoty, 1 zdjęcie i 3 zgłoszenia czekające na decyzję |
+| Użytkownik | `ola@spotscout.example` | `ola` | Autorka 8 spotów, w tym jednego oczekującego i jednego odrzuconego z powodem |
+| Użytkownik | `marek@spotscout.example` | `marek` | Autor 7 spotów, zdjęć w cudzych galeriach i zgłoszeń |
+
+### Zawartość danych demonstracyjnych
+
+| Dane | Zawartość |
+|---|---|
+| Spoty | 15 miejsc w Polsce z opisami, kategoriami i współrzędnymi: 12 zatwierdzonych (Explore pokazuje paginację), 2 czekające na moderację, 1 odrzucony |
+| Zdjęcia | Ilustracje z [public/images/demo/](public/images/demo): zdjęcie główne każdego spotu, 2 zdjęcia w galeriach i 1 czekające na moderację |
+| Głosy i zakładki | 9 głosów (najwięcej ma Morskie Oko, więc pojawia się w panelu wyróżnionego spotu) i 3 zakładki |
+| Zgłoszenia | 3 otwarte: zmiana kategorii, poprawka lokalizacji z proponowaną pinezką i zdjęcie do usunięcia |
+| Powiadomienia | 16, w tych samych formatach, które tworzy aplikacja |
+
+Daty w danych są stałe, więc każdy import daje identyczny wynik.
+
+### Bezpieczeństwo danych
+
+- Wszystkie dane są fikcyjne. Adresy e-mail należą do domeny `.example`, zarezerwowanej na przykłady (RFC 2606), więc nie trafią do żadnej prawdziwej skrzynki.
+- Tabela `users` zawiera tylko hashe bcrypt jawnego hasła demo. Plik nie zawiera haseł do bazy, kluczy, tokenów ani wartości z `.env`.
+- Ilustracje zostały przygotowane dla projektu, więc nie naruszają praw autorskich osób trzecich.
+- W historii repozytorium żaden plik `.sql` nie zawierał adresu e-mail, hasha hasła ani danych kont.
+- Konta demo mają publicznie znane hasło, dlatego służą wyłącznie do lokalnego uruchomienia i prezentacji. Przy wdrożeniu nie ładuj `database/demo-data.sql` (usuń go z katalogu inicjalizacji bazy) i utwórz administratora według sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora).
+
+### Sprawdzenie eksportu
+
+Skrypt [bin/check-database-export.sh](bin/check-database-export.sh) uruchamia tymczasowy kontener PostgreSQL z tego samego obrazu co usługa `db` i buduje w nim dwie bazy: z migracji i danych demo oraz z importu eksportu. Następnie porównuje je i sprawdza bezpieczeństwo pliku. Nie dotyka bazy z Docker Compose. Uruchomisz go w Git Bash, WSL, Linuksie albo macOS:
+
+```bash
+bash bin/check-database-export.sh
+```
+
+```text
+OK    migracje i demo-data.sql wykonane na pustej bazie
+OK    import database-export.sql do pustej bazy (bez błędów)
+OK    sekcja danych eksportu jest identyczna z database/demo-data.sql
+OK    schemat eksportu jest identyczny ze schematem z migracji (125 elementów)
+OK    dane eksportu są identyczne z danymi z migracji (categories 15, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
+OK    adresy e-mail tylko w domenach przykładowych (4 adresy)
+OK    brak kluczy, tokenów i jawnych haseł (w tabeli users są tylko hashe hasła demo)
+WYNIK: eksport jest aktualny i bezpieczny
+```
+
+Każda zmiana schematu albo danych demo wymaga dwóch kroków:
+1. Nowa migracja w `database/` i ta sama zmiana w sekcji schematu eksportu.
+2. Kopia `database/demo-data.sql` między znacznikami `DANE DEMONSTRACYJNE` w eksporcie.
+
+Skrypt wykrywa każdą rozbieżność (inny schemat, inne dane, adres spoza domen przykładowych) i kończy się kodem 1.
+
 ## Pierwsze konto administratora
+
+Dane demonstracyjne zawierają już konto administratora (`admin`, hasło `Demo1234!`). Poniższa procedura dotyczy bazy bez danych demonstracyjnych, np. po wdrożeniu.
 
 Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
 
