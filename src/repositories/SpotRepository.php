@@ -538,16 +538,17 @@ final class SpotRepository implements SpotRepositoryInterface
     }
 
     /** @param array<int, string> $categories */
-    public function updateMetadata(int $spotId, string $title, array $categories, float $latitude, float $longitude): bool
+    public function updateMetadata(int $spotId, string $title, ?string $description, array $categories, float $latitude, float $longitude): bool
     {
         $this->database->beginTransaction();
         try {
             $statement = $this->database->prepare(
-                'UPDATE spots SET title = :title, latitude = :latitude, longitude = :longitude, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+                'UPDATE spots SET title = :title, description = :description, latitude = :latitude, longitude = :longitude, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
             );
             $statement->execute([
                 'id' => $spotId,
                 'title' => $title,
+                'description' => $description,
                 'latitude' => $latitude,
                 'longitude' => $longitude,
             ]);

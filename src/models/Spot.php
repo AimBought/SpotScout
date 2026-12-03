@@ -85,12 +85,12 @@ final class Spot
      *
      * @param array<int, string> $categories
      */
-    public function withMetadata(string $title, array $categories, ?float $latitude, ?float $longitude): self
+    public function withMetadata(string $title, ?string $description, array $categories, ?float $latitude, ?float $longitude): self
     {
         return new self(
             $this->id,
             $title,
-            $this->description,
+            $description,
             $this->status,
             $this->rejectionReason,
             $this->createdAt,

@@ -13,6 +13,14 @@
     }).addTo(map);
 
     let marker;
+    // Po błędzie walidacji formularz wraca z zapisaną lokalizacją: pokaż ją na mapie.
+    const savedLatitude = Number.parseFloat(latitudeInput.value);
+    const savedLongitude = Number.parseFloat(longitudeInput.value);
+    if (Number.isFinite(savedLatitude) && Number.isFinite(savedLongitude)) {
+        marker = L.marker([savedLatitude, savedLongitude]).addTo(map);
+        map.setView([savedLatitude, savedLongitude], 14);
+    }
+
     map.on('click', event => {
         latitudeInput.value = event.latlng.lat.toFixed(8);
         longitudeInput.value = event.latlng.lng.toFixed(8);

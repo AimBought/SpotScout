@@ -18,15 +18,20 @@
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <section class="content-card form-stack" aria-labelledby="spot-info-heading">
             <h2 id="spot-info-heading">Informacje o miejscu</h2>
-            <div class="form-group"><label for="title" class="form-label-row">Nazwa spotu</label><input class="form-input" type="text" id="title" name="title" maxlength="150" placeholder="np. Stara hala elektrowni" required></div>
-            <fieldset class="form-group category-fieldset category-fieldset-reset"><legend class="form-label-row">Kategorie <span class="form-hint">Możesz wybrać kilka</span></legend><div class="category-options"><?php foreach ($categories as $category): ?><label class="category-option"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span></label><?php endforeach; ?></div></fieldset>
+            <div class="form-group"><label for="title" class="form-label-row">Nazwa spotu</label><input class="form-input" type="text" id="title" name="title" maxlength="150" placeholder="np. Stara hala elektrowni" required value="<?= htmlspecialchars($submitted['title'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></div>
+            <div class="form-group">
+                <label for="description" class="form-label-row">Opis <span class="form-hint">Opcjonalnie: dojazd, najlepsza pora dnia, wymagane pozwolenia</span></label>
+                <textarea class="form-textarea" id="description" name="description" rows="5" maxlength="<?= (int) $descriptionMaxLength ?>" data-char-counter="description-counter" aria-describedby="description-counter" placeholder="np. Wejście od strony parkingu, najlepsze światło o zachodzie słońca."><?= htmlspecialchars($submitted['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                <small class="form-hint char-counter" id="description-counter">Maksymalnie <?= (int) $descriptionMaxLength ?> znaków</small>
+            </div>
+            <fieldset class="form-group category-fieldset category-fieldset-reset"><legend class="form-label-row">Kategorie <span class="form-hint">Możesz wybrać kilka</span></legend><div class="category-options"><?php foreach ($categories as $category): ?><label class="category-option"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($category, $submitted['categories'] ?? [], true) ? 'checked' : '' ?>><span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span></label><?php endforeach; ?></div></fieldset>
             <div class="form-group"><label for="image" class="form-label-row">Zdjęcia miejsca <span class="form-hint">JPEG lub PNG, od 1 do 5 zdjęć po maksymalnie 5 MB</span></label><div class="upload-dropzone"><input type="file" id="image" name="image[]" accept="image/jpeg,image/png" multiple required></div></div>
         </section>
         <section class="content-card form-stack" aria-labelledby="coordinates-heading">
             <div class="form-row-between"><h2 id="coordinates-heading">Lokalizacja na mapie</h2><span class="badge">Wymagane</span></div>
             <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help spot-location-error"></div>
             <p class="form-error" id="spot-location-error" role="alert" tabindex="-1" hidden>Wskaż lokalizację na mapie przed wysłaniem formularza.</p>
-            <input type="hidden" id="latitude" name="latitude"><input type="hidden" id="longitude" name="longitude">
+            <input type="hidden" id="latitude" name="latitude" value="<?= htmlspecialchars((string) ($submitted['latitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" id="longitude" name="longitude" value="<?= htmlspecialchars((string) ($submitted['longitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
         </section>
         <div class="hero-actions hero-actions-end"><a class="btn btn-outline" href="/explore">Anuluj</a><button class="btn btn-primary" type="submit">Dodaj spot →</button></div>
     </form>
@@ -40,5 +45,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/js/theme.js" defer></script>
 <script src="/js/add-spot.js" defer></script>
+<script src="/js/char-counter.js" defer></script>
 </body>
 </html>

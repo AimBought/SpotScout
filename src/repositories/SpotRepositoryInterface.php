@@ -46,7 +46,7 @@ interface SpotRepositoryInterface
     public function reject(int $spotId, string $reason): bool;
 
     /** @param array<int, string> $categories */
-    public function updateMetadata(int $spotId, string $title, array $categories, float $latitude, float $longitude): bool;
+    public function updateMetadata(int $spotId, string $title, ?string $description, array $categories, float $latitude, float $longitude): bool;
 
     /** @param array<int, string> $categories */
     public function updateCategory(int $spotId, array $categories): bool;
