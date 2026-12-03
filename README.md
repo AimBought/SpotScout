@@ -239,6 +239,8 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── src/
 │   ├── Routing.php         # router
 │   ├── Database.php        # połączenie PDO z PostgreSQL
+│   ├── ErrorHandler.php    # obsługa ostrzeżeń, wyjątków i błędów krytycznych PHP
+│   ├── RequestGuard.php    # odrzucanie żądań z niepoprawnym UTF-8
 │   ├── controllers/        # kontrolery (App\Controller)
 │   ├── services/           # serwisy i ich interfejsy (App\Service)
 │   ├── repositories/       # repozytoria z zapytaniami SQL i ich interfejsy (App\Repository)
@@ -286,6 +288,70 @@ Sprawdzenie dowolnej strony lokalnie (zapisz jej HTML, np. przez „Zapisz stron
 docker run -d --rm --name vnu -p 8888:8888 ghcr.io/validator/validator:24.10.17
 curl -s -H "Content-Type: text/html; charset=utf-8" --data-binary @strona.html "http://localhost:8888/?out=gnu"
 ```
+
+## PHP w projekcie
+
+### Wersja
+
+Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli najnowszym wydaniu gałęzi 8.3. Gałąź 8.3 dostaje poprawki bezpieczeństwa do 31.12.2027. Kod jest też zgodny z PHP 8.4. Nie używa na przykład parametrów `Type $x = null` bez `?`, które PHP 8.4 oznacza jako przestarzałe.
+
+### Deklaracje typów
+
+- Wszystkie 69 plików PHP (klasy, skrypty CLI, widoki) zaczynają się od `declare(strict_types=1)`. PHP nie zamienia więc po cichu typów, na przykład tekstu `"5"` na liczbę w wywołaniu funkcji.
+- Każda funkcja, metoda i domknięcie (400) ma typ zwracany, a każdy z 531 parametrów i 149 właściwości ma typ. Sprawdzono to skanerem tokenów PHP.
+- Typy w kodzie: `int`, `float`, `string`, `bool`, `array`, `?Type` (wartość albo `null`), klasy i interfejsy, `void` oraz `never` dla metody, która zawsze kończy się wyjątkiem. Struktury tablic opisują komentarze PHPDoc, np. `@return array<int, Spot>`.
+
+### Mechanizmy języka używane w kodzie
+
+| Mechanizm | Przykład | Do czego |
+|---|---|---|
+| Enum z wartościami (`enum … : string`) | [SpotCategory](src/models/SpotCategory.php#L11) | Zamknięta lista kategorii z metodą [values()](src/models/SpotCategory.php#L30) do walidacji formularzy |
+| Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
+| Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
+| Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L626) | Czytelne tworzenie obiektu z wieloma polami |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L51) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
+| Typ `never` | [AppController::abort()](src/controllers/AppController.php#L36) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
+| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L153) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
+| Interfejs `JsonSerializable` | [SpotImage](src/models/SpotImage.php#L13) | Jawnie wybrane pola przekazywane do JavaScriptu |
+| Atrybut `#[\SensitiveParameter]` | [Database](src/Database.php#L17) | Hasło do bazy nie trafia do śladu stosu w logu |
+| Funkcje strzałkowe `static fn` | widoki i repozytoria | Krótkie przekształcenia w `array_map` i `array_filter` |
+
+### Obsługa błędów
+
+Każdy rodzaj błędu ma jedno, określone zachowanie:
+
+| Sytuacja | Przykład | Co się dzieje |
+|---|---|---|
+| Błąd po stronie klienta | nieistniejący adres, brak uprawnień, zły identyfikator | Kontroler albo router rzuca `HttpException`, a [DefaultController::error()](src/controllers/DefaultController.php#L54) pokazuje stronę błędu 400–409 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
+| Błąd danych w formularzu | zajęty e-mail, za krótkie hasło, zły plik | Kontroler przechwytuje wyjątek domenowy (`DomainException`, `RuntimeException`) i pokazuje komunikat przy polu |
+| Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L33) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
+| Podrobione ciasteczko sesji | niedozwolone znaki w `PHPSESSID` | [UserSession](src/services/UserSession.php#L42) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
+| Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
+| Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 |
+| Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
+| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/services/MailService.php#L56), [ImageUploadService](src/services/ImageUploadService.php#L89)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
+
+Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji: `@getimagesize()` dla uszkodzonego obrazu i `@fsockopen()` dla niedostępnego serwera SMTP. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
+
+Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (użytkownik nie widzi szczegółów błędu), `log_errors = On`. Log podejrzysz poleceniem `docker compose logs -f php`.
+
+### Funkcje standardowe
+
+| Funkcja | Gdzie | Dlaczego |
+|---|---|---|
+| `password_hash()`, `password_verify()` | [rejestracja](src/controllers/SecurityController.php#L124), [logowanie](src/models/UserCredentials.php#L25) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane jawnie |
+| `random_bytes()`, `bin2hex()` | [nazwy plików](src/services/ImageUploadService.php#L130), token CSRF | Kryptograficznie bezpieczne losowanie |
+| `finfo`, `getimagesize()` | [upload](src/services/ImageUploadService.php#L122) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
+| `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
+| `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
+| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L115), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
+| `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L72) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
+| `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
+
+### Weryfikacja: brak ostrzeżeń
+
+Pełny zestaw testów to typowy scenariusz i znacznie więcej: rejestracja, logowanie, Explore, upload, moderacja, zgłoszenia, powiadomienia i odpowiedzi błędów 400–409. Testy uruchomiono przy `error_reporting = E_ALL`. Log PHP nie zawierał żadnego ostrzeżenia, notatki ani nieprzechwyconego wyjątku. Dotyczy to bazy z danymi demonstracyjnymi i bez nich. Osobny test obsługi błędów sprawdza wszystkie wiersze tabeli powyżej, także awarię SMTP i brak uprawnień do katalogu zdjęć.
 
 ## Baza danych PostgreSQL
 
@@ -742,7 +808,7 @@ docker compose up --build -d
 
 W Windows PowerShell zamiast `cp` użyj `Copy-Item .env.example .env`.
 
-Pierwsze uruchomienie buduje obrazy i tworzy bazę, co może potrwać kilka minut. Stan kontenerów sprawdzisz poleceniem `docker compose ps`. Usługa `db` powinna mieć stan `healthy`, a pozostałe `running`.
+Pierwsze uruchomienie buduje obrazy i tworzy bazę, co może potrwać kilka minut. Stan kontenerów sprawdzisz poleceniem `docker compose ps`. Usługa `db` powinna mieć stan `healthy`, a pozostałe `running`. Healthcheck bazy łączy się przez TCP (`pg_isready -h 127.0.0.1`), tak jak aplikacja, więc stan `healthy` pojawia się dopiero po migracjach i załadowaniu danych demo. Kontener `php` startuje po nim, a aplikacja od pierwszego żądania ma działające połączenie z bazą.
 
 | Co | Adres |
 |---|---|
