@@ -4,25 +4,18 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Exception\EmailAlreadyRegisteredException;
 use App\Model\User;
 use PDO;
+use PDOException;
 
 final class UserRepository
 {
+    /** SQLSTATE PostgreSQL dla naruszenia ograniczenia UNIQUE (w tabeli users: unikalny e-mail). */
+    private const UNIQUE_VIOLATION = '23505';
+
     public function __construct(private PDO $database)
     {
-    }
-
-    /** @return array{id: int|string, name: string, email: string, password_hash: string, avatar_path: ?string, role: string}|null */
-    public function findByEmail(string $email): ?array
-    {
-        $statement = $this->database->prepare(
-            'SELECT id, name, email, password_hash, avatar_path, role FROM users WHERE LOWER(email) = LOWER(:email)'
-        );
-        $statement->execute(['email' => $email]);
-        $user = $statement->fetch();
-
-        return $user === false ? null : $user;
     }
 
     /** @return array{id: int|string, name: string, email: string, password_hash: string, avatar_path: ?string, role: string}|null */
@@ -60,15 +53,6 @@ final class UserRepository
             (string) $row['role'],
             $row['bio'] === null ? null : (string) $row['bio'],
         );
-    }
-
-    public function findRoleById(int $userId): ?string
-    {
-        $statement = $this->database->prepare('SELECT role FROM users WHERE id = :id');
-        $statement->execute(['id' => $userId]);
-        $role = $statement->fetchColumn();
-
-        return $role === false ? null : (string) $role;
     }
 
     public function promoteFirstAdminByEmail(string $email): void
@@ -116,18 +100,26 @@ final class UserRepository
         $statement->execute(['id' => $userId, 'bio' => $bio]);
     }
 
+    /** @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje */
     public function create(string $name, string $email, string $passwordHash): int
     {
         $statement = $this->database->prepare(
             'INSERT INTO users (name, email, password_hash, role) '
             . 'VALUES (:name, :email, :password_hash, :role) RETURNING id'
         );
-        $statement->execute([
-            'name' => $name,
-            'email' => $email,
-            'password_hash' => $passwordHash,
-            'role' => 'user',
-        ]);
+        try {
+            $statement->execute([
+                'name' => $name,
+                'email' => $email,
+                'password_hash' => $passwordHash,
+                'role' => 'user',
+            ]);
+        } catch (PDOException $exception) {
+            if ($exception->getCode() === self::UNIQUE_VIOLATION) {
+                throw new EmailAlreadyRegisteredException('Konto z tym adresem e-mail już istnieje.', 0, $exception);
+            }
+            throw $exception;
+        }
 
         return (int) $statement->fetchColumn();
     }

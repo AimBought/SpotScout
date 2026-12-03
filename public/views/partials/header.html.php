@@ -1,12 +1,10 @@
 <header class="site-header">
-
-
     <div class="page header-inner">
-        <a href="<?= isset($_SESSION['user_id']) ? '/explore' : '/' ?>" class="brand-logo">
+        <a href="<?= $currentUser !== null ? '/explore' : '/' ?>" class="brand-logo">
             SpotScout <span class="brand-dot" aria-hidden="true"></span>
         </a>
 
-        <?php if (isset($_SESSION['user_id'])): ?>
+        <?php if ($currentUser !== null): ?>
         <form action="/explore" method="get" role="search" class="search-form" id="spot-search-form">
             <label for="search-spots" class="sr-only">Search spots</label>
             <input
@@ -14,11 +12,9 @@
                 id="search-spots"
                 name="q"
                 class="search-input"
-                value="<?= htmlspecialchars(is_string($_GET['q'] ?? null) ? $_GET['q'] : '', ENT_QUOTES, 'UTF-8') ?>"
+                value="<?= htmlspecialchars($searchQuery, ENT_QUOTES, 'UTF-8') ?>"
                 placeholder="Search spots, coordinates, tags..."
             >
-            <?php $spotSearchCategories = ['Architecture', 'Industrial', 'Urban', 'Nature', 'Drone', 'Night', 'Abandoned', 'Ruins', 'Underground', 'Water', 'Forest', 'Mountains', 'Interior', 'Street', 'Rural']; ?>
-            <?php $selectedSearchCategories = isset($_GET['categories']) && is_array($_GET['categories']) ? array_filter($_GET['categories'], 'is_string') : []; ?>
             <details class="search-filter">
                 <summary class="search-filter-button" aria-label="Filter by categories" title="Filter by categories">
                     <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5z"/></svg>
@@ -28,7 +24,7 @@
                 <div class="search-filter-menu" id="filterPanel">
                     <strong class="filter-panel-heading">Filter categories</strong>
                     <div class="filter-category-grid">
-                        <?php foreach ($spotSearchCategories as $searchCategory): ?>
+                        <?php foreach ($spotCategories as $searchCategory): ?>
                             <label class="filter-category-chip"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span></label>
                         <?php endforeach; ?>
                     </div>
@@ -49,7 +45,7 @@
 
         <nav class="desktop-nav" aria-label="Main navigation">
             <ul class="nav-list">
-                <?php if (isset($_SESSION['user_id'])): ?>
+                <?php if ($currentUser !== null): ?>
                     <li>
                         <details class="notification-menu" data-unread-url="/notifications/unread">
                             <summary class="notification-trigger" aria-label="Powiadomienia" title="Powiadomienia">
@@ -64,10 +60,9 @@
                                     <?php if ($unreadNotifications === []): ?><p class="notification-empty">Brak nowych powiadomień.</p>
                                     <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><article class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></article><?php endforeach; ?><?php endif; ?>
                                 </div>
-                                <?php $notificationReturnTo = is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/explore'; ?>
                                 <form action="/notifications/read" method="post" data-notification-read-form <?= $unreadNotifications === [] ? 'hidden' : '' ?>>
                                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($notificationReturnTo, ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
                                     <div data-notification-read-ids><?php foreach ($unreadNotifications as $notification): ?><input type="hidden" name="notification_ids[]" value="<?= $notification->getId() ?>"><?php endforeach; ?></div>
                                     <button class="btn btn-outline notification-mark-read" type="submit">Oznacz jako przeczytane</button>
                                 </form>
@@ -76,10 +71,10 @@
                         </details>
                     </li>
                     <li><a href="/spot/add" class="btn btn-primary">+ New Spot</a></li>
-                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars((string) ($_SESSION['user_avatar_path'] ?? '/images/default-avatar.svg'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars((string) ($_SESSION['user_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span><?php if (in_array($_SESSION['user_role'] ?? null, ['moderator', 'admin'], true)): ?><span class="role-badge"><?= htmlspecialchars((string) $_SESSION['user_role'] === 'admin' ? 'Admin' : 'Moderator', ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?></a></li>
+                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if (in_array($currentUser->getRole(), ['moderator', 'admin'], true)): ?><span class="role-badge"><?= $currentUser->getRole() === 'admin' ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
                     <li>
                         <form action="/logout" method="post" class="logout-form">
-                            <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <button type="submit" class="logout-link" aria-label="Wyloguj się" title="Wyloguj się">
                                 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
                             </button>

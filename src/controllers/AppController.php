@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\SpotCategory;
+use App\Model\User;
+
 /**
  * Bazowy kontroler aplikacji SpotScout.
  *
@@ -12,7 +15,7 @@ namespace App\Controller;
  */
 abstract class AppController
 {
-    /** @param array{unreadNotifications: array, unreadNotificationCount: int} $sharedViewData */
+    /** @param array{unreadNotifications: array, unreadNotificationCount: int, currentUser: ?User} $sharedViewData */
     public function __construct(protected array $sharedViewData)
     {
     }
@@ -107,7 +110,7 @@ abstract class AppController
     protected function render(string $template, array $variables = []): void
     {
         $variables['csrfToken'] ??= $this->csrfToken();
-        $variables += $this->sharedViewData;
+        $variables += $this->sharedViewData + $this->layoutViewData();
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';
 
@@ -117,5 +120,22 @@ abstract class AppController
 
         extract($variables, EXTR_SKIP);
         require $templatePath;
+    }
+
+    /**
+     * Dane wspólnego nagłówka odczytane z bieżącego żądania, żeby widoki nie sięgały do superglobali.
+     *
+     * @return array{searchQuery: string, selectedSearchCategories: array<int, string>, spotCategories: array<int, string>, currentRequestUri: string}
+     */
+    private function layoutViewData(): array
+    {
+        $selectedCategories = $_GET['categories'] ?? [];
+
+        return [
+            'searchQuery' => is_string($_GET['q'] ?? null) ? $_GET['q'] : '',
+            'selectedSearchCategories' => is_array($selectedCategories) ? array_values(array_filter($selectedCategories, 'is_string')) : [],
+            'spotCategories' => SpotCategory::values(),
+            'currentRequestUri' => is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/explore',
+        ];
     }
 }

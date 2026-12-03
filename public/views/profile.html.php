@@ -13,8 +13,8 @@
 <main class="page">
     <section class="profile-header-card" aria-labelledby="profile-name">
         <?php if ($errors !== []): ?><div class="profile-alert" role="alert"><?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endforeach; ?></div><?php endif; ?>
-        <?php if (($_GET['avatar'] ?? '') === 'updated'): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
-        <?php if (($_GET['bio'] ?? '') === 'updated'): ?><p class="profile-alert" role="status">Opis profilu został zapisany.</p><?php endif; ?>
+        <?php if ($avatarUpdated): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
+        <?php if ($bioUpdated): ?><p class="profile-alert" role="status">Opis profilu został zapisany.</p><?php endif; ?>
         <div class="profile-top">
             <div class="profile-identity">
                 <button class="profile-avatar-trigger" id="open-avatar-editor" type="button" aria-label="Zmień awatar użytkownika">
@@ -23,9 +23,9 @@
                 <div><h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
             </div>
             <div class="profile-panel-links">
-                <?php if (($_SESSION['user_role'] ?? null) === 'admin'): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
-                <?php if (($_SESSION['user_role'] ?? null) === 'moderator'): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
-                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Wyloguj się</span></button></form>
+                <?php if ($user->getRole() === 'admin'): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
+                <?php if ($user->getRole() === 'moderator'): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
+                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Wyloguj się</span></button></form>
             </div>
         </div>
         <p class="text-muted">Kliknij zdjęcie profilowe, aby wybrać i wykadrować nowy awatar.</p>

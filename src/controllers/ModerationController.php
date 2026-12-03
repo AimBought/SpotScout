@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\SpotCategory;
 use App\Repository\NotificationRepository;
 use App\Repository\SpotRepository;
 use App\Repository\ReportRepository;
+use App\Service\ImageUploadService;
 
 final class ModerationController extends AppController
 {
@@ -14,6 +16,7 @@ final class ModerationController extends AppController
         private SpotRepository $spots,
         private NotificationRepository $notifications,
         private ReportRepository $reports,
+        private ImageUploadService $images,
         array $sharedViewData,
     ) {
         parent::__construct($sharedViewData);
@@ -174,8 +177,7 @@ final class ModerationController extends AppController
         if ($type === 'category') {
             $submittedCategories = $_POST['categories'] ?? [];
             $categories = is_array($submittedCategories) ? array_values(array_unique(array_filter($submittedCategories, 'is_string'))) : [];
-            $allowedCategories = ['Architecture', 'Industrial', 'Urban', 'Nature', 'Drone', 'Night', 'Abandoned', 'Ruins', 'Underground', 'Water', 'Forest', 'Mountains', 'Interior', 'Street', 'Rural'];
-            if ($categories === [] || array_diff($categories, $allowedCategories) !== []) { http_response_code(400); return; }
+            if ($categories === [] || array_diff($categories, SpotCategory::values()) !== []) { http_response_code(400); return; }
             $updated = $this->spots->updateCategory($spotId, $categories);
         } elseif ($type === 'location') {
             $latitude = $report->getProposedLatitude();
@@ -188,7 +190,7 @@ final class ModerationController extends AppController
             foreach ($photoKeys as $photoKey) {
                 $path = $this->spots->deleteReportedPhoto($spotId, $photoKey);
                 if ($path === null) { http_response_code(409); return; }
-                $this->removeUploadedFile($path);
+                $this->images->delete($path);
             }
             $updated = true;
         }
@@ -226,7 +228,7 @@ final class ModerationController extends AppController
         $this->reports->updateStatus($report->getId(), 'resolved');
         $paths = $this->spots->findImagePaths($spot->getId() ?? 0, $spot->getImagePath());
         $this->spots->delete($report->getSpotId());
-        foreach ($paths as $path) { $this->removeUploadedFile($path); }
+        $this->images->deleteAll($paths);
         $this->redirect('/admin/reports');
     }
 
@@ -259,12 +261,5 @@ final class ModerationController extends AppController
     private function reportsQueuePath(): string
     {
         return ($_SESSION['user_role'] ?? null) === 'admin' ? '/admin/reports' : '/moderator/reports';
-    }
-
-    private function removeUploadedFile(string $path): void
-    {
-        if (!str_starts_with($path, '/uploads/spots/') || basename($path) !== substr($path, strlen('/uploads/spots/'))) { return; }
-        $file = dirname(__DIR__, 2) . '/public' . $path;
-        if (is_file($file)) { @unlink($file); }
     }
 }
