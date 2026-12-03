@@ -42,6 +42,7 @@ final class DefaultController extends AppController
 
         $this->render('home', [
             'pageTitle' => 'SpotScout – Discover Photography & Video Locations',
+            'pageLang' => 'en',
             'featuredSpot' => $this->spots->findFeaturedSpot(),
         ]);
     }

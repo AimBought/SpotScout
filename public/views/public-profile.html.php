@@ -3,14 +3,9 @@
 declare(strict_types=1);
 ?>
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
-
+<?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -52,7 +47,7 @@ declare(strict_types=1);
         </div>
     </section>
 </main>
-<footer class="page site-footer"><p><a href="/explore">Wróć do Explore</a></p></footer>
-<script src="/js/theme.js" defer></script>
+<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
+<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 </body>
 </html>

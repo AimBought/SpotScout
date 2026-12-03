@@ -3,15 +3,9 @@
 declare(strict_types=1);
 ?>
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <?php if ($canEditMetadata): ?><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><?php endif; ?>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
-
+<?php $withMap = $canEditMetadata; require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -96,11 +90,9 @@ declare(strict_types=1);
         <p><a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Wróć do strony spotu</a></p>
     </section>
 </main>
-<?php if ($canEditMetadata): ?>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<?php endif; ?>
+<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
+<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="/js/edit-spot.js" defer></script>
 <script src="/js/char-counter.js" defer></script>
-<script src="/js/theme.js" defer></script>
 </body>
 </html>

@@ -1,12 +1,7 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <script src="/js/theme-init.js"></script>
-    <link rel="stylesheet" href="/css/style.css?v=design-system-3">
-
+<?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
@@ -100,13 +95,8 @@
         <div class="avatar-dialog-actions"><button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button><button class="btn btn-primary" type="submit">Zapisz opis</button></div>
     </form>
 </dialog>
-<nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
-    <a href="/explore" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Explore</span></a>
-    <a href="/spot/add" class="mobile-nav-item mobile-nav-add" aria-label="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="mobile-nav-label">Dodaj</span></a>
-    <a href="/profile" class="mobile-nav-item is-active" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></a>
-</nav>
+<?php $activeNav = 'profile'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="/js/theme.js" defer></script>
 <script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
 <script src="/js/profile.js" defer></script>
 </body>

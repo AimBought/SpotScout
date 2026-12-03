@@ -66,6 +66,7 @@ final class SecurityController extends AppController
         $mailStatus = $_GET['mail'] ?? null;
         $this->render('login', [
             'pageTitle' => 'Log In | SpotScout',
+            'pageLang' => 'en',
             'errors' => $errors,
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
@@ -139,6 +140,7 @@ final class SecurityController extends AppController
 
         $this->render('register', [
             'pageTitle' => 'Join SpotScout | Create an Account',
+            'pageLang' => 'en',
             'errors' => $errors,
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),

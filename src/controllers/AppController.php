@@ -151,6 +151,8 @@ abstract class AppController
     {
         $variables['csrfToken'] ??= $this->csrfToken();
         $variables['currentUser'] ??= $this->currentUser();
+        // Język dokumentu (<html lang>) ustawiany w jednym miejscu; kontroler może go nadpisać.
+        $variables['pageLang'] ??= 'pl';
         $variables += $this->sharedViewData + $this->layoutViewData();
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';
