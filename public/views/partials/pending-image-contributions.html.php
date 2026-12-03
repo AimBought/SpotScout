@@ -10,7 +10,7 @@
     <?php else: ?>
         <div class="pending-spot-list">
             <?php foreach ($pendingImageContributionGroups as $group): ?>
-                <?php $spot = $group['spot']; ?>
+                <?php $spot = $group->getSpot(); ?>
                 <article class="content-card pending-spot-card pending-photo-spot-card">
                     <div class="pending-spot-details">
                         <div>
@@ -31,21 +31,21 @@
                         <?php endif; ?>
                     </div>
                     <div class="pending-contribution-images">
-                        <?php foreach ($group['images'] as $contribution): ?>
+                        <?php foreach ($group->getContributions() as $contribution): ?>
                             <div class="pending-contribution-item">
-                                <button class="pending-contribution-image-button" type="button" data-image-src="<?= htmlspecialchars($contribution['image_path'], ENT_QUOTES, 'UTF-8') ?>" aria-label="Powiększ zdjęcie">
-                                    <img class="pending-contribution-image" src="<?= htmlspecialchars($contribution['image_path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie zgłoszone do spotu <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
+                                <button class="pending-contribution-image-button" type="button" data-image-src="<?= htmlspecialchars($contribution->getImagePath(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Powiększ zdjęcie">
+                                    <img class="pending-contribution-image" src="<?= htmlspecialchars($contribution->getImagePath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie zgłoszone do spotu <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
                                 </button>
-                                <p class="text-muted">Zdjęcie dodane przez <?= htmlspecialchars($contribution['contributor_name'] ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="text-muted">Zdjęcie dodane przez <?= htmlspecialchars($contribution->getContributorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
                                 <div class="moderation-actions">
                                     <form action="/moderate/image/approve" method="post">
                                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="hidden" name="image_id" value="<?= $contribution['id'] ?>">
+                                        <input type="hidden" name="image_id" value="<?= $contribution->getId() ?>">
                                         <button class="btn btn-primary" type="submit">Zatwierdź zdjęcie</button>
                                     </form>
                                     <form action="/moderate/image/reject" method="post">
                                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="hidden" name="image_id" value="<?= $contribution['id'] ?>">
+                                        <input type="hidden" name="image_id" value="<?= $contribution->getId() ?>">
                                         <button class="btn btn-danger" type="submit">Odrzuć zdjęcie</button>
                                     </form>
                                 </div>

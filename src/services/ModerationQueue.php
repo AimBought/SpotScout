@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Model\ImageContribution;
+use App\Model\ImageContributionGroup;
 use App\Model\Report;
 use App\Model\Spot;
+use App\Model\SpotImage;
 use App\Model\User;
 use App\Repository\ReportRepositoryInterface;
 use App\Repository\SpotRepositoryInterface;
@@ -28,12 +31,12 @@ final class ModerationQueue
      *
      * @return array{
      *     pendingSpots: array<int, Spot>,
-     *     pendingSpotImages: array<int, array<int, array<string, mixed>>>,
-     *     pendingImageContributions: array<int, array<string, mixed>>,
-     *     pendingImageContributionGroups: array<int, array<string, mixed>>,
+     *     pendingSpotImages: array<int, array<int, SpotImage>>,
+     *     pendingImageContributions: array<int, ImageContribution>,
+     *     pendingImageContributionGroups: array<int, ImageContributionGroup>,
      *     pendingReports: array<int, Report>,
      *     escalatedReports: array<int, Report>,
-     *     reportImages: array<int, array<int, array{path:string, image_id:?int, is_cover:bool}>>,
+     *     reportImages: array<int, array<int, SpotImage>>,
      * }
      */
     public function forViewer(User $viewer): array
@@ -57,7 +60,7 @@ final class ModerationQueue
     /**
      * @param array<int, Spot> $spots
      *
-     * @return array<int, array<int, array<string, mixed>>> Identyfikator spotu => zdjęcia galerii
+     * @return array<int, array<int, SpotImage>> Identyfikator spotu => zdjęcia galerii
      */
     private function galleryImagesBySpot(array $spots): array
     {
@@ -72,17 +75,14 @@ final class ModerationQueue
     /**
      * @param array<int, Report> $reports
      *
-     * @return array<int, array<int, array{path:string, image_id:?int, is_cover:bool}>> Identyfikator zgłoszenia => zdjęcia spotu
+     * @return array<int, array<int, SpotImage>> Identyfikator zgłoszenia => zdjęcia spotu
      */
     private function imagesByReport(array $reports): array
     {
         $images = [];
         foreach ($reports as $report) {
             $spot = $this->spots->find($report->getSpotId());
-            $images[$report->getId()] = $spot === null ? [] : array_map(
-                static fn (array $image): array => ['path' => $image['path'], 'image_id' => $image['image_id'], 'is_cover' => $image['is_cover']],
-                $this->spots->findGalleryImages($spot),
-            );
+            $images[$report->getId()] = $spot === null ? [] : $this->spots->findGalleryImages($spot);
         }
 
         return $images;

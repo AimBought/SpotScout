@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\DTO\SpotInputDTO;
+use App\Model\ImageContribution;
+use App\Model\ImageContributionGroup;
+use App\Model\RemovedImage;
 use App\Model\Spot;
+use App\Model\SpotImage;
 
 /**
  * Dostęp do spotów, ich zdjęć, zakładek i głosów.
@@ -66,10 +70,10 @@ interface SpotRepositoryInterface
     /** @param array<int, string> $imagePaths */
     public function saveAdditionalImages(int $spotId, array $imagePaths, int $authorUserId): void;
 
-    /** @return array<int, array{path:string, author_name:?string, image_id:?int, contributor_user_id:?int, is_cover:bool}> */
+    /** @return array<int, SpotImage> Zdjęcie główne i zatwierdzone zdjęcia z galerii */
     public function findGalleryImages(Spot $spot): array;
 
-    /** @return array<int, array{id:int, path:string, status:string, author_name:?string}> */
+    /** @return array<int, ImageContribution> Zdjęcia użytkownika oczekujące na moderację albo odrzucone */
     public function findOwnUnpublishedImages(int $spotId, int $userId): array;
 
     public function countOwnImages(int $spotId, int $userId): int;
@@ -85,33 +89,25 @@ interface SpotRepositoryInterface
      */
     public function addImageContribution(int $spotId, int $userId, array $imagePaths, string $status): array;
 
-    /** @return array<int, array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string}> */
+    /** @return array<int, ImageContribution> */
     public function findPendingImageContributions(?int $excludeUserId = null): array;
 
-    /** @return array<int, array{spot:Spot, images:array<int, array{id:int, image_path:string, contributor_user_id:?int, contributor_name:?string}>}> */
+    /** @return array<int, ImageContributionGroup> */
     public function findPendingImageContributionGroups(?int $excludeUserId = null): array;
 
-    /** @return array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string}|null */
-    public function findPendingImageContribution(int $imageId): ?array;
+    public function findPendingImageContribution(int $imageId): ?ImageContribution;
 
-    /** @return array{contributor_user_id:?int, spot_id:int}|null null, gdy zdjęcie nie czeka już na moderację */
-    public function moderateImageContribution(int $imageId, bool $approve): ?array;
+    /** @return ImageContribution|null Zdjęcie z nowym statusem albo null, gdy nie czeka już na moderację */
+    public function moderateImageContribution(int $imageId, bool $approve): ?ImageContribution;
 
-    /** @return array{spot_id:int, image_path:string}|null */
-    public function deleteOwnImage(int $imageId, int $userId): ?array;
+    /** @return RemovedImage|null null, gdy zdjęcie nie istnieje albo nie należy do użytkownika */
+    public function deleteOwnImage(int $imageId, int $userId): ?RemovedImage;
 
-    /** @return array{spot_id:int, image_path:string}|null */
-    public function deleteOwnCoverImage(int $spotId, int $userId): ?array;
+    /** @return RemovedImage|null null, gdy spot nie należy do użytkownika albo nie ma zdjęcia głównego */
+    public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage;
 
-    /**
-     * @param string $photoKey 'cover' dla zdjęcia głównego albo identyfikator zdjęcia z galerii
-     *
-     * @return array{spot_id:int, image_path:string, author_id:?int}|null
-     */
-    public function deletePhotoForModeration(int $spotId, string $photoKey): ?array;
-
-    /** @return array{spot_id:int, author_id:?int}|null */
-    public function findPhotoOwnership(int $spotId, string $photoKey): ?array;
+    /** @param string $photoKey 'cover' dla zdjęcia głównego albo identyfikator zdjęcia z galerii */
+    public function deletePhotoForModeration(int $spotId, string $photoKey): ?RemovedImage;
 
     /** Usuwa zdjęcie wskazane w zgłoszeniu i zwraca ścieżkę jego pliku. */
     public function deleteReportedPhoto(int $spotId, string $photoKey): ?string;

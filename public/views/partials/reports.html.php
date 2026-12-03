@@ -5,7 +5,7 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
     $photos = $reportImages[$report->getId()] ?? [];
     $selectedPhotoKeys = $report->getProposedPhotoKeys();
     if ($report->getReportType() === 'photo' && $selectedPhotoKeys !== []) {
-        $photos = array_values(array_filter($photos, static fn (array $photo): bool => in_array($photo['is_cover'] ? 'cover' : (string) $photo['image_id'], $selectedPhotoKeys, true)));
+        $photos = array_values(array_filter($photos, static fn (\App\Model\SpotImage $photo): bool => in_array($photo->getPhotoKey(), $selectedPhotoKeys, true)));
     }
     ?>
     <article class="report-card">
@@ -27,7 +27,7 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
                 <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>">
                 <?php if ($report->getReportType() === 'category'): ?><fieldset class="report-category-fieldset"><legend>Nowe kategorie</legend><div class="report-category-options"><?php $currentCategories = $report->getSpotCategories(); foreach ($spotCategories as $category): ?><label><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($category, $currentCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span></label><?php endforeach; ?></div></fieldset>
                 <?php elseif ($report->getReportType() === 'location'): ?><p class="text-muted">Zatwierdzenie zastosuje lokalizację wskazaną pinezką przez zgłaszającego.</p>
-                <?php else: ?><?php if ($photos === []): ?><p class="text-muted">To zgłoszenie nie zawiera już dostępnych zdjęć do weryfikacji.</p><?php else: ?><p>Zdjęcia zgłoszone do usunięcia:</p><div class="report-selected-photos"><?php foreach ($photos as $photo): ?><figure><img src="<?= htmlspecialchars($photo['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie wskazane do usunięcia" loading="lazy"><figcaption><?= $photo['is_cover'] ? 'Zdjęcie główne' : 'Zdjęcie #' . (int) $photo['image_id'] ?></figcaption></figure><?php endforeach; ?></div><?php endif; ?><?php endif; ?>
+                <?php else: ?><?php if ($photos === []): ?><p class="text-muted">To zgłoszenie nie zawiera już dostępnych zdjęć do weryfikacji.</p><?php else: ?><p>Zdjęcia zgłoszone do usunięcia:</p><div class="report-selected-photos"><?php foreach ($photos as $photo): ?><figure><img src="<?= htmlspecialchars($photo->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie wskazane do usunięcia" loading="lazy"><figcaption><?= $photo->isCover() ? 'Zdjęcie główne' : 'Zdjęcie #' . $photo->getImageId() ?></figcaption></figure><?php endforeach; ?></div><?php endif; ?><?php endif; ?>
                 <label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="1000" required></textarea></label><button class="btn btn-primary" type="submit" <?= $report->getReportType() === 'photo' && $photos === [] ? 'disabled' : '' ?>><?= $report->getReportType() === 'photo' ? 'Usuń wskazane zdjęcia i zamknij' : 'Zastosuj i zamknij zgłoszenie' ?></button>
             </form>
         <?php endif; ?>

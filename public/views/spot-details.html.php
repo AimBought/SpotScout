@@ -76,7 +76,7 @@
                     <div id="report-photo-picker" hidden>
                         <p class="text-muted">Zaznacz zdjęcia, które wymagają usunięcia.</p>
                         <?php if ($images === []): ?><p class="text-muted">Ten spot nie ma zdjęć do zgłoszenia.</p><?php else: ?><div class="report-photo-choice-list"><?php foreach ($images as $image): ?>
-                            <label class="report-photo-choice"><input type="checkbox" name="photo_keys[]" value="<?= $image['is_cover'] ? 'cover' : (int) $image['image_id'] ?>"><img src="<?= htmlspecialchars($image['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu" loading="lazy"><span><?= $image['is_cover'] ? 'Zdjęcie główne' : 'Zdjęcie #' . (int) $image['image_id'] ?></span></label>
+                            <label class="report-photo-choice"><input type="checkbox" name="photo_keys[]" value="<?= htmlspecialchars($image->getPhotoKey(), ENT_QUOTES, 'UTF-8') ?>"><img src="<?= htmlspecialchars($image->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu" loading="lazy"><span><?= $image->isCover() ? 'Zdjęcie główne' : 'Zdjęcie #' . $image->getImageId() ?></span></label>
                         <?php endforeach; ?></div><?php endif; ?>
                     </div>
                     <label for="report-description">Opis</label>
@@ -100,7 +100,6 @@
                 <section class="content-card" aria-labelledby="spot-map-heading"><h2 id="spot-map-heading">Lokalizacja</h2><div id="spot-location-map" role="region" aria-label="Mapa lokalizacji spotu"></div></section>
             <?php endif; ?>
             <?php if ($images !== []): ?>
-                <?php $displayImages = $images; ?>
                 <section class="content-card" aria-labelledby="gallery-heading">
                     <h2 id="gallery-heading">Zdjęcia miejsca</h2>
                     <div class="spot-gallery-frame">
@@ -128,12 +127,12 @@
                         <?php endif; ?>
                         <div class="spot-gallery">
                             <button type="button" class="btn btn-outline gallery-control" id="gallery-previous" aria-label="Poprzednie zdjęcie">←</button>
-                            <img id="gallery-image" src="<?= htmlspecialchars($displayImages[0]['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie miejsca: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
+                            <img id="gallery-image" src="<?= htmlspecialchars($images[0]->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie miejsca: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
                             <button type="button" class="btn btn-outline gallery-control" id="gallery-next" aria-label="Następne zdjęcie">→</button>
                         </div>
                     </div>
-                    <div class="form-row-between"><p class="gallery-contributor" id="gallery-contributor"></p><span class="badge"><span id="gallery-current">1</span> / <?= count($displayImages) ?></span></div>
-                    <p class="text-muted gallery-image-status" id="gallery-image-status"><?= ($displayImages[0]['status'] ?? 'approved') === 'pending' ? 'Oczekuje na weryfikację' : ((($displayImages[0]['status'] ?? 'approved') === 'rejected') ? 'Zdjęcie odrzucone' : '') ?></p>
+                    <div class="form-row-between"><p class="gallery-contributor" id="gallery-contributor"></p><span class="badge"><span id="gallery-current">1</span> / <?= count($images) ?></span></div>
+                    <p class="text-muted gallery-image-status" id="gallery-image-status"></p>
                     <?php if ($currentUserId !== null): ?><p class="text-muted">Twoje zdjęcia przy tym spocie: <?= (int) $ownImageCount ?> / 5</p><?php endif; ?>
                 </section>
                 <dialog class="spot-lightbox" id="spot-lightbox" aria-label="Powiększone zdjęcie"><button class="btn btn-outline spot-lightbox-close" type="button" id="spot-lightbox-close" aria-label="Zamknij zdjęcie">Zamknij ✕</button><img id="spot-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie spotu"></dialog>
@@ -149,7 +148,7 @@
                         <div class="own-pending-photo-list" role="group" aria-label="Status Twoich zdjęć">
                             <?php foreach ($ownUnpublishedImages as $image): ?>
                                 <div class="own-pending-photo-row">
-                                    <p><?= $image['status'] === 'pending' ? 'Twoje zdjęcie oczekuje na akceptację moderatora.' : 'Twoje zdjęcie zostało odrzucone.' ?></p>
+                                    <p><?= $image->isPending() ? 'Twoje zdjęcie oczekuje na akceptację moderatora.' : 'Twoje zdjęcie zostało odrzucone.' ?></p>
                                 </div>
                             <?php endforeach; ?>
                         </div>

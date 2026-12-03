@@ -58,17 +58,18 @@ declare(strict_types=1);
         <div class="edit-photos">
             <?php $visiblePhotoCount = 0; ?>
             <?php foreach ($images as $image): ?>
-                <?php if ($canEditMetadata || $image['contributor_user_id'] === $currentUserId): $visiblePhotoCount++; ?>
+                <?php if ($canEditMetadata || $image->getContributorUserId() === $currentUserId): $visiblePhotoCount++; ?>
+                    <?php $photoKey = htmlspecialchars($image->getPhotoKey(), ENT_QUOTES, 'UTF-8'); ?>
                     <div class="edit-photo-card">
-                        <img src="<?= htmlspecialchars($image['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
-                        <p><?= $image['is_cover'] ? 'Zdjęcie główne' : 'Dodano przez ' . htmlspecialchars($image['author_name'] ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
+                        <img src="<?= htmlspecialchars($image->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                        <p><?= $image->isCover() ? 'Zdjęcie główne' : 'Dodano przez ' . htmlspecialchars($image->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
                         <form class="edit-photo-delete-form" action="/spot/photo/delete" method="post">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
-                            <input type="hidden" name="photo_key" value="<?= $image['is_cover'] ? 'cover' : (int) $image['image_id'] ?>">
+                            <input type="hidden" name="photo_key" value="<?= $photoKey ?>">
                             <?php if (in_array($currentUserRole, ['admin', 'moderator'], true) && $spot->getUserId() !== $currentUserId): ?>
-                                <label for="photo-reason-<?= $image['is_cover'] ? 'cover' : (int) $image['image_id'] ?>">Powód usunięcia</label>
-                                <textarea id="photo-reason-<?= $image['is_cover'] ? 'cover' : (int) $image['image_id'] ?>" name="reason" maxlength="1000" required placeholder="Podaj powód usunięcia zdjęcia"></textarea>
+                                <label for="photo-reason-<?= $photoKey ?>">Powód usunięcia</label>
+                                <textarea id="photo-reason-<?= $photoKey ?>" name="reason" maxlength="1000" required placeholder="Podaj powód usunięcia zdjęcia"></textarea>
                             <?php endif; ?>
                             <button class="btn btn-outline" type="submit">Usuń zdjęcie</button>
                         </form>
@@ -83,8 +84,8 @@ declare(strict_types=1);
             <div class="own-pending-photo-list">
                 <?php foreach ($ownUnpublishedImages as $image): ?>
                     <div class="own-pending-photo-row">
-                        <p><?= $image['status'] === 'pending' ? 'Oczekuje na weryfikację' : 'Zdjęcie odrzucone' ?></p>
-                        <form class="edit-photo-delete-form" action="/spot/image/delete/<?= (int) $image['id'] ?>" method="post">
+                        <p><?= $image->isPending() ? 'Oczekuje na weryfikację' : 'Zdjęcie odrzucone' ?></p>
+                        <form class="edit-photo-delete-form" action="/spot/image/delete/<?= $image->getId() ?>" method="post">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <button class="spot-gallery-delete" type="submit" aria-label="Usuń swoje zdjęcie" title="Usuń swoje zdjęcie"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6"/></svg></button>
                         </form>
