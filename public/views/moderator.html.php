@@ -8,7 +8,7 @@
 <main class="page">
     <header class="feed-header">
         <div><h1>Moderator Panel</h1><p class="text-muted">Twoje konto ma uprawnienia moderatora.</p></div>
-        <span class="role-badge" aria-label="Rola konta: moderator">Moderator</span>
+        <span class="role-badge"><span class="sr-only">Rola konta: </span>Moderator</span>
     </header>
     <nav class="admin-tabs" aria-label="Zakładki panelu moderatora">
         <a class="admin-tab" href="/moderator" <?= $activeTab === 'spots' ? 'aria-current="page"' : '' ?>>Oczekujące spoty (<?= count($pendingSpots) ?>)</a>

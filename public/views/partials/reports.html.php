@@ -16,7 +16,7 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
         <?php if ($report->getLatitude() !== null && $report->getLongitude() !== null): ?><p class="text-muted">Lokalizacja: <?= htmlspecialchars(number_format($report->getLatitude(), 6, '.', '') . ', ' . number_format($report->getLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
         <?php if ($report->getReportType() === 'location' && $report->getProposedLatitude() !== null && $report->getProposedLongitude() !== null): ?>
             <p class="text-muted">Proponowana lokalizacja: <?= htmlspecialchars(number_format($report->getProposedLatitude(), 6, '.', '') . ', ' . number_format($report->getProposedLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?></p>
-            <div class="report-location-map" id="report-location-map-<?= $report->getId() ?>" aria-label="Mapa obecnej i proponowanej lokalizacji"></div>
+            <div class="report-location-map" role="region" id="report-location-map-<?= $report->getId() ?>" aria-label="Mapa obecnej i proponowanej lokalizacji"></div>
         <?php endif; ?>
         <?php if ($report->getReportType() === 'delete' && !$escalated && $viewerRole === 'moderator'): ?>
             <form action="/reports/escalate" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><button class="btn btn-primary" type="submit">Eskaluj do Admina</button></form>

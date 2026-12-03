@@ -14,7 +14,7 @@ declare(strict_types=1);
         <img class="public-profile-avatar" src="<?= htmlspecialchars($user->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
         <div class="public-profile-header-content">
             <h1 id="public-profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1>
-            <div class="public-profile-stats" aria-label="Statystyki użytkownika">
+            <div class="public-profile-stats" role="group" aria-label="Statystyki użytkownika">
                 <span class="public-profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><strong><?= count($spots) ?></strong> opublikowane spoty</span>
                 <span class="public-profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong><?= array_sum(array_map(static fn ($spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
             </div>

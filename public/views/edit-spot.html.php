@@ -34,7 +34,7 @@ declare(strict_types=1);
                     <?php endforeach; ?>
                 </fieldset>
                 <p class="text-muted">Kliknij mapę, aby ustawić pinezkę w nowej lokalizacji.</p>
-                <div id="edit-spot-map" aria-label="Wybierz lokalizację spotu na mapie"></div>
+                <div id="edit-spot-map" role="region" aria-label="Wybierz lokalizację spotu na mapie"></div>
                 <div class="form-row">
                     <label for="spot-latitude">Szerokość geograficzna</label>
                     <input id="spot-latitude" name="latitude" type="number" step="any" min="-90" max="90" required value="<?= htmlspecialchars((string) ($spot->getLatitude() ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('location') ?>>
@@ -59,7 +59,7 @@ declare(strict_types=1);
             <?php $visiblePhotoCount = 0; ?>
             <?php foreach ($images as $image): ?>
                 <?php if ($canEditMetadata || $image['contributor_user_id'] === $currentUserId): $visiblePhotoCount++; ?>
-                    <article class="edit-photo-card">
+                    <div class="edit-photo-card">
                         <img src="<?= htmlspecialchars($image['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
                         <p><?= $image['is_cover'] ? 'Zdjęcie główne' : 'Dodano przez ' . htmlspecialchars($image['author_name'] ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></p>
                         <form class="edit-photo-delete-form" action="/spot/photo/delete" method="post">
@@ -72,7 +72,7 @@ declare(strict_types=1);
                             <?php endif; ?>
                             <button class="btn btn-outline" type="submit">Usuń zdjęcie</button>
                         </form>
-                    </article>
+                    </div>
                 <?php endif; ?>
             <?php endforeach; ?>
             <?php if ($visiblePhotoCount === 0): ?><p class="text-muted">Brak zdjęć, którymi możesz zarządzać.</p><?php endif; ?>

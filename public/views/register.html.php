@@ -6,7 +6,7 @@
 <body class="split-screen-body">
     <?php require __DIR__ . '/partials/header.html.php'; ?>
     <main class="split-screen">
-        <section class="split-content">
+        <div class="split-content">
             <div class="split-main split-auth-main">
                 <section aria-labelledby="register-heading">
                     <header class="auth-header">
@@ -15,9 +15,9 @@
                     </header>
 
                     <?php if ($errors !== []): ?>
-                        <ul class="form-errors" id="form-errors" role="alert">
-                            <?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?>
-                        </ul>
+                        <div id="form-errors" role="alert">
+                            <ul class="form-errors"><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul>
+                        </div>
                     <?php endif; ?>
 
                     <form action="/register" method="post" class="form-stack">
@@ -49,7 +49,7 @@
                 </section>
             </div>
             <footer class="split-footer"><a href="/">← Back to SpotScout</a></footer>
-        </section>
+        </div>
         <?php require __DIR__ . '/partials/featured-spot-panel.html.php'; ?>
     </main>
 </body>

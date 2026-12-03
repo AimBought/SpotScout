@@ -25,7 +25,7 @@
             </div>
         </div>
         <p class="text-muted">Kliknij zdjęcie profilowe, aby wybrać i wykadrować nowy awatar.</p>
-        <div class="profile-stats" aria-label="Statystyki profilu">
+        <div class="profile-stats" role="group" aria-label="Statystyki profilu">
             <span class="profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><strong><?= count($spots) ?></strong> dodane spoty</span>
             <span class="profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong><?= array_sum(array_map(static fn ($spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
         </div>
@@ -79,9 +79,9 @@
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <h2 id="avatar-dialog-title">Dostosuj awatar</h2>
         <p class="text-muted">Przeciągnij zdjęcie, aby ustawić kadr, i dostosuj powiększenie.</p>
-        <input type="file" id="avatar-file" name="avatar" accept="image/jpeg,image/png" required hidden>
+        <input type="file" id="avatar-file" name="avatar" accept="image/jpeg,image/png" required hidden aria-label="Plik awatara (JPEG lub PNG)">
         <button type="button" id="choose-avatar-file" class="btn btn-outline">Wybierz zdjęcie</button>
-        <canvas class="avatar-crop-canvas" id="avatar-crop-canvas" width="320" height="320" aria-label="Podgląd przyciętego awatara"></canvas>
+        <canvas class="avatar-crop-canvas" id="avatar-crop-canvas" width="320" height="320" role="img" aria-label="Podgląd przyciętego awatara"></canvas>
         <label class="avatar-zoom" for="avatar-zoom">Powiększenie <input type="range" id="avatar-zoom" min="1" max="3" step="0.01" value="1" disabled></label>
         <div class="avatar-dialog-actions"><button type="button" class="btn btn-outline" id="cancel-avatar-edit">Anuluj</button><button type="submit" class="btn btn-primary" id="save-avatar" disabled>Zatwierdź zdjęcie</button></div>
     </form>

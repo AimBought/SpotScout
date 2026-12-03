@@ -36,7 +36,7 @@
         </section>
         <section class="content-card form-stack" aria-labelledby="coordinates-heading">
             <div class="form-row-between"><h2 id="coordinates-heading">Lokalizacja na mapie</h2><span class="badge">Wymagane</span></div>
-            <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help spot-location-error"></div>
+            <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" role="region" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help spot-location-error"></div>
             <?php // Ten sam element pokazuje błąd lokalizacji z serwera i z walidacji w przeglądarce (add-spot.js). ?>
             <p class="form-error" id="spot-location-error" role="alert" tabindex="-1"<?= $formErrors->has('location') ? '' : ' hidden' ?>><?= htmlspecialchars($formErrors->get('location') ?? 'Wskaż lokalizację na mapie przed wysłaniem formularza.', ENT_QUOTES, 'UTF-8') ?></p>
             <input type="hidden" id="latitude" name="latitude" value="<?= htmlspecialchars((string) ($submitted['latitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" id="longitude" name="longitude" value="<?= htmlspecialchars((string) ($submitted['longitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">

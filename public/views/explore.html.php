@@ -12,7 +12,7 @@
         </header>
         <section class="radar-card" aria-labelledby="map-heading">
             <div class="radar-top"><div><span class="radar-status">● MAPA SPOTÓW</span><h2 class="radar-title" id="map-heading">Znajdź lokalizację</h2></div></div>
-            <div id="explore-map" aria-label="Mapa spotów"></div>
+            <div id="explore-map" role="region" aria-label="Mapa spotów"></div>
         </section>
         <section class="spots-grid" aria-label="Lista spotów">
             <?php if ($spots === []): ?><p class="empty-spots">Nie dodano jeszcze żadnych spotów. Dodaj pierwszy i podziel się lokalizacją.</p><?php endif; ?>
@@ -47,7 +47,7 @@
                                 <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 4-8a3 3 0 0 1 2.8 3.8L13 10h5.2a2 2 0 0 1 2 2.4l-1.5 7a2 2 0 0 1-2 1.6H7"/></svg>
                             </button>
                         </form>
-                        <span class="spot-upvote-count" data-upvote-count aria-label="Liczba upvote’ów"><?= $spot->getUpvoteCount() ?></span>
+                        <span class="spot-upvote-count"><span class="sr-only">Liczba upvote’ów: </span><span data-upvote-count><?= $spot->getUpvoteCount() ?></span></span>
                     </div>
                 </article>
             <?php endforeach; ?>

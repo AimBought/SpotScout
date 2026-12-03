@@ -30,13 +30,13 @@ declare(strict_types=1);
             <p class="notifications-empty">Nie masz jeszcze żadnych powiadomień.</p>
         <?php else: ?>
             <?php foreach ($notifications as $notification): ?>
-                <article class="notification-full-item<?= $notification->isRead() ? '' : ' is-unread' ?>">
+                <div class="notification-full-item<?= $notification->isRead() ? '' : ' is-unread' ?>">
                     <p class="notification-full-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></p>
                     <div class="notification-full-meta">
                         <time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time>
                         <span class="notification-read-state"><?= $notification->isRead() ? 'Przeczytane' : 'Nowe' ?></span>
                     </div>
-                </article>
+                </div>
             <?php endforeach; ?>
         <?php endif; ?>
     </section>
