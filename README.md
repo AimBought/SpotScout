@@ -18,6 +18,105 @@ SpotScout to platforma dla fotografów i filmowców do odkrywania i udostępnian
 | Poczta (lokalnie) | Mailpit |
 | Konteneryzacja | Docker Compose |
 
+## Architektura
+
+SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzorca MVC. Każde żądanie HTTP trafia przez nginx do jednego punktu wejścia, `public/index.php` (wzorzec Front Controller). Ten plik tworzy obiekty, rejestruje trasy i przekazuje żądanie do routera.
+
+### Warstwy
+
+| Warstwa | Katalog | Odpowiedzialność | Zależy od |
+|---|---|---|---|
+| Front Controller | `public/index.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
+| Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
+| Kontrolery | `src/controllers/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów, repozytoriów, modeli, widoków |
+| Serwisy | `src/services/` | Logika, która nie jest ani obsługą żądania, ani SQL: `UserSession` (sesja i tożsamość użytkownika), `ImageUploadService` (walidacja, zapis i usuwanie zdjęć), `MailService` (wysyłka SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Repozytoriów, modeli |
+| Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe | Modeli, DTO, połączenia PDO (`src/Database.php`) |
+| Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Obiekty domeny (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekty wejściowe (`SpotInputDTO`) i wyjątki domenowe | Niczego |
+| Widoki | `public/views/` | Wyłącznie prezentacja: szablony `.html.php`, wspólne fragmenty w `partials/`, każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
+| Frontend | `public/js/`, `public/css/` | Zachowanie interfejsu (walidacja, filtrowanie, mapa, Fetch API) i style | Endpointów HTTP aplikacji |
+
+### Kierunek zależności
+
+```mermaid
+flowchart TD
+    browser([Przeglądarka]) -->|"HTTP"| nginx["nginx"]
+    nginx --> fc["public/index.php<br/>Front Controller"]
+    fc --> router["Routing"]
+    router --> controllers["Kontrolery<br/>src/controllers"]
+    controllers --> services["Serwisy<br/>src/services"]
+    controllers --> repositories["Repozytoria<br/>src/repositories"]
+    controllers --> views["Widoki<br/>public/views"]
+    services --> repositories
+    controllers --> models["Modele, DTO, wyjątki<br/>src/models, src/DTO, src/Exception"]
+    repositories --> models
+    repositories --> db[("PostgreSQL")]
+```
+
+Zasady obowiązujące w kodzie:
+
+- **Zależności biegną w jedną stronę.** Warstwa niższa nie zna wyższej: repozytorium nie wie nic o kontrolerach ani widokach, a widok nie wykonuje zapytań.
+- **SQL tylko w repozytoriach, HTML tylko w widokach.** Kontrolery nie zawierają ani SQL, ani HTML. Logikę, która nie dotyczy pojedynczego żądania (upload plików, sesja), przejmują serwisy.
+- **Widoki nie czytają `$_GET`, `$_POST` ani `$_SESSION`.** Wszystkie dane dostają od kontrolera przez `AppController::render()`, który dokłada też dane wspólne: zalogowanego użytkownika, powiadomienia i parametry wyszukiwania.
+- **Obiekty powstają w jednym miejscu.** `public/index.php` tworzy repozytoria i serwisy, a potem przekazuje je przez konstruktory (wstrzykiwanie zależności).
+- **Tożsamość pochodzi z bazy.** W sesji zapisany jest tylko identyfikator użytkownika. `UserSession` przy każdym żądaniu wczytuje z bazy jego dane i rolę, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa.
+
+### Przepływ żądania (przykład: upvote przez Fetch API)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor user as Użytkownik
+    participant js as upvotes.js
+    participant fc as public/index.php
+    participant session as UserSession
+    participant router as Routing
+    participant controller as SpotController
+    participant repo as SpotRepository
+    participant db as PostgreSQL
+    user->>js: kliknięcie przycisku Upvote
+    js->>fc: POST /spot/upvote/12 (token CSRF, Accept: application/json)
+    fc->>session: start() - sesja oraz użytkownik i rola z bazy
+    fc->>router: dispatch(POST, /spot/upvote/12)
+    router->>router: dopasowanie wzorca /spot/upvote/{id}, walidacja id >= 1
+    router->>controller: upvote(12)
+    controller->>controller: requireLogin(), weryfikacja tokenu CSRF
+    controller->>repo: find(12)
+    repo->>db: SELECT spotu po id
+    controller->>repo: toggleUpvote(userId, 12)
+    repo->>db: transakcja: SELECT FOR UPDATE, potem DELETE albo INSERT
+    controller->>repo: countUpvotes(12)
+    controller-->>js: 200 JSON z polami upvoted i count
+    js->>user: aktualizacja przycisku i licznika bez przeładowania strony
+```
+
+Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast zwracać JSON, kontroler wywołuje `render()` i dołącza szablon z `public/views/`.
+
+### Struktura katalogów
+
+```text
+.
+├── bin/                    # skrypty CLI (nadanie roli pierwszemu administratorowi)
+├── database/               # migracje SQL uruchamiane przy pierwszym starcie bazy
+├── database-export.sql     # eksport schematu i danych demonstracyjnych
+├── docker/                 # Dockerfile'e i konfiguracja nginx
+├── public/                 # katalog publiczny serwera (document root)
+│   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
+│   ├── css/, js/, images/  # zasoby frontendu
+│   ├── uploads/            # zdjęcia użytkowników (wolumen Dockera)
+│   └── views/              # szablony widoków, wspólne fragmenty w partials/
+├── src/
+│   ├── Routing.php         # router
+│   ├── Database.php        # połączenie PDO z PostgreSQL
+│   ├── controllers/        # kontrolery (App\Controller)
+│   ├── services/           # serwisy (App\Service)
+│   ├── repositories/       # repozytoria z zapytaniami SQL (App\Repository)
+│   ├── models/             # modele domeny i enum kategorii (App\Model)
+│   ├── DTO/                # obiekty wejściowe (App\DTO)
+│   └── Exception/          # wyjątki domenowe (App\Exception)
+├── composer.json           # autoloader PSR-4
+└── docker-compose.yaml
+```
+
 ## Uruchomienie przez Docker
 
 ### Wymagania
@@ -153,10 +252,6 @@ Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
 4. W panelu administratora możesz nadawać pozostałym kontom role `user`, `moderator` i `admin`.
 
 Polecenie działa tylko w CLI i tylko wtedy, gdy w bazie nie ma jeszcze administratora. Wymaga istniejącego konta. Nie tworzy użytkownika ani nie ustawia hasła. Jeśli administrator już istnieje, kolejne konta można awansować z panelu administratora.
-
-## Struktura projektu
-
-Krótki opis najważniejszych katalogów.
 
 ## Zasady developmentu
 
