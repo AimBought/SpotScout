@@ -62,7 +62,7 @@ W bazie status spotu to `pending`, `approved` albo `rejected`. Stany „zgłoszo
 
 ### Scenariusz demo
 
-Scenariusz przechodzi cały główny proces na trzech kontach. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker).
+Scenariusz przechodzi cały główny proces na trzech kontach. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker). Jeśli w trakcie scenariusza chcesz pokazywać zapytania SQL wykonywane przez aplikację, przed startem przygotuj podgląd logu według [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo). W krokach 1–4 log pokaże kolejno logowanie, dodanie spotu, akceptację i upvote.
 
 1. **Konta.** Zarejestruj trzy konta: autora, moderatora i administratora. E-maile powitalne zobaczysz w Mailpicie (http://localhost:8025). Nadaj rolę administratora poleceniem z sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora), a potem w panelu administratora zmień rolę drugiego konta na `moderator`.
 2. **Autor dodaje spot.** Explore pokazuje mapę, wyszukiwarkę i filtry. Przez „+ New Spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
@@ -97,7 +97,7 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 | Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
 | Kontrolery | `src/controllers/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów i interfejsów repozytoriów, modeli, widoków |
 | Serwisy | `src/services/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `ImageUploadService` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
-| Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs. | Modeli, DTO, połączenia PDO (`src/Database.php`) |
+| Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs (szczegóły: [Baza danych PostgreSQL](#baza-danych-postgresql)). | Modeli, DTO, połączenia PDO (`src/Database.php`) |
 | Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekt wejściowy `SpotInputDTO` (`readonly`) i wyjątki domenowe | Niczego |
 | Widoki | `public/views/`, `src/View/` | Wyłącznie prezentacja: szablony `.html.php` ze wspólnymi fragmentami w `partials/` (patrz [Szablony widoków i HTML](#szablony-widoków-i-html)), każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
 | Frontend | `public/js/`, `public/css/` | Zachowanie interfejsu (walidacja, filtrowanie, mapa, Fetch API) i style | Endpointów HTTP aplikacji |
@@ -286,6 +286,175 @@ Sprawdzenie dowolnej strony lokalnie (zapisz jej HTML, np. przez „Zapisz stron
 docker run -d --rm --name vnu -p 8888:8888 ghcr.io/validator/validator:24.10.17
 curl -s -H "Content-Type: text/html; charset=utf-8" --data-binary @strona.html "http://localhost:8888/?out=gnu"
 ```
+
+## Baza danych PostgreSQL
+
+Wszystkie dane aplikacji są w PostgreSQL 16 (usługa `db`). SQL występuje wyłącznie w repozytoriach w [src/repositories/](src/repositories).
+
+### Konfiguracja połączenia
+
+Dane połączenia nie są zapisane w kodzie. Trafiają z pliku `.env` do PDO w czterech krokach:
+
+1. Plik `.env` ustawia `POSTGRES_HOST`, `POSTGRES_INTERNAL_PORT`, `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD`. Wzór jest w [.env.example](.env.example), a sam `.env` nie trafia do repozytorium.
+2. [docker-compose.yaml](docker-compose.yaml) przekazuje te wartości kontenerom `db` i `php` jako zmienne środowiskowe.
+3. [config.php](config.php) czyta je przez `getenv()`. Nie ma tam wartości domyślnych. Brak zmiennej kończy się błędem „Brak zmiennej środowiskowej …”, a nieprawidłowy port błędem walidacji.
+4. [public/index.php](public/index.php) przekazuje ustawienia do konstruktora [Database](src/Database.php), który otwiera połączenie PDO.
+
+Opcje PDO ustawione w `Database::connect()`:
+
+| Opcja | Wartość | Po co |
+|---|---|---|
+| `ATTR_ERRMODE` | `ERRMODE_EXCEPTION` | Błąd SQL rzuca `PDOException` zamiast po cichu zwracać `false`. |
+| `ATTR_DEFAULT_FETCH_MODE` | `FETCH_ASSOC` | Wiersz przychodzi jako tablica z nazwami kolumn, którą repozytorium mapuje na model. |
+| `ATTR_EMULATE_PREPARES` | `false` | Treść zapytania i wartości trafiają do PostgreSQL osobno (prepared statements po stronie serwera). |
+
+### Zapytania parametryzowane
+
+- Każda wartość od użytkownika trafia do zapytania przez nazwany parametr (`:id`, `:email`) przekazany do `execute()`. Repozytoria wywołują `prepare()` 66 razy.
+- `query()` i `exec()` (5 wywołań) wykonują tylko stałe zapytania bez danych wejściowych, np. `SELECT COUNT(*) FROM reports WHERE status IN ('pending', 'escalated')`.
+- Zapytania budowane dynamicznie (filtry kolejki moderacji i zgłoszeń) doklejają wyłącznie stałe fragmenty SQL z parametrem, np. `' AND si.contributor_user_id <> :exclude_user_id'`. Wartość nigdy nie jest wklejana w treść SQL.
+- Wartości z zamkniętego zbioru (statusy, kategorie) PHP dodatkowo sprawdza przed zapisem (`in_array`, enum `SpotCategory`). W bazie pilnują ich ograniczenia `CHECK`.
+
+```php
+// UserRepository::findCredentialsByEmailOrName()
+$statement = $this->database->prepare(
+    'SELECT id, password_hash FROM users '
+    . 'WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) '
+    . 'ORDER BY CASE WHEN LOWER(email) = LOWER(:email_priority) THEN 0 ELSE 1 END LIMIT 1'
+);
+$statement->execute(['email' => $identifier, 'name' => $identifier, 'email_priority' => $identifier]);
+```
+
+### Mapowanie danych
+
+Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`int`, `bool`, `string`). Kontrolery, serwisy i widoki nie dostają surowych wierszy z bazy. Mapowanie działa według pięciu zasad:
+
+- Każde pole wiersza jest jawnie rzutowane na typ (`(int)`, `(float)`, `(string)`), a `NULL` jest sprawdzany osobno. Identyfikator jest więc zawsze liczbą, a nie napisem zwróconym przez PDO.
+- Mapowanie powtarzające się w kilku zapytaniach jest w jednym miejscu: `mapRowToSpot()`, `mapRowToImageContribution()` i `mapRowToRemovedImage()` w [SpotRepository.php](src/repositories/SpotRepository.php).
+- Modele są niemutowalne: pola ustawia konstruktor, a odczyt odbywa się przez gettery.
+- Dane nowego spotu trafiają do repozytorium jako [SpotInputDTO](src/DTO/SpotInputDTO.php), a nie jako tablica `$_POST`.
+- Do JavaScriptu galerii trafiają tylko pola wybrane w `SpotImage::jsonSerialize()`.
+
+| Model | Źródło w bazie | Metody repozytorium |
+|---|---|---|
+| `Spot` | `spots` z autorem (`users`), kategoriami (`json_agg`) i liczbą głosów | `findAll()`, `find()`, `findByUserId()`, `findPendingSpots()` i inne |
+| `User` | `users` bez hasła | `findById()`, `findAll()` |
+| `UserCredentials` | `users.id` i `users.password_hash` | `findCredentialsByEmailOrName()`. Służy tylko do logowania; hash nie trafia do widoków ani sesji. |
+| `SpotImage` | zdjęcie główne (`spots.image_path`) i zatwierdzone `spot_images` | `findGalleryImages()` |
+| `ImageContribution` | `spot_images` z tytułem spotu i autorem zdjęcia | `findPendingImageContributions()`, `findPendingImageContribution()`, `findOwnUnpublishedImages()`, `moderateImageContribution()` |
+| `ImageContributionGroup` | spot z listą `ImageContribution` | `findPendingImageContributionGroups()` |
+| `RemovedImage` | wynik `DELETE` lub `UPDATE … RETURNING` | `deleteOwnImage()`, `deleteOwnCoverImage()`, `deletePhotoForModeration()` |
+| `Report` | `reports` ze spotem, właścicielem i zgłaszającym | `find()`, `findPending()`, `findEscalated()` |
+| `Notification` | `notifications` | `findUnreadByUserId()`, `findAllByUserId()` |
+
+### Funkcje PostgreSQL używane w zapytaniach
+
+| Funkcja | Gdzie | Do czego |
+|---|---|---|
+| `RETURNING` | dodanie spotu, zdjęć i konta; usuwanie zdjęć | Identyfikator nowego wiersza albo dane usuniętego zdjęcia bez dodatkowego zapytania |
+| `WITH … UPDATE … RETURNING` (CTE) | `moderateImageContribution()` | Zmiana statusu zdjęcia i odczyt modelu z tytułem spotu w jednym zapytaniu |
+| `json_agg` | odczyt spotów i zgłoszeń | Kategorie spotu w jednej kolumnie zamiast osobnego zapytania dla każdego spotu |
+| `ON CONFLICT … DO NOTHING` | głosy, zakładki, kategorie | Brak duplikatów przy równoczesnych żądaniach |
+| Transakcje i `SELECT … FOR UPDATE` | dodanie i edycja spotu, głos, dodawanie zdjęć | Kilka zapytań wykonuje się w całości albo wcale; blokada spotu przy sprawdzaniu limitu zdjęć |
+| `LOCK TABLE … IN EXCLUSIVE MODE` | `promoteFirstAdminByEmail()` | Pierwszym administratorem może zostać tylko jedno konto |
+
+### Zapytania wykonywane podczas demo
+
+| Krok demo | Metoda | Zapytanie |
+|---|---|---|
+| Logowanie | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L22) | `SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) …` |
+| Lista spotów w Explore | [SpotRepository::findAll()](src/repositories/SpotRepository.php#L31) | `SELECT s.id, s.title, … (SELECT COALESCE(json_agg(c.name ORDER BY c.name), '[]'::json)::text …) AS category … WHERE s.status = 'approved'` |
+| Dodanie spotu | [SpotRepository::save()](src/repositories/SpotRepository.php#L204) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
+| Upvote | [SpotRepository::toggleUpvote()](src/repositories/SpotRepository.php#L159) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
+| Akceptacja spotu przez moderatora | [SpotRepository::approve()](src/repositories/SpotRepository.php#L387) | `UPDATE spots SET status = 'approved' … WHERE id = :id AND status = 'pending'` |
+| Akceptacja zdjęcia | [SpotRepository::moderateImageContribution()](src/repositories/SpotRepository.php#L368) | `WITH si AS (UPDATE spot_images SET status = :status … RETURNING …) SELECT … FROM si JOIN spots s …` |
+
+### Podgląd zapytań na żywo
+
+PostgreSQL może zapisywać w logu każde wykonane zapytanie. Dzięki temu podczas demo widać, jakie SQL wykonuje aplikacja po kliknięciu w przeglądarce. Domyślnie ta opcja jest wyłączona (`POSTGRES_LOG_STATEMENT=none`), bo log zawiera wartości parametrów, np. adresy e-mail. Hasła w nim nie ma, bo do bazy trafia tylko jego hash.
+
+#### Przygotowanie przed demo
+
+1. Ustaw w `.env` wartość `POSTGRES_LOG_STATEMENT=all`.
+2. Uruchom bazę ponownie poleceniem `docker compose up -d db`. Dane w wolumenie zostają.
+3. Sprawdź, czy logowanie działa. Polecenie powinno zwrócić `all`:
+
+   ```bash
+   docker compose exec db psql -U wdpai_user -d wdpai_db -c "SHOW log_statement"
+   ```
+
+4. Otwórz drugie okno terminala obok przeglądarki i uruchom podgląd logu. `--tail 0` pokazuje tylko nowe wpisy, a filtr zostawia zapytania, ich parametry i granice transakcji.
+
+   PowerShell:
+
+   ```powershell
+   docker compose logs -f --tail 0 --no-log-prefix db | Select-String -Pattern "execute|DETAIL|BEGIN|COMMIT"
+   ```
+
+   Bash:
+
+   ```bash
+   docker compose logs -f --tail 0 --no-log-prefix db | grep -E "execute|DETAIL|BEGIN|COMMIT"
+   ```
+
+#### Jak czytać log
+
+- `LOG:  execute pdo_stmt_…:` to treść zapytania. Zamiast wartości ma placeholdery `$1`, `$2`, …
+- `DETAIL:  parameters:` to wartości przekazane do bazy osobno, już po przygotowaniu zapytania.
+- `BEGIN` i `COMMIT` wyznaczają transakcję: zapytania między nimi wykonują się w całości albo wcale.
+- Po zalogowaniu każda strona najpierw wykonuje te same trzy zapytania nagłówka: użytkownika z sesji (`SELECT … FROM users WHERE id = $1`) i nieprzeczytane powiadomienia (dwa zapytania do `notifications`). Zapytania wywołane akcją są pod nimi.
+
+#### Przebieg
+
+Każdy krok to jedna akcja w przeglądarce i fragment, który pojawi się w logu. Kod każdego zapytania wskazuje tabela [Zapytania wykonywane podczas demo](#zapytania-wykonywane-podczas-demo).
+
+1. **Logowanie.** Zaloguj się na `/login`. W logu pojawi się zapytanie o dane logowania, a Twój e-mail tylko w linii `DETAIL`:
+
+   ```text
+   LOG:  execute pdo_stmt_00000001: SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(name) = LOWER($2) ORDER BY CASE WHEN LOWER(email) = LOWER($3) THEN 0 ELSE 1 END LIMIT 1
+   DETAIL:  parameters: $1 = 'autor@example.com', $2 = 'autor@example.com', $3 = 'autor@example.com'
+   ```
+
+2. **Explore.** Otwórz `/explore`. Pod zapytaniami nagłówka pojawi się `SELECT s.id, s.title, …` z podzapytaniem `json_agg(c.name …)`, które zbiera kategorie każdego spotu w jednej kolumnie.
+3. **Upvote.** Na stronie spotu kliknij przycisk głosu. Cała zmiana to jedna transakcja:
+
+   ```text
+   LOG:  statement: BEGIN
+   LOG:  execute pdo_stmt_00000005: SELECT id FROM spots WHERE id = $1 AND status = 'approved' FOR UPDATE
+   DETAIL:  parameters: $1 = '1'
+   LOG:  execute pdo_stmt_00000006: DELETE FROM spot_upvotes WHERE user_id = $1 AND spot_id = $2
+   DETAIL:  parameters: $1 = '1', $2 = '1'
+   LOG:  execute pdo_stmt_00000007: INSERT INTO spot_upvotes (user_id, spot_id) VALUES ($1, $2) ON CONFLICT (user_id, spot_id) DO NOTHING
+   DETAIL:  parameters: $1 = '1', $2 = '1'
+   LOG:  statement: COMMIT
+   ```
+
+   `FOR UPDATE` blokuje spot do końca transakcji. `DELETE` cofa głos, jeśli już był; w przeciwnym razie `INSERT` go dodaje.
+4. **Dodanie spotu.** Zapisz formularz „+ New Spot”. Między `BEGIN` i `COMMIT` pojawi się `INSERT INTO spots (…) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`. W `DETAIL` widać tytuł, status `pending`, współrzędne i ścieżkę zdjęcia. Potem następuje zapis kategorii (`INSERT … ON CONFLICT … DO NOTHING`), a po transakcji `INSERT INTO notifications …` z powiadomieniem dla moderatorów.
+5. **Akceptacja przez moderatora.** Na koncie moderatora zatwierdź spot w panelu. W logu pojawi się:
+
+   ```text
+   LOG:  execute pdo_stmt_00000005: UPDATE spots SET status = 'approved', rejection_reason = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'
+   DETAIL:  parameters: $1 = '51'
+   LOG:  execute pdo_stmt_00000006: INSERT INTO notifications (user_id, message) VALUES ($1, $2) RETURNING id
+   ```
+
+   Warunek `AND status = 'pending'` sprawia, że dwóch moderatorów nie zatwierdzi tego samego spotu dwa razy.
+
+Przy każdym kroku warto otworzyć metodę z tabeli [Zapytania wykonywane podczas demo](#zapytania-wykonywane-podczas-demo) i pokazać trzy rzeczy:
+- nazwane parametry (`:id`) w `prepare()`, które w logu stają się `$1`;
+- ustawienie `ATTR_EMULATE_PREPARES => false` w [Database.php](src/Database.php), dzięki któremu wartości idą do bazy osobno;
+- metodę `mapRowTo…()`, która zamienia wiersz z bazy na model.
+
+#### Po demo
+
+Ustaw w `.env` z powrotem `POSTGRES_LOG_STATEMENT=none` i uruchom `docker compose up -d db`. Podgląd logu zamkniesz klawiszami `Ctrl+C`.
+
+#### Gdy podgląd nie działa
+
+- **W logu nie ma zapytań.** Zmiana w `.env` działa dopiero po `docker compose up -d db`. Sprawdź wartość poleceniem `SHOW log_statement` z przygotowania.
+- **Kontener `db` nie startuje po zmianie.** Dozwolone wartości to `none`, `ddl`, `mod` i `all`. Przyczynę pokaże `docker compose logs db`.
+- **Podgląd pokazuje stare wpisy.** Uruchom go z `--tail 0`, wtedy widać tylko zapytania wykonane od tej chwili.
 
 ## Diagram ERD bazy danych
 
@@ -593,6 +762,7 @@ pgAdmin działa wewnątrz sieci Dockera, dlatego łączy się z `db:5432`, a nie
 ```bash
 docker compose ps                                      # stan kontenerów
 docker compose logs -f php                             # logi PHP (tu trafiają błędy aplikacji)
+docker compose logs -f db                              # logi bazy (zapytania SQL przy POSTGRES_LOG_STATEMENT=all)
 docker compose exec db psql -U wdpai_user -d wdpai_db  # konsola SQL
 docker compose exec php composer dump-autoload         # po dodaniu nowej klasy lub przestrzeni nazw
 docker compose down                                    # zatrzymanie (dane zostają)
@@ -608,7 +778,7 @@ docker compose down                                    # zatrzymanie (dane zosta
 
 ## Zmienne środowiskowe
 
-Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.example`. Plik `.env` nie trafia do repozytorium. Każda zmienna ma też wartość domyślną w `docker-compose.yaml`, więc projekt uruchomi się nawet bez `.env`. Wartości z `.env.example` służą wyłącznie do lokalnego developmentu.
+Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.example`. Plik `.env` nie trafia do repozytorium. Każda zmienna ma też wartość domyślną w `docker-compose.yaml`, więc projekt uruchomi się nawet bez `.env`. Wartości z `.env.example` służą wyłącznie do lokalnego developmentu. Sama aplikacja nie ma wartości domyślnych: [config.php](config.php) czyta dane bazy wyłącznie ze zmiennych środowiskowych.
 
 | Zmienna | Domyślnie | Usługa | Opis |
 |---|---|---|---|
@@ -619,6 +789,7 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 | `POSTGRES_DB` | `wdpai_db` | `db`, `php` | Nazwa bazy danych |
 | `POSTGRES_USER` | `wdpai_user` | `db`, `php` | Użytkownik bazy danych |
 | `POSTGRES_PASSWORD` | `wdpai_password` | `db`, `php` | Hasło do bazy danych |
+| `POSTGRES_LOG_STATEMENT` | `none` | `db` | Logowanie zapytań SQL: `none`, `ddl`, `mod` albo `all` (patrz [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo)) |
 | `MAILPIT_PORT` | `8025` | `mailpit` | Port hosta panelu WWW Mailpit |
 | `PGADMIN_DEFAULT_EMAIL` | `admin@example.com` | `pgadmin-wdpai` | Login do pgAdmin. Musi być poprawnym adresem e-mail; pgAdmin odrzuca domeny specjalne, np. `.local` |
 | `PGADMIN_DEFAULT_PASSWORD` | `spotscout_local_admin` | `pgadmin-wdpai` | Hasło do pgAdmin |
