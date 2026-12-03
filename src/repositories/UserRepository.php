@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Exception\EmailAlreadyRegisteredException;
+use App\Exception\UsernameTakenException;
 use App\Model\User;
 use App\Model\UserCredentials;
 use PDO;
@@ -12,8 +13,11 @@ use PDOException;
 
 final class UserRepository implements UserRepositoryInterface
 {
-    /** SQLSTATE PostgreSQL dla naruszenia ograniczenia UNIQUE (w tabeli users: unikalny e-mail). */
+    /** SQLSTATE PostgreSQL dla naruszenia ograniczenia UNIQUE. */
     private const UNIQUE_VIOLATION = '23505';
+
+    /** Unikalny indeks nazwy użytkownika (migracja 19); pozostały indeks unikalny w users dotyczy e-maila. */
+    private const USERNAME_UNIQUE_INDEX = 'users_name_lower_unique_idx';
 
     public function __construct(private PDO $database)
     {
@@ -100,7 +104,10 @@ final class UserRepository implements UserRepositoryInterface
         $statement->execute(['id' => $userId, 'bio' => $bio]);
     }
 
-    /** @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje */
+    /**
+     * @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje
+     * @throws UsernameTakenException Gdy konto o tej nazwie już istnieje
+     */
     public function create(string $name, string $email, string $passwordHash): int
     {
         $statement = $this->database->prepare(
@@ -116,6 +123,10 @@ final class UserRepository implements UserRepositoryInterface
             ]);
         } catch (PDOException $exception) {
             if ($exception->getCode() === self::UNIQUE_VIOLATION) {
+                // Komunikat PostgreSQL zawiera nazwę naruszonego indeksu, po której rozpoznajemy pole.
+                if (str_contains((string) ($exception->errorInfo[2] ?? $exception->getMessage()), self::USERNAME_UNIQUE_INDEX)) {
+                    throw new UsernameTakenException('Konto o tej nazwie już istnieje.', 0, $exception);
+                }
                 throw new EmailAlreadyRegisteredException('Konto z tym adresem e-mail już istnieje.', 0, $exception);
             }
             throw $exception;

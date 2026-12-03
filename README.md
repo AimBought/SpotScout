@@ -310,7 +310,7 @@ Opcje PDO ustawione w `Database::connect()`:
 
 ### Zapytania parametryzowane
 
-- Każda wartość od użytkownika trafia do zapytania przez nazwany parametr (`:id`, `:email`) przekazany do `execute()`. Repozytoria wywołują `prepare()` 66 razy.
+- Każda wartość od użytkownika trafia do zapytania przez nazwany parametr (`:id`, `:email`) przekazany do `execute()`. Repozytoria wywołują `prepare()` 67 razy.
 - `query()` i `exec()` (5 wywołań) wykonują tylko stałe zapytania bez danych wejściowych, np. `SELECT COUNT(*) FROM reports WHERE status IN ('pending', 'escalated')`.
 - Zapytania budowane dynamicznie (filtry kolejki moderacji i zgłoszeń) doklejają wyłącznie stałe fragmenty SQL z parametrem, np. `' AND si.contributor_user_id <> :exclude_user_id'`. Wartość nigdy nie jest wklejana w treść SQL.
 - Wartości z zamkniętego zbioru (statusy, kategorie) PHP dodatkowo sprawdza przed zapisem (`in_array`, enum `SpotCategory`). W bazie pilnują ich ograniczenia `CHECK`.
@@ -344,7 +344,7 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 | `ImageContribution` | `spot_images` z tytułem spotu i autorem zdjęcia | `findPendingImageContributions()`, `findPendingImageContribution()`, `findOwnUnpublishedImages()`, `moderateImageContribution()` |
 | `ImageContributionGroup` | spot z listą `ImageContribution` | `findPendingImageContributionGroups()` |
 | `RemovedImage` | wynik `DELETE` lub `UPDATE … RETURNING` | `deleteOwnImage()`, `deleteOwnCoverImage()`, `deletePhotoForModeration()` |
-| `Report` | `reports` ze spotem, właścicielem i zgłaszającym | `find()`, `findPending()`, `findEscalated()` |
+| `Report` | `reports` ze spotem, właścicielem, zgłaszającym i wskazanymi zdjęciami (`report_photos`) | `find()`, `findPending()`, `findEscalated()` |
 | `Notification` | `notifications` | `findUnreadByUserId()`, `findAllByUserId()` |
 
 ### Funkcje PostgreSQL używane w zapytaniach
@@ -357,12 +357,14 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 | `ON CONFLICT … DO NOTHING` | głosy, zakładki, kategorie | Brak duplikatów przy równoczesnych żądaniach |
 | Transakcje i `SELECT … FOR UPDATE` | dodanie i edycja spotu, głos, dodawanie zdjęć | Kilka zapytań wykonuje się w całości albo wcale; blokada spotu przy sprawdzaniu limitu zdjęć |
 | `LOCK TABLE … IN EXCLUSIVE MODE` | `promoteFirstAdminByEmail()` | Pierwszym administratorem może zostać tylko jedno konto |
+| `UNIQUE NULLS NOT DISTINCT` | tabela `report_photos` | Zdjęcie główne (`spot_image_id = NULL`) można wskazać w zgłoszeniu tylko raz |
+| Indeksy na wyrażeniu `LOWER(…)` | `users.email`, `users.name` | Unikalność loginu bez względu na wielkość liter |
 
 ### Zapytania wykonywane podczas demo
 
 | Krok demo | Metoda | Zapytanie |
 |---|---|---|
-| Logowanie | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L22) | `SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) …` |
+| Logowanie | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L26) | `SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) …` |
 | Lista spotów w Explore | [SpotRepository::findAll()](src/repositories/SpotRepository.php#L31) | `SELECT s.id, s.title, … (SELECT COALESCE(json_agg(c.name ORDER BY c.name), '[]'::json)::text …) AS category … WHERE s.status = 'approved'` |
 | Dodanie spotu | [SpotRepository::save()](src/repositories/SpotRepository.php#L204) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
 | Upvote | [SpotRepository::toggleUpvote()](src/repositories/SpotRepository.php#L159) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
@@ -458,7 +460,7 @@ Ustaw w `.env` z powrotem `POSTGRES_LOG_STATEMENT=none` i uruchom `docker compos
 
 ## Diagram ERD bazy danych
 
-Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, kluczy, ograniczeń i indeksów.
+Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, wartości domyślnych, sposobu nadawania identyfikatorów, kluczy, ograniczeń i indeksów.
 
 ```mermaid
 erDiagram
@@ -474,10 +476,12 @@ erDiagram
     users ||--o{ notifications : "otrzymuje"
     users ||--o{ reports : "zgłasza"
     spots ||--o{ reports : "jest zgłoszony"
+    reports ||--o{ report_photos : "wskazuje zdjęcia"
+    spot_images |o--o{ report_photos : "jest wskazane"
 
     users {
         bigint id PK
-        varchar(120) name
+        varchar(100) name UK "unikalna bez względu na wielkość liter"
         varchar(255) email UK "unikalny bez względu na wielkość liter"
         varchar(255) password_hash "hash bcrypt"
         varchar(20) role "user, moderator, admin"
@@ -512,7 +516,6 @@ erDiagram
         bigint contributor_user_id FK "NULL, autor zdjęcia"
         varchar(255) image_path
         varchar(20) status "pending, approved, rejected"
-        text rejection_reason "NULL"
         timestamptz created_at
     }
     spot_bookmarks {
@@ -541,8 +544,12 @@ erDiagram
         varchar(20) status "pending, escalated, resolved, rejected"
         numeric proposed_latitude "NUMERIC(10,8), NULL"
         numeric proposed_longitude "NUMERIC(11,8), NULL"
-        jsonb proposed_photo_keys "tablica kluczy zdjęć"
         timestamptz created_at
+    }
+    report_photos {
+        bigint id PK
+        bigint report_id FK
+        bigint spot_image_id FK "NULL = zdjęcie główne spotu"
     }
 ```
 
@@ -550,16 +557,21 @@ erDiagram
 - `PK` to klucz główny, `FK` klucz obcy, `UK` wartość unikalna.
 - `||` oznacza dokładnie jeden, `|o` zero albo jeden, a `o{` zero albo wiele.
 - Opis `NULL` oznacza kolumnę opcjonalną. Wszystkie pozostałe kolumny mają `NOT NULL`.
-- Relacje wiele-do-wielu realizują tabele łączące ze złożonym kluczem głównym:
-  - `spot_categories` (spot ↔ kategoria);
-  - `spot_bookmarks` (zakładki);
-  - `spot_upvotes` (głosy, jeden na użytkownika i spot).
+- Relacje wiele-do-wielu realizują tabele łączące:
+  - `spot_categories` (spot ↔ kategoria), złożony klucz główny;
+  - `spot_bookmarks` (zakładki), złożony klucz główny;
+  - `spot_upvotes` (głosy, jeden na użytkownika i spot), złożony klucz główny;
+  - `report_photos` (zgłoszenie ↔ wskazane zdjęcia). Zdjęcie główne nie jest wierszem `spot_images`, więc oznacza je `spot_image_id = NULL`. Kolumna może być pusta, dlatego tabela ma własne `id`, a powtórzeniom zapobiega `UNIQUE NULLS NOT DISTINCT (report_id, spot_image_id)`.
 
-**Ograniczenia CHECK** pilnują dozwolonych wartości:
-- roli użytkownika;
-- statusów spotu, zdjęcia i zgłoszenia oraz typu zgłoszenia;
-- pary proponowanych współrzędnych: obie puste albo obie w zakresie geograficznym;
-- `proposed_photo_keys`, które muszą być tablicą JSON.
+**Ograniczenia CHECK i UNIQUE** pilnują poprawności danych także wtedy, gdy ktoś zapisuje je z pominięciem aplikacji (np. przez `psql`):
+- dozwolone wartości: rola użytkownika, statusy spotu, zdjęcia i zgłoszenia, typ zgłoszenia;
+- niepuste teksty: nazwa użytkownika, tytuł spotu, nazwa kategorii, opis zgłoszenia, treść powiadomienia;
+- długości zgodne z walidacją w aplikacji: bio do 500 znaków, opis spotu do 2000, powód odrzucenia do 1000, opis zgłoszenia do 2000;
+- współrzędne spotu i proponowana lokalizacja: obie puste albo obie podane i w zakresie geograficznym;
+- proponowaną lokalizację mają wyłącznie zgłoszenia typu `location`, a każde takie zgłoszenie ją ma;
+- e-mail i nazwa użytkownika są unikalne bez względu na wielkość liter (indeksy na `LOWER(email)` i `LOWER(name)`), bo obie wartości służą jako login.
+
+Działanie każdego ograniczenia sprawdzono w testach: odrzuca błędne dane i przyjmuje poprawne.
 
 ### Klucze obce i zachowanie przy usuwaniu
 
@@ -574,6 +586,46 @@ erDiagram
 | `notifications.user_id` → `users.id` | `CASCADE` | Powiadomienia należą do jednego konta. |
 | `reports.spot_id` → `spots.id` | `CASCADE` | Zgłoszenie dotyczy konkretnego spotu. Przed usunięciem zgłoszonego spotu aplikacja oznacza zgłoszenie jako rozwiązane. |
 | `reports.reporter_id` → `users.id` | `CASCADE` | Zgłoszenia znikają razem z kontem zgłaszającego. |
+| `report_photos.report_id` → `reports.id` | `CASCADE` | Wskazanie zdjęcia jest częścią zgłoszenia. |
+| `report_photos.spot_image_id` → `spot_images.id` | `CASCADE` | Usunięte zdjęcie nie może być dalej wskazane w zgłoszeniu. Wcześniej, przy liście w JSON, zostawał po nim nieaktualny identyfikator. |
+
+### Model danych i normalizacja
+
+Schemat ma 10 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dlaczego jest osobną tabelą.
+
+| Tabela | Co przechowuje | Relacje i uzasadnienie |
+|---|---|---|
+| `users` | konto: nazwa, e-mail, hash hasła, rola, profil | Autor spotów, zdjęć i zgłoszeń; właściciel zakładek, głosów i powiadomień |
+| `spots` | lokacja: tytuł, opis, współrzędne, status moderacji, zdjęcie główne | N:1 do `users` (autor; `NULL` dla danych przykładowych) |
+| `categories` | słownik kategorii | M:N ze spotami przez `spot_categories`; nazwa kategorii jest zapisana tylko raz |
+| `spot_categories` | przypisanie kategorii do spotu | Tabela łącząca `spots` ↔ `categories` |
+| `spot_images` | zdjęcia galerii dodane przez społeczność | N:1 do spotu i autora; każde zdjęcie ma własny status moderacji, dlatego jest osobnym wierszem |
+| `spot_bookmarks`, `spot_upvotes` | zakładki i głosy | M:N `users` ↔ `spots`; para (użytkownik, spot) jest kluczem głównym, więc jeden użytkownik oddaje na spot najwyżej jeden głos |
+| `reports` | zgłoszenia błędów w spocie | N:1 do spotu i zgłaszającego; proponowana lokalizacja to jedna para wartości, więc jest w kolumnach |
+| `report_photos` | zdjęcia wskazane w zgłoszeniu | N:1 do zgłoszenia i zdjęcia; lista o zmiennej długości jest osobną tabelą, a nie kolumną |
+| `notifications` | powiadomienia | N:1 do odbiorcy |
+
+**Postaci normalne:**
+- **1NF.** Każda kolumna przechowuje jedną wartość. Listy, czyli kategorie spotu i zdjęcia wskazane w zgłoszeniu, są osobnymi tabelami. Wcześniejsze kolumny z listami, `spots.category` i `reports.proposed_photo_keys`, usunęły migracje 17 i 21.
+- **2NF.** Tabele z kluczem złożonym (`spot_categories`, `spot_bookmarks`, `spot_upvotes`) poza kluczem mają najwyżej datę dodania. Ta data zależy od całej pary, czyli od tego, kiedy dany użytkownik zapisał dany spot. Żadna kolumna nie zależy tylko od części klucza.
+- **3NF.** Kolumny zależą wyłącznie od klucza swojej tabeli. Nazwa autora, tytuł spotu i nazwa kategorii są pobierane przez `JOIN`, a nie kopiowane. Liczba głosów jest liczona w zapytaniu (`COUNT(*)` z `spot_upvotes`), a nie zapisywana w `spots`, więc nie może się rozjechać z faktycznymi głosami.
+
+**Świadome decyzje projektowe:**
+- **Zdjęcie główne w `spots.image_path`, galeria w `spot_images`.** Zdjęcie główne jest obowiązkową częścią zgłoszenia spotu i przechodzi moderację razem z nim. Zdjęcia galerii mają własnego autora i osobną moderację. Każde zdjęcie jest zapisane dokładnie w jednym miejscu, więc dane nie są dublowane.
+- **Treść powiadomienia zapisana jako tekst.** Powiadomienie to zapis zdarzenia z chwili wysłania, podobnie jak e-mail. Gdy spot później zmieni nazwę, stare powiadomienie celowo pozostaje bez zmian, więc nie jest to anomalia aktualizacji.
+
+**Typy kolumn:**
+
+| Dane | Typ | Uzasadnienie |
+|---|---|---|
+| Identyfikatory | `BIGINT GENERATED ALWAYS AS IDENTITY` | Standard SQL, jeden sposób w całej bazie; `ALWAYS` nie pozwala nadać identyfikatora ręcznie |
+| Współrzędne | `NUMERIC(10,8)`, `NUMERIC(11,8)` | Dokładny zapis dziesiętny (8 miejsc po przecinku, około 1 mm) bez błędów zaokrągleń typu zmiennoprzecinkowego; zakres pilnuje `CHECK` |
+| Daty | `TIMESTAMPTZ` | Moment w czasie niezależny od strefy czasowej serwera |
+| Statusy, role, typy zgłoszeń | `VARCHAR` + `CHECK` | Czytelne wartości; lista dozwolonych jest w ograniczeniu |
+| Krótkie teksty | `VARCHAR(n)` | Nazwa użytkownika 100 i tytuł 150 znaków, tak jak w formularzach; e-mail 255, bo najdłuższy poprawny adres ma 254 znaki |
+| Długie teksty | `TEXT` + `CHECK (char_length(…) <= n)` | Opis, bio i powody mają limit znaków pilnowany przez ograniczenie |
+| Hash hasła | `VARCHAR(255)` | Długość zalecana dla wyniku `password_hash()` |
+| Przeczytanie powiadomienia | `BOOLEAN` | Wartość tak/nie |
 
 ## Routing / endpointy
 
@@ -741,14 +793,26 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `18-…`, które tworzą schemat;
+- migracje `01-…` – `22-…`, które tworzą schemat;
 - `test-spots-50.sql`, który dodaje 50 przykładowych spotów.
 
-Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`. Nową migrację na istniejącej bazie uruchomisz poleceniem (przykład dla migracji 17):
+Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
+
+Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/17-drop-legacy-spot-category.sql'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
+
+Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
+
+Pojedynczą migrację uruchomisz tak (przykład dla migracji 22):
+
+```bash
+docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/22-schema-cleanup.sql'
+```
+
+Migracja 19 sprawdza przed zmianą, czy w bazie nie ma nazw użytkowników różniących się tylko wielkością liter. Jeśli są, zatrzymuje się z komunikatem i zapytaniem, które je wyświetla.
 
 ### Połączenie pgAdmin z bazą
 

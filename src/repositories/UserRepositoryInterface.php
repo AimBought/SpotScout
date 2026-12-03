@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Exception\EmailAlreadyRegisteredException;
+use App\Exception\UsernameTakenException;
 use App\Model\User;
 use App\Model\UserCredentials;
 
@@ -19,7 +20,10 @@ interface UserRepositoryInterface
     /** @return array<int, User> */
     public function findAll(): array;
 
-    /** @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje */
+    /**
+     * @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje
+     * @throws UsernameTakenException Gdy konto o tej nazwie (bez względu na wielkość liter) już istnieje
+     */
     public function create(string $name, string $email, string $passwordHash): int;
 
     public function updateAvatar(int $userId, string $path): void;

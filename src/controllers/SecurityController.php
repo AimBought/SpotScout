@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Exception\EmailAlreadyRegisteredException;
+use App\Exception\UsernameTakenException;
 use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Service\MailerInterface;
@@ -130,6 +131,8 @@ final class SecurityController extends AppController
                         }
                     } catch (EmailAlreadyRegisteredException) {
                         $errors['email'] = 'Konto z tym adresem e-mail już istnieje.';
+                    } catch (UsernameTakenException) {
+                        $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
                     }
                 }
             }

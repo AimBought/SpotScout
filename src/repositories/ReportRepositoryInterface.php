@@ -9,7 +9,13 @@ use App\Model\Report;
 /** Zgłoszenia użytkowników dotyczące spotów (kategoria, lokalizacja, zdjęcia, usunięcie). */
 interface ReportRepositoryInterface
 {
-    /** @param array<int, string> $proposedPhotoKeys */
+    /**
+     * Zapisuje zgłoszenie razem ze wskazanymi zdjęciami (tabela report_photos).
+     *
+     * @param array<int, string> $proposedPhotoKeys 'cover' albo identyfikatory zdjęć z galerii spotu
+     *
+     * @throws \InvalidArgumentException Dla klucza zdjęcia, który nie jest 'cover' ani identyfikatorem
+     */
     public function create(int $spotId, int $reporterId, string $type, string $description, ?float $proposedLatitude = null, ?float $proposedLongitude = null, array $proposedPhotoKeys = []): int;
 
     /** Zgłoszenie usunięcia spotu przez moderatora, od razu przekazane administratorowi. */
