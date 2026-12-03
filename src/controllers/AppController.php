@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\HttpException;
 use App\Model\SpotCategory;
 use App\Model\User;
 
@@ -15,6 +16,8 @@ use App\Model\User;
  */
 abstract class AppController
 {
+    private const SEARCH_QUERY_MAX_LENGTH = 100;
+
     /** @param array{unreadNotifications: array, unreadNotificationCount: int, currentUser: ?User} $sharedViewData */
     public function __construct(protected array $sharedViewData)
     {
@@ -31,6 +34,31 @@ abstract class AppController
         exit;
     }
 
+    /**
+     * Przerywa obsługę żądania błędem HTTP. Front Controller pokaże stronę błędu
+     * albo, dla żądań Fetch API, zwróci JSON `{"error": "..."}`.
+     *
+     * @throws HttpException
+     */
+    protected function abort(int $statusCode, string $message = ''): never
+    {
+        throw new HttpException($statusCode, $message);
+    }
+
+    /** Czy klient oczekuje odpowiedzi JSON (żądania Fetch API wysyłają nagłówek Accept: application/json). */
+    protected function wantsJson(): bool
+    {
+        return str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+    }
+
+    /** @param array<string, mixed> $data */
+    protected function json(array $data, int $statusCode = 200): void
+    {
+        http_response_code($statusCode);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+    }
+
     protected function requireLogin(): void
     {
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -38,24 +66,7 @@ abstract class AppController
         header('Expires: 0');
 
         if (!isset($_SESSION['user_id'])) {
-            http_response_code(401);
-            if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['error' => 'Authentication required.'], JSON_THROW_ON_ERROR);
-                exit;
-            }
-
-            $this->render('forbidden', [
-                'pageTitle' => 'Logowanie wymagane | SpotScout',
-                'statusCode' => 401,
-                'errorHeading' => 'Zaloguj się, aby kontynuować',
-                'errorMessage' => 'Ta funkcja jest dostępna po zalogowaniu.',
-                'homeUrl' => '/login',
-                'homeLabel' => 'Zaloguj się',
-                'secondaryUrl' => '/register',
-                'secondaryLabel' => 'Utwórz konto',
-            ]);
-            exit;
+            $this->abort(401, 'Ta funkcja jest dostępna po zalogowaniu.');
         }
     }
 
@@ -73,9 +84,16 @@ abstract class AppController
     {
         $this->requireLogin();
         if (!$this->hasRole($roles)) {
-            http_response_code(403);
-            $this->render('forbidden', ['pageTitle' => 'Brak dostępu · SpotScout']);
-            exit;
+            $this->abort(403, 'Twoja rola nie pozwala na wykonanie tej operacji.');
+        }
+    }
+
+    /** Odrzuca żądanie POST bez prawidłowego tokenu CSRF (403). */
+    protected function requireCsrfToken(): void
+    {
+        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
+        if (!$this->isCsrfTokenValid($token)) {
+            $this->abort(403, 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Odśwież stronę i spróbuj ponownie.');
         }
     }
 
@@ -125,15 +143,20 @@ abstract class AppController
     /**
      * Dane wspólnego nagłówka odczytane z bieżącego żądania, żeby widoki nie sięgały do superglobali.
      *
+     * Query parametry wyszukiwarki (`?q=...&categories[]=...`) pozwalają udostępnić link do wyników.
+     * Fraza jest przycinana do 100 znaków, a nieznane kategorie są pomijane.
+     *
      * @return array{searchQuery: string, selectedSearchCategories: array<int, string>, spotCategories: array<int, string>, currentRequestUri: string}
      */
     private function layoutViewData(): array
     {
-        $selectedCategories = $_GET['categories'] ?? [];
+        $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        // array_filter odrzuca zagnieżdżone tablice, np. ?categories[a][]=x, które psułyby porównanie.
+        $selectedCategories = is_array($_GET['categories'] ?? null) ? array_filter($_GET['categories'], 'is_string') : [];
 
         return [
-            'searchQuery' => is_string($_GET['q'] ?? null) ? $_GET['q'] : '',
-            'selectedSearchCategories' => is_array($selectedCategories) ? array_values(array_filter($selectedCategories, 'is_string')) : [],
+            'searchQuery' => mb_substr($query, 0, self::SEARCH_QUERY_MAX_LENGTH),
+            'selectedSearchCategories' => array_values(array_intersect(SpotCategory::values(), $selectedCategories)),
             'spotCategories' => SpotCategory::values(),
             'currentRequestUri' => is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/explore',
         ];

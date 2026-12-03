@@ -28,19 +28,13 @@ final class NotificationController extends AppController
         ]);
     }
 
+    /** Endpoint JSON dla Fetch API: nieprzeczytane powiadomienia zalogowanego użytkownika. */
     public function unread(): void
     {
-        if (!isset($_SESSION['user_id'])) {
-            http_response_code(401);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['error' => 'Zaloguj się, aby wyświetlić powiadomienia.'], JSON_THROW_ON_ERROR);
-            return;
-        }
+        $this->requireLogin();
 
         $notifications = $this->notifications->findUnreadByUserId((int) $_SESSION['user_id']);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        echo json_encode([
+        $this->json([
             'count' => count($notifications),
             'notifications' => array_map(static fn ($notification): array => [
                 'id' => $notification->getId(),
@@ -48,17 +42,13 @@ final class NotificationController extends AppController
                 'createdAt' => $notification->getCreatedAt()->format(DATE_ATOM),
                 'createdAtLabel' => $notification->getCreatedAt()->format('d.m.Y H:i'),
             ], $notifications),
-        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+        ]);
     }
 
     public function markRead(): void
     {
         $this->requireLogin();
-        $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-        if (!$this->isPost() || !$this->isCsrfTokenValid($token)) {
-            http_response_code(403);
-            return;
-        }
+        $this->requireCsrfToken();
 
         $ids = $_POST['notification_ids'] ?? [];
         if (is_array($ids)) {

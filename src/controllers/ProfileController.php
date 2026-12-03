@@ -38,21 +38,13 @@ final class ProfileController extends AppController
 
     public function publicProfile(int $id): void
     {
-        if ($id < 1) {
-            http_response_code(404);
-            $this->render('not-found', ['pageTitle' => 'Nie znaleziono użytkownika | SpotScout']);
-            return;
-        }
-
         if (isset($_SESSION['user_id']) && (int) $_SESSION['user_id'] === $id) {
             $this->redirect('/profile');
         }
 
         $user = $this->users->findById($id);
         if ($user === null) {
-            http_response_code(404);
-            $this->render('not-found', ['pageTitle' => 'Nie znaleziono użytkownika | SpotScout']);
-            return;
+            $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
         }
 
         $this->render('public-profile', [

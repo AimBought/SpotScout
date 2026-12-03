@@ -117,6 +117,102 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 └── docker-compose.yaml
 ```
 
+## Routing / endpointy
+
+Router ([src/Routing.php](src/Routing.php)) dopasowuje metodę HTTP i ścieżkę żądania do akcji kontrolera. Wszystkie trasy są zarejestrowane w [public/index.php](public/index.php):
+
+```php
+$routing->get('/explore', $spotController, 'explore');                                      // trasa statyczna
+$routing->get('/spot/details/{id:\d+}', $spotController, 'details');                       // parametr id -> details(int $id)
+$routing->get('/explore/category/{category:[a-z-]+}', $spotController, 'exploreCategory'); // własne wyrażenie regularne
+```
+
+Każdy wzorzec jest kompilowany do wyrażenia regularnego z nazwanymi grupami, np. `/spot/details/{id:\d+}` → `~^/spot/details/(?P<id>\d+)$~`. Wartości grup trafiają do akcji kontrolera jako argumenty.
+
+### Wzorce parametrów
+
+| Zapis w trasie | Przykład adresu | Wartość w akcji | Walidacja |
+|---|---|---|---|
+| ścieżka stała, np. `/explore` | `/explore` | brak | dokładne dopasowanie całej ścieżki |
+| `{id:\d+}` (zapis skrócony `{id}`) | `/spot/details/12` | `int $id` | tylko cyfry (inaczej trasa nie pasuje i jest 404), potem liczba całkowita ≥ 1 w zakresie `int` (inaczej 400) |
+| `{category:[a-z-]+}` | `/explore/category/nature` | `string $category` | małe litery i myślnik według regexu, a kontroler sprawdza, czy kategoria istnieje (inaczej 404) |
+
+### Query parametry
+
+| Parametr | Przykład | Zastosowanie | Walidacja |
+|---|---|---|---|
+| `q` | `/explore?q=bridge` | Fraza wyszukiwania. Backend wpisuje ją w wyszukiwarkę, a JS filtruje spoty i aktualizuje adres, więc linkiem można udostępnić wyniki. | Obcięcie spacji, maksymalnie 100 znaków |
+| `categories[]` | `/explore?categories[]=Nature&categories[]=Night` | Filtr kategorii, ustawiany też przez `/explore/category/{category}` | Tylko wartości z enuma `SpotCategory`, pozostałe są pomijane |
+| `id` | `/spot/edit?id=12` | Spot do edycji | Liczba całkowita ≥ 1 (inaczej 400), spot musi istnieć (inaczej 404) |
+| `registered`, `mail` | `/login?registered=1&mail=sent` | Komunikat po rejestracji (wzorzec Post/Redirect/Get) | Uwzględniane są tylko wartości `sent` i `failed` |
+| `avatar`, `bio`, `report` | `/profile?avatar=updated` | Komunikat po zmianie awatara lub opisu albo po wysłaniu zgłoszenia | Porównanie z oczekiwaną wartością |
+
+### Obsługa błędów
+
+Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje ją i przekazuje do `DefaultController::error()`, który zwraca stronę [error.html.php](public/views/error.html.php) z właściwym kodem HTTP. Żądania Fetch API (nagłówek `Accept: application/json`) dostają zamiast tego JSON `{"error": "komunikat"}`.
+
+| Kod | Kiedy | Przykład |
+|---|---|---|
+| 400 | Nieprawidłowy identyfikator w ścieżce lub parametrze albo błędne dane akcji | `GET /spot/details/0`, `GET /spot/edit?id=abc` |
+| 401 | Chroniona trasa bez zalogowania | `GET /explore` jako gość |
+| 403 | Brak wymaganej roli, cudzy zasób albo nieprawidłowy token CSRF | `GET /admin` jako zwykły użytkownik |
+| 404 | Brak trasy albo zasobu | `GET /spot/details/999999`, `GET /spot/details/abc`, `GET /explore/category/xyz` |
+| 405 | Ścieżka istnieje tylko dla innej metody (odpowiedź zawiera nagłówek `Allow`) | `GET /logout` → `Allow: POST` |
+| 409 | Konflikt: dane zmieniły się w trakcie operacji | Równoczesna edycja i usunięcie tego samego spotu |
+
+Żądania `HEAD` są obsługiwane przez trasy GET.
+
+### Lista tras
+
+| Metoda | Ścieżka | Akcja | Dostęp |
+|---|---|---|---|
+| GET | `/` | `DefaultController::index` | Publiczny (zalogowany trafia do `/explore`) |
+| GET, POST | `/login` | `SecurityController::login` | Publiczny |
+| GET, POST | `/register` | `SecurityController::register` | Publiczny |
+| POST | `/logout` | `SecurityController::logout` | Zalogowany |
+| GET | `/explore` | `SpotController::explore` | Zalogowany |
+| GET | `/explore/category/{category:[a-z-]+}` | `SpotController::exploreCategory` | Publiczny (przekierowanie do `/explore`) |
+| GET, POST | `/spot/add` | `SpotController::add` | Zalogowany |
+| GET, POST | `/spot/edit?id={id}` | `SpotController::edit` | Właściciel, moderator, admin |
+| GET | `/spot/details/{id:\d+}` | `SpotController::details` | Publiczny (spot oczekujący widzi tylko autor i moderacja) |
+| POST | `/spot/delete/{id:\d+}` | `SpotController::delete` | Właściciel i admin; moderator zgłasza do usunięcia |
+| POST | `/spot/photo/delete` | `SpotController::deletePhoto` | Autor zdjęcia, właściciel spotu, moderacja |
+| POST | `/spot/bookmark/{id:\d+}` | `SpotController::toggleBookmark` | Zalogowany |
+| POST | `/spot/upvote/{id:\d+}` | `SpotController::upvote` (JSON dla Fetch API) | Zalogowany |
+| POST | `/spot/report` | `SpotController::report` | Rola `user` |
+| POST | `/spot/contribute/{id:\d+}` | `SpotController::contribute` | Zalogowany |
+| POST | `/spot/image/delete/{id:\d+}` | `SpotController::deleteImage` | Autor zdjęcia |
+| POST | `/spot/cover/delete/{id:\d+}` | `SpotController::deleteCoverImage` | Autor zdjęcia głównego |
+| GET | `/profile` | `ProfileController::index` | Zalogowany |
+| GET | `/users/{id:\d+}` | `ProfileController::publicProfile` | Publiczny |
+| POST | `/profile/bio` | `ProfileController::updateBio` | Zalogowany |
+| POST | `/profile/avatar` | `ProfileController::uploadAvatar` | Zalogowany |
+| GET | `/admin`, `/admin/moderator`, `/admin/photos`, `/admin/reports` | `AdminController` | Admin |
+| POST | `/admin/role` | `AdminController::changeRole` | Admin |
+| GET | `/moderator`, `/moderator/photos`, `/moderator/reports` | `ModeratorController` | Moderator |
+| POST | `/moderate/approve`, `/moderate/reject` | `ModerationController::approve`, `reject` | Moderator, admin |
+| POST | `/moderate/image/approve`, `/moderate/image/reject` | `ModerationController::approveImage`, `rejectImage` | Moderator, admin |
+| POST | `/reports/resolve`, `/reports/reject` | `ModerationController::resolveReport`, `rejectReport` | Moderator, admin |
+| POST | `/reports/escalate` | `ModerationController::escalateReport` | Moderator |
+| POST | `/reports/delete-spot` | `ModerationController::deleteReportedSpot` | Admin |
+| GET | `/notifications` | `NotificationController::index` | Zalogowany |
+| GET | `/notifications/unread` | `NotificationController::unread` (JSON dla Fetch API) | Zalogowany |
+| POST | `/notifications/read` | `NotificationController::markRead` | Zalogowany |
+
+Wszystkie trasy POST wymagają poprawnego tokenu CSRF.
+
+### Przykłady do sprawdzenia
+
+```bash
+curl -i http://localhost:8080/spot/details/1            # 200: id przekazane do SpotController::details(int $id)
+curl -i http://localhost:8080/spot/details/0            # 400: id musi być liczbą ≥ 1
+curl -i http://localhost:8080/spot/details/abc          # 404: adres nie pasuje do wzorca \d+
+curl -i http://localhost:8080/spot/details/999999       # 404: spotu nie ma w bazie
+curl -i http://localhost:8080/logout                    # 405 i nagłówek Allow: POST
+curl -i http://localhost:8080/explore/category/nature   # 302 do /explore?categories[]=Nature
+curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread  # 401 jako JSON
+```
+
 ## Uruchomienie przez Docker
 
 ### Wymagania

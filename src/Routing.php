@@ -5,151 +5,147 @@ declare(strict_types=1);
 namespace App;
 
 use App\Controller\AppController;
+use App\Exception\HttpException;
 
 /**
- * Prosty router HTTP oparty na wyrażeniach regularnych.
+ * Router HTTP oparty na wyrażeniach regularnych.
  *
- * Rejestruje trasy (GET / POST) przypisane do kontrolerów i akcji,
- * a następnie dopasowuje przychodzące żądanie do zarejestrowanej trasy
- * i uruchamia odpowiedni kontroler.
+ * Trasa łączy metodę HTTP, wzorzec ścieżki i akcję kontrolera. Segment ścieżki może być:
+ * - stały, np. `/explore`;
+ * - parametrem z własnym wyrażeniem regularnym, np. `{category:[a-z-]+}`;
+ * - parametrem liczbowym `{id:\d+}` (zapis skrócony: `{id}`). Taki parametr jest walidowany
+ *   jako liczba całkowita ≥ 1 i przekazywany do akcji jako `int`. Pozostałe parametry
+ *   trafiają do akcji jako tekst.
+ *
+ * Router nie generuje odpowiedzi błędów samodzielnie. Zgłasza HttpException,
+ * którą Front Controller zamienia na stronę błędu lub JSON.
  */
 final class Routing
 {
-    /** @var array<int, array{method: string, pattern: string, controller: string|AppController, action: string}> */
+    private const INTEGER_PATTERN = '\d+';
+
+    /** @var array<int, array{method: string, regex: string, parameters: array<string, string>, controller: AppController, action: string}> */
     private array $routes = [];
 
-    /**
-     * Rejestruje trasę obsługującą żądania GET.
-     *
-     * @param string $path       Wzorzec ścieżki, np. '/spot/details/{id}'
-     * @param string|AppController $controller FQCN lub instancja kontrolera
-     * @param string $action     Nazwa metody akcji do wywołania
-     */
-    public function get(string $path, string|AppController $controller, string $action): void
+    /** Rejestruje trasę dla żądań GET (obsługuje też HEAD). */
+    public function get(string $path, AppController $controller, string $action): void
     {
         $this->add('GET', $path, $controller, $action);
     }
 
-    /**
-     * Rejestruje trasę obsługującą żądania POST.
-     *
-     * @param string $path       Wzorzec ścieżki
-     * @param string|AppController $controller FQCN lub instancja kontrolera
-     * @param string $action     Nazwa metody akcji do wywołania
-     */
-    public function post(string $path, string|AppController $controller, string $action): void
+    /** Rejestruje trasę dla żądań POST. */
+    public function post(string $path, AppController $controller, string $action): void
     {
         $this->add('POST', $path, $controller, $action);
     }
 
     /**
-     * Dodaje trasę do wewnętrznej tablicy routingu.
+     * Dopasowuje żądanie do zarejestrowanych tras i wywołuje akcję kontrolera.
      *
-     * @param string $method     Metoda HTTP (GET, POST)
-     * @param string $path       Wzorzec ścieżki URL
-     * @param string|AppController $controller FQCN lub instancja kontrolera
-     * @param string $action     Nazwa metody akcji
+     * @param string $method Metoda HTTP, np. 'GET'
+     * @param string $uri    Pełny URI żądania, np. '/spot/details/3?ref=map'
+     *
+     * @throws HttpException 404, gdy żadna trasa nie pasuje do ścieżki;
+     *                       405, gdy ścieżka istnieje tylko dla innej metody;
+     *                       400, gdy identyfikator w ścieżce jest nieprawidłowy
      */
-    private function add(
-        string $method,
-        string $path,
-        string|AppController $controller,
-        string $action,
-    ): void {
+    public function dispatch(string $method, string $uri): void
+    {
+        $method = strtoupper($method);
+        // HEAD to GET bez treści odpowiedzi, więc korzysta z tych samych tras.
+        $routeMethod = $method === 'HEAD' ? 'GET' : $method;
+        $path = parse_url($uri, PHP_URL_PATH);
+        $path = is_string($path) && $path !== '' ? $path : '/';
+
+        $allowedMethods = [];
+        foreach ($this->routes as $route) {
+            if (preg_match($route['regex'], $path, $matches) !== 1) {
+                continue;
+            }
+            if ($route['method'] !== $routeMethod) {
+                $allowedMethods[] = $route['method'];
+                continue;
+            }
+
+            $route['controller']->{$route['action']}(...$this->extractParameters($route['parameters'], $matches));
+
+            return;
+        }
+
+        if ($allowedMethods !== []) {
+            if (in_array('GET', $allowedMethods, true)) {
+                $allowedMethods[] = 'HEAD';
+            }
+            throw new HttpException(
+                405,
+                'Ten adres nie obsługuje metody ' . $method . '.',
+                ['Allow' => implode(', ', array_unique($allowedMethods))],
+            );
+        }
+
+        throw new HttpException(404);
+    }
+
+    private function add(string $method, string $path, AppController $controller, string $action): void
+    {
+        [$regex, $parameters] = $this->compile($path);
         $this->routes[] = [
             'method' => $method,
-            'pattern' => $this->createPattern($path),
+            'regex' => $regex,
+            'parameters' => $parameters,
             'controller' => $controller,
             'action' => $action,
         ];
     }
 
     /**
-     * Kompiluje wzorzec ścieżki do wyrażenia regularnego.
+     * Zamienia wzorzec ścieżki na wyrażenie regularne z nazwanymi grupami.
      *
-     * Segmenty w nawiasach klamrowych (np. `{id}`) zamieniane są
-     * na nazwane grupy przechwytujące dopasowujące cyfry (`\d+`).
+     * Przykład: '/spot/details/{id:\d+}' → '~^/spot/details/(?P<id>\d+)$~'
      *
-     * @param string $path Wzorzec ścieżki, np. '/spot/details/{id}'
-     *
-     * @return string Skompilowane wyrażenie regularne
+     * @return array{0: string, 1: array<string, string>} Wyrażenie regularne i wzorce parametrów (nazwa => regex)
      */
-    private function createPattern(string $path): string
+    private function compile(string $path): array
     {
-        $parts = explode('/', $path);
-
-        foreach ($parts as &$part) {
-            if (str_starts_with($part, '{') && str_ends_with($part, '}')) {
-                $parameterName = trim($part, '{}');
-                $part = '(?P<' . $parameterName . '>\d+)';
+        $parameters = [];
+        $segments = [];
+        foreach (explode('/', $path) as $segment) {
+            if (preg_match('~^\{([a-zA-Z_]\w*)(?::(.+))?\}$~', $segment, $placeholder) === 1) {
+                $name = $placeholder[1];
+                $parameters[$name] = $placeholder[2] ?? self::INTEGER_PATTERN;
+                $segments[] = '(?P<' . $name . '>' . $parameters[$name] . ')';
                 continue;
             }
-
-            $part = preg_quote($part, '~');
+            $segments[] = preg_quote($segment, '~');
         }
-        unset($part);
 
-        return '~^' . implode('/', $parts) . '$~';
+        return ['~^' . implode('/', $segments) . '$~', $parameters];
     }
 
     /**
-     * Dopasowuje bieżące żądanie HTTP do zarejestrowanych tras i uruchamia kontroler.
+     * @param array<string, string> $parameters Wzorce parametrów trasy
+     * @param array<int|string, string> $matches Wynik preg_match
      *
-     * Iteruje po tablicy tras, porównuje metodę HTTP i wzorzec URL.
-     * Po znalezieniu dopasowania tworzy instancję kontrolera, weryfikuje
-     * dziedziczenie po {@see AppController} i wywołuje akcję z parametrami.
+     * @return array<string, int|string>
      *
-     * @param string $method Metoda HTTP żądania (np. 'GET', 'POST')
-     * @param string $uri    Pełny URI żądania (np. '/spot/details/3?ref=map')
-     *
-     * @return bool true jeśli trasa została dopasowana i obsłużona, false w przeciwnym razie
-     *
-     * @throws \RuntimeException Gdy kontroler nie dziedziczy po AppController
+     * @throws HttpException 400, gdy parametr liczbowy nie jest liczbą całkowitą ≥ 1 albo przekracza zakres int
      */
-    public function dispatch(string $method, string $uri): bool
+    private function extractParameters(array $parameters, array $matches): array
     {
-        $path = parse_url($uri, PHP_URL_PATH) ?: '/';
-
-        foreach ($this->routes as $route) {
-            if ($route['method'] !== $method) {
+        $values = [];
+        foreach ($parameters as $name => $pattern) {
+            if ($pattern !== self::INTEGER_PATTERN) {
+                $values[$name] = $matches[$name];
                 continue;
             }
 
-            if (!preg_match($route['pattern'], $path, $matches)) {
-                continue;
+            $id = filter_var($matches[$name], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false) {
+                throw new HttpException(400, 'Nieprawidłowy identyfikator w adresie. Identyfikator musi być dodatnią liczbą całkowitą.');
             }
-
-            $parameters = [];
-            foreach ($matches as $key => $value) {
-                if (!is_string($key)) {
-                    continue;
-                }
-
-                $parameter = filter_var(
-                    $value,
-                    FILTER_VALIDATE_INT,
-                    ['options' => ['min_range' => 1]],
-                );
-                if ($parameter === false) {
-                    http_response_code(400);
-                    return true;
-                }
-
-                $parameters[$key] = $parameter;
-            }
-
-            $controllerTarget = $route['controller'];
-            $controller = is_string($controllerTarget) ? new $controllerTarget() : $controllerTarget;
-
-            if (!$controller instanceof AppController) {
-                throw new \RuntimeException('Invalid controller');
-            }
-
-            $controller->{$route['action']}(...$parameters);
-
-            return true;
+            $values[$name] = $id;
         }
 
-        return false;
+        return $values;
     }
 }

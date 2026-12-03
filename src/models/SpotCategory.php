@@ -31,4 +31,22 @@ enum SpotCategory: string
     {
         return array_column(self::cases(), 'value');
     }
+
+    /** Zwraca kategorię dla jej zapisu w adresie URL, np. 'nature' → Nature, albo null dla nieznanej. */
+    public static function fromSlug(string $slug): ?self
+    {
+        foreach (self::cases() as $category) {
+            if ($category->slug() === $slug) {
+                return $category;
+            }
+        }
+
+        return null;
+    }
+
+    /** Zapis kategorii w adresie URL, np. /explore/category/nature. */
+    public function slug(): string
+    {
+        return strtolower($this->value);
+    }
 }

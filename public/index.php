@@ -11,6 +11,7 @@ use App\Controller\ProfileController;
 use App\Controller\SecurityController;
 use App\Controller\SpotController;
 use App\Database;
+use App\Exception\HttpException;
 use App\Service\ImageUploadService;
 use App\Service\NotificationViewDataProvider;
 use App\Repository\SpotRepository;
@@ -77,21 +78,22 @@ $routing->get('/register', $securityController, 'register');
 $routing->post('/register', $securityController, 'register');
 $routing->post('/logout', $securityController, 'logout');
 $routing->get('/explore', $spotController, 'explore');
+$routing->get('/explore/category/{category:[a-z-]+}', $spotController, 'exploreCategory');
 $routing->get('/spot/add', $spotController, 'add');
 $routing->post('/spot/add', $spotController, 'add');
-$routing->post('/spot/delete/{id}', $spotController, 'delete');
+$routing->post('/spot/delete/{id:\d+}', $spotController, 'delete');
 $routing->get('/spot/edit', $spotController, 'edit');
 $routing->post('/spot/edit', $spotController, 'edit');
 $routing->post('/spot/photo/delete', $spotController, 'deletePhoto');
-$routing->post('/spot/bookmark/{id}', $spotController, 'toggleBookmark');
-$routing->post('/spot/upvote/{id}', $spotController, 'upvote');
-$routing->get('/spot/details/{id}', $spotController, 'details');
+$routing->post('/spot/bookmark/{id:\d+}', $spotController, 'toggleBookmark');
+$routing->post('/spot/upvote/{id:\d+}', $spotController, 'upvote');
+$routing->get('/spot/details/{id:\d+}', $spotController, 'details');
 $routing->post('/spot/report', $spotController, 'report');
-$routing->post('/spot/contribute/{id}', $spotController, 'contribute');
-$routing->post('/spot/image/delete/{id}', $spotController, 'deleteImage');
-$routing->post('/spot/cover/delete/{id}', $spotController, 'deleteCoverImage');
+$routing->post('/spot/contribute/{id:\d+}', $spotController, 'contribute');
+$routing->post('/spot/image/delete/{id:\d+}', $spotController, 'deleteImage');
+$routing->post('/spot/cover/delete/{id:\d+}', $spotController, 'deleteCoverImage');
 $routing->get('/profile', $profileController, 'index');
-$routing->get('/users/{id}', $profileController, 'publicProfile');
+$routing->get('/users/{id:\d+}', $profileController, 'publicProfile');
 $routing->post('/profile/bio', $profileController, 'updateBio');
 $routing->post('/profile/avatar', $profileController, 'uploadAvatar');
 $routing->get('/admin', $adminController, 'index');
@@ -114,12 +116,9 @@ $routing->get('/notifications', $notificationController, 'index');
 $routing->get('/notifications/unread', $notificationController, 'unread');
 $routing->post('/notifications/read', $notificationController, 'markRead');
 
-$routeFound = $routing->dispatch(
-    $_SERVER['REQUEST_METHOD'],
-    $_SERVER['REQUEST_URI'],
-);
-
-if (!$routeFound) {
-    http_response_code(404);
-    $defaultController->notFound();
+try {
+    $routing->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
+} catch (HttpException $exception) {
+    // Błędy 400/401/403/404/405/409 z routera i kontrolerów trafiają do jednej strony błędu (lub JSON).
+    $defaultController->error($exception);
 }

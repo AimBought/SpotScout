@@ -1387,11 +1387,13 @@ body.split-screen-body > .site-header + .split-screen .split-image {
 .pending-contribution-image-button { overflow: hidden; }
 .pending-contribution-image { transition: transform .2s ease; }
 .pending-contribution-image-button:hover .pending-contribution-image { transform: scale(1.025); }
-.forbidden-page { min-height: min(70vh, 48rem); display: grid; place-items: center; }
-.forbidden-card { width: min(100%, 42rem); padding: clamp(1.5rem, 5vw, 3rem); text-align: center; }
-.forbidden-card h1 { margin: .35rem 0 .75rem; }
-.forbidden-icon { display: grid; place-items: center; width: 5rem; height: 5rem; margin: 0 auto 1.25rem; border: 1px solid color-mix(in srgb, var(--color-brand) 35%, var(--color-border)); border-radius: 50%; background: color-mix(in srgb, var(--color-brand) 12%, var(--color-surface)); color: var(--color-brand); font-size: 1.25rem; font-weight: 800; }
-.forbidden-card .form-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.error-page { min-height: min(70vh, 48rem); display: grid; place-items: center; }
+.error-card { width: min(100%, 42rem); padding: clamp(1.5rem, 5vw, 3rem); text-align: center; }
+.error-card h1 { margin: .35rem 0 .75rem; }
+.error-code { display: grid; place-items: center; width: 5rem; height: 5rem; margin: 0 auto 1.25rem; border: 1px solid color-mix(in srgb, var(--color-brand) 35%, var(--color-border)); border-radius: 50%; background: color-mix(in srgb, var(--color-brand) 12%, var(--color-surface)); color: var(--color-brand); font-size: 1.25rem; font-weight: 800; }
+.error-card .form-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.badge-link { color: inherit; text-decoration: none; }
+.badge-link:hover { text-decoration: underline; }
 @media (max-width: 42rem) {
   .admin-table-wrap { padding: 0; }
   .admin-role-form { align-items: stretch; flex-direction: column; }
@@ -1829,7 +1831,6 @@ body.split-screen-body > .site-header + .split-screen .split-image {
 .hero-actions-end { justify-content: flex-end; }
 .hero-actions-center { justify-content: center; }
 .category-fieldset-reset { border: 0; padding: 0; margin: 0; }
-.not-found-heading { margin-top: .5rem; }
 .profile-name { margin-bottom: .15rem; }
 .profile-email { margin: 0; }
 .profile-section { margin-bottom: var(--space-4); }

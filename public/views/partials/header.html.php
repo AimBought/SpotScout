@@ -13,6 +13,7 @@
                 name="q"
                 class="search-input"
                 value="<?= htmlspecialchars($searchQuery, ENT_QUOTES, 'UTF-8') ?>"
+                maxlength="100"
                 placeholder="Search spots, coordinates, tags..."
             >
             <details class="search-filter">

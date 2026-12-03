@@ -4,20 +4,31 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\HttpException;
 use App\Repository\SpotRepository;
 
 /**
- * Kontroler obsługujący stronę główną oraz stronę błędu 404.
+ * Kontroler strony głównej i stron błędów HTTP.
  */
 final class DefaultController extends AppController
 {
+    /** @var array<int, array{0: string, 1: string}> Kod HTTP => [nagłówek, domyślny komunikat] */
+    private const ERROR_PAGES = [
+        400 => ['Nieprawidłowe żądanie', 'Adres albo przesłane dane są nieprawidłowe.'],
+        401 => ['Zaloguj się, aby kontynuować', 'Ta funkcja jest dostępna po zalogowaniu.'],
+        403 => ['Brak dostępu', 'Nie masz uprawnień do wykonania tej operacji.'],
+        404 => ['Nie znaleziono', 'Szukana strona lub lokacja nie istnieje w bazie SpotScout.'],
+        405 => ['Niedozwolona metoda', 'Ten adres nie obsługuje użytej metody HTTP.'],
+        409 => ['Konflikt danych', 'Dane zmieniły się w międzyczasie. Odśwież stronę i spróbuj ponownie.'],
+    ];
+
     public function __construct(private SpotRepository $spots, array $sharedViewData)
     {
         parent::__construct($sharedViewData);
     }
+
     /**
-     * Wyświetla stronę główną (Welcome / Landing Page) z wyróżnionymi lokacjami
-     * oraz statystykami społeczności.
+     * Wyświetla stronę główną (Welcome / Landing Page) z wyróżnioną lokacją.
      */
     public function index(): void
     {
@@ -32,13 +43,38 @@ final class DefaultController extends AppController
     }
 
     /**
-     * Wyświetla stronę błędu 404 z komunikatem informacyjnym.
+     * Zamienia błąd HTTP z routera lub kontrolera na odpowiedź: JSON dla żądań Fetch API,
+     * w pozostałych przypadkach stronę błędu z odpowiednim kodem.
      */
-    public function notFound(): void
+    public function error(HttpException $exception): void
     {
-        $this->render('not-found', [
-            'pageTitle' => '404 – Page Not Found | SpotScout',
-            'errorMessage' => 'Szukana strona lub lokacja nie istnieje w bazie SpotScout.',
+        $statusCode = $exception->getStatusCode();
+        [$heading, $defaultMessage] = self::ERROR_PAGES[$statusCode] ?? self::ERROR_PAGES[400];
+        $message = $exception->getMessage() !== '' ? $exception->getMessage() : $defaultMessage;
+
+        foreach ($exception->getHeaders() as $name => $value) {
+            header($name . ': ' . $value);
+        }
+
+        if ($this->wantsJson()) {
+            $this->json(['error' => $message], $statusCode);
+            return;
+        }
+
+        http_response_code($statusCode);
+        [$primaryLink, $secondaryLink] = match (true) {
+            $statusCode === 401 => [['/login', 'Zaloguj się'], ['/register', 'Utwórz konto']],
+            isset($_SESSION['user_id']) => [['/explore', 'Wróć do Explore'], ['/profile', 'Przejdź do profilu']],
+            default => [['/', 'Strona główna'], ['/login', 'Zaloguj się']],
+        };
+
+        $this->render('error', [
+            'pageTitle' => $statusCode . ' – ' . $heading . ' | SpotScout',
+            'statusCode' => $statusCode,
+            'errorHeading' => $heading,
+            'errorMessage' => $message,
+            'primaryLink' => $primaryLink,
+            'secondaryLink' => $secondaryLink,
         ]);
     }
 }
