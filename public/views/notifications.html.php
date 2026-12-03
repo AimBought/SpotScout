@@ -14,7 +14,7 @@ declare(strict_types=1);
         <div><h1>Powiadomienia</h1><p class="text-muted">Pełna historia wiadomości dotyczących Twojego konta i spotów.</p></div>
         <div class="notifications-actions">
             <a class="btn btn-outline" href="/explore">Wróć do Explore</a>
-            <?php $unreadOnPage = array_values(array_filter($notifications, static fn ($notification): bool => !$notification->isRead())); ?>
+            <?php $unreadOnPage = array_values(array_filter($notifications, static fn (\App\Model\Notification $notification): bool => !$notification->isRead())); ?>
             <?php if ($unreadOnPage !== []): ?>
                 <form action="/notifications/read" method="post">
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">

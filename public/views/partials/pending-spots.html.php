@@ -1,3 +1,7 @@
+<?php
+
+declare(strict_types=1);
+?>
 <?php if ($pendingSpots === []): ?>
     <p class="content-card text-muted">Brak spot&oacute;w oczekuj&#261;cych na moderacj&#281;.</p>
 <?php else: ?>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Notification;
 use App\Repository\NotificationRepositoryInterface;
 use App\Service\UserSession;
 
@@ -35,7 +36,7 @@ final class NotificationController extends AppController
         $notifications = $this->notifications->findUnreadByUserId($user->getId());
         $this->json([
             'count' => count($notifications),
-            'notifications' => array_map(static fn ($notification): array => [
+            'notifications' => array_map(static fn (Notification $notification): array => [
                 'id' => $notification->getId(),
                 'message' => $notification->getMessage(),
                 'createdAt' => $notification->getCreatedAt()->format(DATE_ATOM),

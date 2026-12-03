@@ -1,3 +1,7 @@
+<?php
+
+declare(strict_types=1);
+?>
 <section class="pending-contribution-section" aria-labelledby="pending-contributions-heading">
     <header class="feed-header">
         <div>

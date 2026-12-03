@@ -1,3 +1,7 @@
+<?php
+
+declare(strict_types=1);
+?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
@@ -65,7 +69,7 @@
 <?php $activeNav = 'explore'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script src="/js/upvotes.js?v=ajax-feedback-1" defer></script>
-<script type="application/json" id="explore-map-data"><?= json_encode(array_map(static fn ($spot): array => ['id' => $spot->getId(), 'title' => $spot->getTitle(), 'categories' => $spot->getCategories(), 'latitude' => $spot->getLatitude(), 'longitude' => $spot->getLongitude()], $spots), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+<script type="application/json" id="explore-map-data"><?= json_encode(array_map(static fn (\App\Model\Spot $spot): array => ['id' => $spot->getId(), 'title' => $spot->getTitle(), 'categories' => $spot->getCategories(), 'latitude' => $spot->getLatitude(), 'longitude' => $spot->getLongitude()], $spots), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
 <script src="/js/explore-map.js?v=map-init-2"></script>
 </body>
 </html>
