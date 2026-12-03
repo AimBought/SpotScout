@@ -4,7 +4,9 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
     $typeLabels = ['category' => 'Kategoria', 'location' => 'Lokalizacja', 'photo' => 'Zdjęcie', 'delete' => 'Usunięcie spotu'];
     $photos = $reportImages[$report->getId()] ?? [];
     $selectedPhotoKeys = $report->getProposedPhotoKeys();
-    if ($report->getReportType() === 'photo' && $selectedPhotoKeys !== []) {
+    // Zgłoszenie zdjęć pokazuje tylko wskazane zdjęcia. Usunięte zdjęcie znika z report_photos (CASCADE),
+    // więc pusta lista oznacza, że do weryfikacji nie zostało nic, a nie „wszystkie zdjęcia spotu”.
+    if ($report->getReportType() === 'photo') {
         $photos = array_values(array_filter($photos, static fn (\App\Model\SpotImage $photo): bool => in_array($photo->getPhotoKey(), $selectedPhotoKeys, true)));
     }
     ?>

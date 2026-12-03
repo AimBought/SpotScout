@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Model\Report;
+use App\Model\SpotImage;
 use DateTimeImmutable;
 use PDO;
 
@@ -14,19 +15,36 @@ final class ReportRepository implements ReportRepositoryInterface
     {
     }
 
-    /** @param array<int, string> $proposedPhotoKeys */
+    /** @param array<int, string> $proposedPhotoKeys 'cover' albo identyfikatory zdjęć z galerii spotu */
     public function create(int $spotId, int $reporterId, string $type, string $description, ?float $proposedLatitude = null, ?float $proposedLongitude = null, array $proposedPhotoKeys = []): int
     {
-        $statement = $this->database->prepare(
-            'INSERT INTO reports (spot_id, reporter_id, report_type, description, proposed_latitude, proposed_longitude, proposed_photo_keys) '
-            . 'VALUES (:spot_id, :reporter_id, :type, :description, :proposed_latitude, :proposed_longitude, CAST(:proposed_photo_keys AS JSONB)) RETURNING id'
-        );
-        $statement->execute([
-            'spot_id' => $spotId, 'reporter_id' => $reporterId, 'type' => $type, 'description' => $description,
-            'proposed_latitude' => $proposedLatitude, 'proposed_longitude' => $proposedLongitude,
-            'proposed_photo_keys' => json_encode($proposedPhotoKeys, JSON_THROW_ON_ERROR),
-        ]);
-        return (int) $statement->fetchColumn();
+        // Zgłoszenie i wskazane zdjęcia zapisują się razem albo wcale.
+        $this->database->beginTransaction();
+        try {
+            $statement = $this->database->prepare(
+                'INSERT INTO reports (spot_id, reporter_id, report_type, description, proposed_latitude, proposed_longitude) '
+                . 'VALUES (:spot_id, :reporter_id, :type, :description, :proposed_latitude, :proposed_longitude) RETURNING id'
+            );
+            $statement->execute([
+                'spot_id' => $spotId, 'reporter_id' => $reporterId, 'type' => $type, 'description' => $description,
+                'proposed_latitude' => $proposedLatitude, 'proposed_longitude' => $proposedLongitude,
+            ]);
+            $reportId = (int) $statement->fetchColumn();
+
+            // Zdjęcie główne nie jest wierszem spot_images, więc zapisujemy je jako spot_image_id = NULL.
+            $photo = $this->database->prepare('INSERT INTO report_photos (report_id, spot_image_id) VALUES (:report_id, :spot_image_id)');
+            foreach (array_unique($proposedPhotoKeys) as $photoKey) {
+                $photo->execute(['report_id' => $reportId, 'spot_image_id' => $this->photoKeyToImageId($photoKey)]);
+            }
+            $this->database->commit();
+
+            return $reportId;
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function createEscalatedDelete(int $spotId, int $reporterId, string $description): int
@@ -72,7 +90,8 @@ final class ReportRepository implements ReportRepositoryInterface
         $sql = 'SELECT r.id, r.spot_id, r.reporter_id, r.report_type, r.description, r.status, r.created_at,
                 s.title AS spot_title, s.user_id AS owner_id, owner.name AS owner_name, reporter.name AS reporter_name,
                 (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category,
-                s.latitude, s.longitude, s.image_path, r.proposed_latitude, r.proposed_longitude, r.proposed_photo_keys
+                s.latitude, s.longitude, s.image_path, r.proposed_latitude, r.proposed_longitude,
+                (SELECT COALESCE(json_agg(COALESCE(rp.spot_image_id::text, \'cover\') ORDER BY rp.id), \'[]\'::json)::text FROM report_photos rp WHERE rp.report_id = r.id) AS proposed_photo_keys
                 FROM reports r JOIN spots s ON s.id = r.spot_id
                 LEFT JOIN users owner ON owner.id = s.user_id LEFT JOIN users reporter ON reporter.id = r.reporter_id';
         $conditions = [];
@@ -97,5 +116,19 @@ final class ReportRepository implements ReportRepositoryInterface
             $row['proposed_longitude'] === null ? null : (float) $row['proposed_longitude'],
             array_values(array_filter(json_decode((string) $row['proposed_photo_keys'], true) ?: [], 'is_string')),
         ), $statement->fetchAll());
+    }
+
+    /** Klucz zdjęcia z formularza na wartość kolumny report_photos.spot_image_id ('cover' → NULL). */
+    private function photoKeyToImageId(string $photoKey): ?int
+    {
+        if ($photoKey === SpotImage::COVER_KEY) {
+            return null;
+        }
+        $imageId = filter_var($photoKey, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($imageId === false) {
+            throw new \InvalidArgumentException('Nieprawidłowy klucz zdjęcia: ' . $photoKey);
+        }
+
+        return $imageId;
     }
 }
