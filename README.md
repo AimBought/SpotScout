@@ -26,12 +26,12 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 
 | Warstwa | Katalog | Odpowiedzialność | Zależy od |
 |---|---|---|---|
-| Front Controller | `public/index.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
+| Front Controller | `public/index.php`, `config.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
 | Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
-| Kontrolery | `src/controllers/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów, repozytoriów, modeli, widoków |
-| Serwisy | `src/services/` | Logika, która nie jest ani obsługą żądania, ani SQL: `UserSession` (sesja i tożsamość użytkownika), `ImageUploadService` (walidacja, zapis i usuwanie zdjęć), `MailService` (wysyłka SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Repozytoriów, modeli |
-| Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe | Modeli, DTO, połączenia PDO (`src/Database.php`) |
-| Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Obiekty domeny (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekty wejściowe (`SpotInputDTO`) i wyjątki domenowe | Niczego |
+| Kontrolery | `src/controllers/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów i interfejsów repozytoriów, modeli, widoków |
+| Serwisy | `src/services/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `ImageUploadService` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
+| Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs. | Modeli, DTO, połączenia PDO (`src/Database.php`) |
+| Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekt wejściowy `SpotInputDTO` (`readonly`) i wyjątki domenowe | Niczego |
 | Widoki | `public/views/` | Wyłącznie prezentacja: szablony `.html.php`, wspólne fragmenty w `partials/`, każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
 | Frontend | `public/js/`, `public/css/` | Zachowanie interfejsu (walidacja, filtrowanie, mapa, Fetch API) i style | Endpointów HTTP aplikacji |
 
@@ -55,10 +55,74 @@ flowchart TD
 Zasady obowiązujące w kodzie:
 
 - **Zależności biegną w jedną stronę.** Warstwa niższa nie zna wyższej: repozytorium nie wie nic o kontrolerach ani widokach, a widok nie wykonuje zapytań.
-- **SQL tylko w repozytoriach, HTML tylko w widokach.** Kontrolery nie zawierają ani SQL, ani HTML. Logikę, która nie dotyczy pojedynczego żądania (upload plików, sesja), przejmują serwisy.
+- **SQL tylko w repozytoriach, HTML tylko w widokach, reguły biznesowe w serwisach.** Kontrolery nie zawierają ani SQL, ani HTML. Decyzje typu „kto publikuje od razu”, „kogo powiadomić” czy „kiedy usunąć pliki” podejmuje `SpotService`.
 - **Widoki nie czytają `$_GET`, `$_POST` ani `$_SESSION`.** Wszystkie dane dostają od kontrolera przez `AppController::render()`, który dokłada też dane wspólne: zalogowanego użytkownika, powiadomienia i parametry wyszukiwania.
-- **Obiekty powstają w jednym miejscu.** `public/index.php` tworzy repozytoria i serwisy, a potem przekazuje je przez konstruktory (wstrzykiwanie zależności).
+- **Stan sesji jest w jednej klasie.** `$_SESSION` czyta i zapisuje wyłącznie `UserSession`. Kontrolery dostają obiekt `User` z `requireLogin()` albo `currentUser()`.
+- **Obiekty powstają w jednym miejscu.** `public/index.php` tworzy repozytoria i serwisy, a potem przekazuje je przez konstruktory (wstrzykiwanie zależności). Kontrolery i serwisy znają tylko interfejsy.
 - **Tożsamość pochodzi z bazy.** W sesji zapisany jest tylko identyfikator użytkownika. `UserSession` przy każdym żądaniu wczytuje z bazy jego dane i rolę, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa.
+
+### Obiektowość i interfejsy
+
+Kontrolery i serwisy współpracują przez interfejsy. Implementację wybiera tylko `public/index.php`, więc zamiana bazy, sposobu wysyłki poczty czy miejsca przechowywania zdjęć (np. chmura przy wdrożeniu) nie wymaga zmian w kontrolerach. W testach można też podstawić implementację bez bazy danych.
+
+| Interfejs | Implementacja | Kto z niego korzysta |
+|---|---|---|
+| `SpotRepositoryInterface` | `SpotRepository` (PDO) | `SpotService`, `ModerationQueue`, kontrolery spotów, profilu, strony głównej, logowania i moderacji |
+| `UserRepositoryInterface` | `UserRepository` (PDO) | `UserSession`, `SecurityController`, `ProfileController`, `AdminController` |
+| `NotificationRepositoryInterface` | `NotificationRepository` (PDO) | `SpotService`, `NotificationViewDataProvider`, `NotificationController`, `ModerationController` |
+| `ReportRepositoryInterface` | `ReportRepository` (PDO) | `SpotService`, `ModerationQueue`, `ModerationController` |
+| `MailerInterface` | `MailService` (SMTP) | `SecurityController` |
+| `ImageStorageInterface` | `ImageUploadService` (dysk lokalny) | `SpotService`, `SpotController`, `ProfileController`, `ModerationController` |
+
+```mermaid
+classDiagram
+    direction LR
+    class SpotRepositoryInterface {
+        <<interface>>
+    }
+    class NotificationRepositoryInterface {
+        <<interface>>
+    }
+    class ReportRepositoryInterface {
+        <<interface>>
+    }
+    class ImageStorageInterface {
+        <<interface>>
+    }
+    SpotController --> SpotService
+    SpotController --> SpotRepositoryInterface
+    SpotController --> ImageStorageInterface
+    SpotService --> SpotRepositoryInterface
+    SpotService --> NotificationRepositoryInterface
+    SpotService --> ReportRepositoryInterface
+    SpotService --> ImageStorageInterface
+    SpotRepository ..|> SpotRepositoryInterface
+    NotificationRepository ..|> NotificationRepositoryInterface
+    ReportRepository ..|> ReportRepositoryInterface
+    ImageUploadService ..|> ImageStorageInterface
+```
+
+Jak backend realizuje zasady obiektowości:
+
+- **Enkapsulacja.**
+  - Modele `Spot` i `User` mają prywatne pola `readonly` i nie mają setterów.
+  - Formularz edycji z błędami dostaje kopię spotu z `Spot::withMetadata()`, oryginał się nie zmienia.
+  - `SpotInputDTO` to `final readonly class`.
+  - Stan sesji ukrywa `UserSession`.
+- **Zachowanie w obiektach.** Logika należy do obiektów, których dotyczy: `Spot::isApproved()` i `isOwnedBy()`, `User::hasRole()`, `isAdmin()` i `isStaff()`, enum `SpotCategory` z `values()` i `fromSlug()`.
+- **Typy.**
+  - `declare(strict_types=1)` w każdym pliku.
+  - Typowane właściwości, parametry i wartości zwracane.
+  - `never` dla `abort()` i `redirect()`.
+  - Wyjątki domenowe: `EmailAlreadyRegisteredException`, `HttpException`.
+- **Dziedziczenie.** Wszystkie kontrolery są `final` i dziedziczą po abstrakcyjnym `AppController`, który zapewnia renderowanie, odpowiedzi JSON, błędy HTTP i obsługę tokenu CSRF.
+- **Konfiguracja przez konstruktor.** `config.php` zwraca tablicę ustawień, a `index.php` przekazuje je do `Database` i `MailService`. Żadna klasa nie czyta globalnych stałych ani plików konfiguracyjnych.
+- **Kod proceduralny tylko w punktach wejścia i konfiguracji:**
+  - `public/index.php` (HTTP);
+  - `bin/promote-first-admin.php` (CLI);
+  - `config.php`.
+
+  Szablony `.html.php` w `public/views/` zawierają wyłącznie prezentację.
 
 ### Przepływ żądania (przykład: upvote przez Fetch API)
 
@@ -96,6 +160,7 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ```text
 .
 ├── bin/                    # skrypty CLI (nadanie roli pierwszemu administratorowi)
+├── config.php              # konfiguracja przekazywana do konstruktorów (baza, poczta)
 ├── database/               # migracje SQL uruchamiane przy pierwszym starcie bazy
 ├── database-export.sql     # eksport schematu i danych demonstracyjnych
 ├── docker/                 # Dockerfile'e i konfiguracja nginx
@@ -108,8 +173,8 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── Routing.php         # router
 │   ├── Database.php        # połączenie PDO z PostgreSQL
 │   ├── controllers/        # kontrolery (App\Controller)
-│   ├── services/           # serwisy (App\Service)
-│   ├── repositories/       # repozytoria z zapytaniami SQL (App\Repository)
+│   ├── services/           # serwisy i ich interfejsy (App\Service)
+│   ├── repositories/       # repozytoria z zapytaniami SQL i ich interfejsy (App\Repository)
 │   ├── models/             # modele domeny i enum kategorii (App\Model)
 │   ├── DTO/                # obiekty wejściowe (App\DTO)
 │   └── Exception/          # wyjątki domenowe (App\Exception)
