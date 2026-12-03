@@ -48,13 +48,13 @@ final class SecurityController extends AppController
                 $csrfError = true;
                 $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
             } else {
-                $user = $this->users->findByEmailOrName($email);
+                $credentials = $this->users->findCredentialsByEmailOrName($email);
 
                 // Wspólny komunikat dla obu pól, żeby nie zdradzać, czy konto o tej nazwie istnieje.
-                if ($user === null || !password_verify($password, $user['password_hash'])) {
+                if ($credentials === null || !$credentials->verifyPassword($password)) {
                     $errors['credentials'] = 'Nieprawidłowy adres e-mail lub hasło.';
                 } else {
-                    $this->session->login((int) $user['id']);
+                    $this->session->login($credentials->getUserId());
                     $this->redirect('/explore');
                 }
             }

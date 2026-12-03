@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Exception\EmailAlreadyRegisteredException;
 use App\Model\User;
+use App\Model\UserCredentials;
 use PDO;
 use PDOException;
 
@@ -18,11 +19,10 @@ final class UserRepository implements UserRepositoryInterface
     {
     }
 
-    /** @return array{id: int|string, name: string, email: string, password_hash: string, avatar_path: ?string, role: string}|null */
-    public function findByEmailOrName(string $identifier): ?array
+    public function findCredentialsByEmailOrName(string $identifier): ?UserCredentials
     {
         $statement = $this->database->prepare(
-            'SELECT id, name, email, password_hash, avatar_path, role FROM users '
+            'SELECT id, password_hash FROM users '
             . 'WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) '
             . 'ORDER BY CASE WHEN LOWER(email) = LOWER(:email_priority) THEN 0 ELSE 1 END '
             . 'LIMIT 1'
@@ -32,9 +32,9 @@ final class UserRepository implements UserRepositoryInterface
             'name' => $identifier,
             'email_priority' => $identifier,
         ]);
-        $user = $statement->fetch();
+        $row = $statement->fetch();
 
-        return $user === false ? null : $user;
+        return $row === false ? null : new UserCredentials((int) $row['id'], (string) $row['password_hash']);
     }
 
     public function findById(int $userId): ?User
