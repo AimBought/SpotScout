@@ -174,7 +174,7 @@
         </div></div>
     </article>
 </main>
-<?php if (isset($_SESSION['user_id'])): ?>
+<?php if ($currentUserId !== null): ?>
     <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
         <a href="/explore" class="mobile-nav-item"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Explore</span></a>
         <a href="/spot/add" class="mobile-nav-item mobile-nav-add" aria-label="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="mobile-nav-label">Dodaj</span></a>
@@ -194,7 +194,7 @@
     'latitude' => $spot->getLatitude(),
     'longitude' => $spot->getLongitude(),
     'title' => $spot->getTitle(),
-    'images' => $displayImages,
+    'images' => $images,
     'spotOwner' => $currentUserId !== null && $spot->getUserId() === $currentUserId,
     'moderator' => in_array($currentUserRole, ['admin', 'moderator'], true),
     'userId' => $currentUserId,
