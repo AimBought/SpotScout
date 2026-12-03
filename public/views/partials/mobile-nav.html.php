@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 /**
  * Dolna nawigacja na telefonach. Zalogowany widzi Explore, Dodaj i Profil, a gość widzi
  * logowanie i rejestrację.

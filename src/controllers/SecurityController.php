@@ -102,17 +102,17 @@ final class SecurityController extends AppController
                 $csrfError = true;
                 $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
             } else {
-                $nameLength = preg_match_all('/./us', $name);
-                if ($name === '' || $nameLength === false || $nameLength > 100) {
+                // Długości liczone w znakach (mb_strlen), tak jak atrybuty maxlength/minlength w formularzu.
+                // Poprawność UTF-8 sprawdził wcześniej RequestGuard.
+                if ($name === '' || mb_strlen($name) > 100) {
                     $errors['username'] = 'Nazwa musi mieć od 1 do 100 znaków.';
                 }
-                $emailLength = preg_match_all('/./us', $email);
-                if ($emailLength === false || $emailLength > 100) {
+                if (mb_strlen($email) > 100) {
                     $errors['email'] = 'Adres e-mail nie może przekraczać 100 znaków.';
                 } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $errors['email'] = 'Podaj prawidłowy adres e-mail (maksymalnie 100 znaków).';
                 }
-                if (strlen($password) < 8) {
+                if (mb_strlen($password) < 8) {
                     $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
                 }
                 if ($password !== $passwordRepeat) {

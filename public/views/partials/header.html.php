@@ -1,3 +1,7 @@
+<?php
+
+declare(strict_types=1);
+?>
 <header class="site-header">
     <div class="page header-inner">
         <a href="<?= $currentUser !== null ? '/explore' : '/' ?>" class="brand-logo">

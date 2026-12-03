@@ -20,6 +20,8 @@ final class UserSession
     private const USER_ID = 'user_id';
     private const CSRF_TOKEN = 'csrf_token';
     private const FLASH = 'flash';
+    /** Znaki i długość, które PHP akceptuje w identyfikatorze sesji. */
+    private const SESSION_ID_PATTERN = '/^[A-Za-z0-9,-]{1,256}$/';
 
     private ?User $currentUser = null;
 
@@ -34,6 +36,12 @@ final class UserSession
             'samesite' => 'Lax',
             'secure' => $isHttps,
         ]);
+        // Ciasteczko sesji z niedozwolonymi znakami (np. podrobione) powodowałoby ostrzeżenie
+        // w session_start(). Takie ciasteczko jest pomijane i powstaje nowa, pusta sesja.
+        $sessionId = $_COOKIE[session_name()] ?? null;
+        if ($sessionId !== null && (!is_string($sessionId) || preg_match(self::SESSION_ID_PATTERN, $sessionId) !== 1)) {
+            unset($_COOKIE[session_name()]);
+        }
         session_start();
         $this->refreshFromDatabase();
     }

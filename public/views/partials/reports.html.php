@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 $viewerRole = $currentUser?->getRole();
 $renderReportCard = static function (\App\Model\Report $report, bool $escalated = false) use ($csrfToken, $reportImages, $spotCategories, $viewerRole): void {
     $typeLabels = ['category' => 'Kategoria', 'location' => 'Lokalizacja', 'photo' => 'Zdjęcie', 'delete' => 'Usunięcie spotu'];

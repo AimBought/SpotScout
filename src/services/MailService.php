@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use ErrorException;
 use RuntimeException;
 
 /** Wysyłka e-maili protokołem SMTP (lokalnie przez Mailpit). */
@@ -52,6 +53,10 @@ final class MailService implements MailerInterface
             $this->sendRcptTo($socket, $to);
             $this->sendData($socket, $to, $subject, $body);
             $this->sendQuit($socket);
+        } catch (ErrorException $exception) {
+            // Zerwane połączenie zgłasza ostrzeżenie PHP (np. przy fwrite), które ErrorHandler zamienia
+            // na ErrorException. Dla wywołującego to zwykły błąd wysyłki, jak pozostałe błędy SMTP.
+            throw new RuntimeException('Połączenie z serwerem SMTP zostało przerwane: ' . $exception->getMessage(), 0, $exception);
         } finally {
             fclose($socket);
         }

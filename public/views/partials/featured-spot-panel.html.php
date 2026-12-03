@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 $featuredImage = $featuredSpot?->getPreviewImagePath() ?? '/images/featured-spot.svg';
 ?>
 <aside class="split-image" style="--featured-image: url('<?= htmlspecialchars($featuredImage, ENT_QUOTES, 'UTF-8') ?>')" aria-label="Wyróżniona lokalizacja SpotScout">

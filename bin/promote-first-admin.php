@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Database;
+use App\ErrorHandler;
 use App\Repository\UserRepository;
 
 if (PHP_SAPI !== 'cli') {
@@ -11,6 +12,9 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+// Ostrzeżenia PHP przerywają skrypt jak wyjątki; obsługuje je blok catch (Throwable) niżej.
+ErrorHandler::convertErrorsToExceptions();
 
 if ($argc !== 2 || in_array($argv[1] ?? '', ['-h', '--help'], true)) {
     fwrite(STDOUT, "Użycie: php bin/promote-first-admin.php <email-konta>\n");
