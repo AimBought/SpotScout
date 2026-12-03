@@ -2,6 +2,14 @@
 
 SpotScout to platforma dla fotografów i filmowców do odkrywania i udostępniania lokacji zdjęciowych. Użytkownicy dodają miejsca na mapie razem ze zdjęciami i kategoriami, a moderatorzy weryfikują je przed publikacją.
 
+## Autorzy i zakres odpowiedzialności
+
+Projekt indywidualny.
+
+| Autor | Zakres odpowiedzialności |
+|---|---|
+| Filip Tacik | Całość projektu |
+
 ## Funkcje
 
 | Obszar | Co robi |
@@ -537,12 +545,50 @@ Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
 
 Polecenie działa tylko w CLI i tylko wtedy, gdy w bazie nie ma jeszcze administratora. Wymaga istniejącego konta. Nie tworzy użytkownika ani nie ustawia hasła. Jeśli administrator już istnieje, kolejne konta można awansować z panelu administratora.
 
-## Zasady developmentu
+## Praca z Gitem
 
-- Branch dla każdej funkcji.
-- Małe, logiczne commity.
-- Sekrety wyłącznie w .env.
+Repozytorium: https://github.com/AimBought/wdpai-project. Gałąź `main` zawiera zawsze aktualną, działającą wersję aplikacji.
 
-## Autorzy
+### Przebieg zmiany
 
-- Imię i nazwisko — zakres odpowiedzialności
+1. Z aktualnego `main` tworzona jest osobna gałąź dla jednej funkcji lub poprawki.
+2. Zmiana trafia do kilku małych commitów, z których każdy opisuje jedną logiczną rzecz.
+3. Gałąź jest wypychana na GitHuba i łączona z `main` przez Pull Request (merge commit zachowuje gałąź w historii).
+4. Nic nie jest commitowane bezpośrednio na `main`.
+
+Wszystkie zamknięte Pull Requesty: https://github.com/AimBought/wdpai-project/pulls?q=is%3Apr+is%3Aclosed
+
+### Nazwy gałęzi
+
+| Prefiks | Przeznaczenie | Przykład z historii |
+|---|---|---|
+| `feat/` (wcześniej `feature/`) | Nowa funkcja | `feature/spot-bookmarks`, `feat/cli-admin-promotion` |
+| `fix/` | Poprawka błędu | `fix/router-id-validation` |
+| `refactor/` | Zmiana struktury kodu bez zmiany działania | `refactor/controller-dependencies` |
+| `docs/` | Dokumentacja | `docs/erd-diagram` |
+| `style/` | Wygląd interfejsu | `style/views-improvements` |
+| `chore/` | Konfiguracja, narzędzia, dane | `chore/consolidated-sql-export` |
+
+### Komunikaty commitów
+
+Komunikaty stosują konwencję [Conventional Commits](https://www.conventionalcommits.org/): `typ(zakres): opis` w trybie rozkazującym, np.:
+
+```text
+feat(bookmarks): implement spot bookmarking with async toggle and profile integration
+fix(routing): validate path parameter ID range before casting to int
+refactor(architecture): move upload, session and category logic out of controllers and views
+docs(readme): add Mermaid ERD with cardinalities and ON DELETE rules
+chore(db): add consolidated SQL export with current schema and safe demo data
+```
+
+### Zasady
+
+- Jedna gałąź i jeden Pull Request na jedną funkcję lub poprawkę.
+- Małe, logiczne commity zamiast jednego zbiorczego.
+- Hasła i klucze tylko w pliku `.env`, który nie trafia do repozytorium (patrz [Zmienne środowiskowe](#zmienne-środowiskowe)).
+
+Historię zmian scalonych do `main` (jeden wpis na Pull Request) pokazuje polecenie:
+
+```bash
+git log --oneline --first-parent main
+```
