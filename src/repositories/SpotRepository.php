@@ -5,13 +5,24 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\DTO\SpotInputDTO;
+use App\Model\ImageContribution;
+use App\Model\ImageContributionGroup;
+use App\Model\RemovedImage;
 use App\Model\Spot;
+use App\Model\SpotImage;
 use DateTimeImmutable;
 use DomainException;
 use PDO;
 
 final class SpotRepository implements SpotRepositoryInterface
 {
+    /**
+     * Kolumny mapowane na ImageContribution (mapRowToImageContribution). Zapytanie musi mieć
+     * aliasy: si = zdjęcie, s = spot (JOIN spots), u = autor zdjęcia (LEFT JOIN users).
+     */
+    private const IMAGE_CONTRIBUTION_COLUMNS = 'si.id, si.spot_id, s.title AS spot_title, si.image_path, si.status, '
+        . 'si.contributor_user_id, u.name AS contributor_name';
+
     public function __construct(private PDO $database)
     {
     }
@@ -235,10 +246,10 @@ final class SpotRepository implements SpotRepositoryInterface
         return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
     }
 
-    /** @return array<int, array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string}> */
+    /** @return array<int, ImageContribution> */
     public function findPendingImageContributions(?int $excludeUserId = null): array
     {
-        $query = 'SELECT si.id, si.spot_id, si.image_path, s.title AS spot_title, si.contributor_user_id, u.name AS contributor_name '
+        $query = 'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' '
             . 'FROM spot_images si JOIN spots s ON s.id = si.spot_id '
             . 'LEFT JOIN users u ON u.id = si.contributor_user_id WHERE si.status = \'pending\' AND s.status = \'approved\'';
         $parameters = [];
@@ -250,22 +261,15 @@ final class SpotRepository implements SpotRepositoryInterface
         $statement = $this->database->prepare($query);
         $statement->execute($parameters);
 
-        return array_map(static fn (array $row): array => [
-            'id' => (int) $row['id'],
-            'spot_id' => (int) $row['spot_id'],
-            'image_path' => (string) $row['image_path'],
-            'spot_title' => (string) $row['spot_title'],
-            'contributor_user_id' => $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
-            'contributor_name' => $row['contributor_name'] === null ? null : (string) $row['contributor_name'],
-        ], $statement->fetchAll());
+        return array_map(fn (array $row): ImageContribution => $this->mapRowToImageContribution($row), $statement->fetchAll());
     }
 
-    /** @return array<int, array{spot:Spot, images:array<int, array{id:int, image_path:string, contributor_user_id:?int, contributor_name:?string}>}> */
+    /** @return array<int, ImageContributionGroup> */
     public function findPendingImageContributionGroups(?int $excludeUserId = null): array
     {
         $query = 'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, s.user_id, '
             . 'u.name AS author_name, u.avatar_path AS author_avatar_path, si.id AS contribution_image_id, si.image_path AS contribution_image_path, '
-            . 'si.contributor_user_id, contributor.name AS contributor_name '
+            . 'si.status AS contribution_status, si.contributor_user_id, contributor.name AS contributor_name '
             . 'FROM spots s JOIN spot_images si ON si.spot_id = s.id LEFT JOIN users u ON u.id = s.user_id '
             . 'LEFT JOIN users contributor ON contributor.id = si.contributor_user_id '
             . 'WHERE si.status = \'pending\' AND s.status = \'approved\'';
@@ -278,46 +282,41 @@ final class SpotRepository implements SpotRepositoryInterface
         $statement = $this->database->prepare($query);
         $statement->execute($parameters);
 
-        $groups = [];
+        // Jeden wiersz to jedno zdjęcie, więc wiersze grupujemy po spocie (zapytanie jest posortowane po spocie).
+        $spots = [];
+        $contributions = [];
         foreach ($statement->fetchAll() as $row) {
             $spotId = (int) $row['id'];
-            if (!isset($groups[$spotId])) {
-                $groups[$spotId] = ['spot' => $this->mapRowToSpot($row), 'images' => []];
-            }
-            $groups[$spotId]['images'][] = [
-                'id' => (int) $row['contribution_image_id'],
-                'image_path' => (string) $row['contribution_image_path'],
-                'contributor_user_id' => $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
-                'contributor_name' => $row['contributor_name'] === null ? null : (string) $row['contributor_name'],
-            ];
+            $spots[$spotId] ??= $this->mapRowToSpot($row);
+            $contributions[$spotId][] = new ImageContribution(
+                (int) $row['contribution_image_id'],
+                $spotId,
+                (string) $row['title'],
+                (string) $row['contribution_image_path'],
+                (string) $row['contribution_status'],
+                $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
+                $row['contributor_name'] === null ? null : (string) $row['contributor_name'],
+            );
         }
 
-        return array_values($groups);
+        return array_values(array_map(
+            static fn (Spot $spot): ImageContributionGroup => new ImageContributionGroup($spot, $contributions[$spot->getId()]),
+            $spots,
+        ));
     }
 
-    /** @return array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string}|null */
-    public function findPendingImageContribution(int $imageId): ?array
+    public function findPendingImageContribution(int $imageId): ?ImageContribution
     {
         $statement = $this->database->prepare(
-            'SELECT si.id, si.spot_id, si.image_path, s.title AS spot_title, si.contributor_user_id, u.name AS contributor_name '
+            'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' '
             . 'FROM spot_images si JOIN spots s ON s.id = si.spot_id '
             . 'LEFT JOIN users u ON u.id = si.contributor_user_id '
             . 'WHERE si.id = :id AND si.status = \'pending\' AND s.status = \'approved\''
         );
         $statement->execute(['id' => $imageId]);
         $row = $statement->fetch();
-        if ($row === false) {
-            return null;
-        }
 
-        return [
-            'id' => (int) $row['id'],
-            'spot_id' => (int) $row['spot_id'],
-            'image_path' => (string) $row['image_path'],
-            'spot_title' => (string) $row['spot_title'],
-            'contributor_user_id' => $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
-            'contributor_name' => $row['contributor_name'] === null ? null : (string) $row['contributor_name'],
-        ];
+        return $row === false ? null : $this->mapRowToImageContribution($row);
     }
 
     /** @param array<int, string> $imagePaths @return array<int, int> */
@@ -366,20 +365,23 @@ final class SpotRepository implements SpotRepositoryInterface
         }
     }
 
-    public function moderateImageContribution(int $imageId, bool $approve): ?array
+    public function moderateImageContribution(int $imageId, bool $approve): ?ImageContribution
     {
-        $status = $approve ? 'approved' : 'rejected';
+        // UPDATE w CTE zmienia status tylko oczekującego zdjęcia, a zewnętrzny SELECT dołącza
+        // tytuł spotu i nazwę autora, więc jedno zapytanie zwraca kompletny model.
         $statement = $this->database->prepare(
-            'UPDATE spot_images SET status = :status WHERE id = :id AND status = \'pending\' '
-            . 'RETURNING contributor_user_id, spot_id'
+            'WITH si AS (UPDATE spot_images SET status = :status WHERE id = :id AND status = \'pending\' '
+            . 'RETURNING id, spot_id, image_path, status, contributor_user_id) '
+            . 'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' FROM si JOIN spots s ON s.id = si.spot_id '
+            . 'LEFT JOIN users u ON u.id = si.contributor_user_id'
         );
-        $statement->execute(['id' => $imageId, 'status' => $status]);
+        $statement->execute([
+            'id' => $imageId,
+            'status' => $approve ? ImageContribution::STATUS_APPROVED : ImageContribution::STATUS_REJECTED,
+        ]);
         $row = $statement->fetch();
 
-        return $row === false ? null : [
-            'contributor_user_id' => $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
-            'spot_id' => (int) $row['spot_id'],
-        ];
+        return $row === false ? null : $this->mapRowToImageContribution($row);
     }
 
     public function approve(int $spotId): bool
@@ -410,12 +412,12 @@ final class SpotRepository implements SpotRepositoryInterface
         }
     }
 
-    /** @return array<int, array{path:string, author_name:?string, image_id:?int, contributor_user_id:?int, is_cover:bool}> */
+    /** @return array<int, SpotImage> */
     public function findGalleryImages(Spot $spot): array
     {
         $images = [];
         if ($spot->getImagePath() !== null) {
-            $images[] = ['path' => $spot->getImagePath(), 'author_name' => $spot->getAuthorName(), 'image_id' => null, 'contributor_user_id' => $spot->getUserId(), 'is_cover' => true];
+            $images[] = new SpotImage($spot->getImagePath(), $spot->getAuthorName(), $spot->getUserId());
         }
         $statement = $this->database->prepare(
             'SELECT si.id, si.image_path, si.contributor_user_id, u.name AS author_name FROM spot_images si '
@@ -424,35 +426,29 @@ final class SpotRepository implements SpotRepositoryInterface
         );
         $statement->execute(['spot_id' => $spot->getId()]);
         foreach ($statement->fetchAll() as $row) {
-            $images[] = [
-                'path' => (string) $row['image_path'],
-                'author_name' => $row['author_name'] === null ? null : (string) $row['author_name'],
-                'image_id' => (int) $row['id'],
-                'contributor_user_id' => $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
-                'is_cover' => false,
-            ];
+            $images[] = new SpotImage(
+                (string) $row['image_path'],
+                $row['author_name'] === null ? null : (string) $row['author_name'],
+                $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
+                (int) $row['id'],
+            );
         }
 
         return $images;
     }
 
-    /** @return array<int, array{id:int, path:string, status:string, author_name:?string}> */
+    /** @return array<int, ImageContribution> */
     public function findOwnUnpublishedImages(int $spotId, int $userId): array
     {
         $statement = $this->database->prepare(
-            'SELECT si.id, si.image_path, si.status, u.name AS author_name FROM spot_images si '
-            . 'LEFT JOIN users u ON u.id = si.contributor_user_id '
+            'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' FROM spot_images si '
+            . 'JOIN spots s ON s.id = si.spot_id LEFT JOIN users u ON u.id = si.contributor_user_id '
             . 'WHERE si.spot_id = :spot_id AND si.contributor_user_id = :user_id AND si.status <> \'approved\' '
             . 'ORDER BY si.created_at ASC, si.id ASC'
         );
         $statement->execute(['spot_id' => $spotId, 'user_id' => $userId]);
 
-        return array_map(static fn (array $row): array => [
-            'id' => (int) $row['id'],
-            'path' => (string) $row['image_path'],
-            'status' => (string) $row['status'],
-            'author_name' => $row['author_name'] === null ? null : (string) $row['author_name'],
-        ], $statement->fetchAll());
+        return array_map(fn (array $row): ImageContribution => $this->mapRowToImageContribution($row), $statement->fetchAll());
     }
 
     public function countOwnImages(int $spotId, int $userId): int
@@ -472,30 +468,29 @@ final class SpotRepository implements SpotRepositoryInterface
         return (int) $statement->fetchColumn();
     }
 
-    /** @return array{spot_id:int, image_path:string}|null */
-    public function deleteOwnImage(int $imageId, int $userId): ?array
+    public function deleteOwnImage(int $imageId, int $userId): ?RemovedImage
     {
         $statement = $this->database->prepare(
-            'DELETE FROM spot_images WHERE id = :image_id AND contributor_user_id = :user_id RETURNING spot_id, image_path'
+            'DELETE FROM spot_images WHERE id = :image_id AND contributor_user_id = :user_id '
+            . 'RETURNING spot_id, image_path, contributor_user_id AS author_id'
         );
         $statement->execute(['image_id' => $imageId, 'user_id' => $userId]);
         $row = $statement->fetch();
 
-        return $row === false ? null : ['spot_id' => (int) $row['spot_id'], 'image_path' => (string) $row['image_path']];
+        return $row === false ? null : $this->mapRowToRemovedImage($row);
     }
 
-    /** @return array{spot_id:int, image_path:string}|null */
-    public function deleteOwnCoverImage(int $spotId, int $userId): ?array
+    public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage
     {
         // RETURNING zwraca wartości po UPDATE (tu NULL), więc starą ścieżkę pliku bierzemy ze złączenia "old".
         $statement = $this->database->prepare(
-            'UPDATE spots s SET image_path = NULL FROM (SELECT id, image_path FROM spots WHERE id = :spot_id AND user_id = :user_id AND image_path IS NOT NULL) old '
-            . 'WHERE s.id = old.id RETURNING old.image_path'
+            'UPDATE spots s SET image_path = NULL FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND user_id = :user_id AND image_path IS NOT NULL) old '
+            . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
         );
         $statement->execute(['spot_id' => $spotId, 'user_id' => $userId]);
-        $imagePath = $statement->fetchColumn();
+        $row = $statement->fetch();
 
-        return $imagePath === false ? null : ['spot_id' => $spotId, 'image_path' => (string) $imagePath];
+        return $row === false ? null : $this->mapRowToRemovedImage($row);
     }
 
     /** @return array<int, string> */
@@ -565,15 +560,15 @@ final class SpotRepository implements SpotRepositoryInterface
         }
     }
 
-    /** @return array{spot_id:int, image_path:string, author_id:?int}|null */
-    public function deletePhotoForModeration(int $spotId, string $photoKey): ?array
+    public function deletePhotoForModeration(int $spotId, string $photoKey): ?RemovedImage
     {
-        if ($photoKey === 'cover') {
+        if ($photoKey === SpotImage::COVER_KEY) {
             $statement = $this->database->prepare(
                 'UPDATE spots s SET image_path = NULL, updated_at = CURRENT_TIMESTAMP '
                 . 'FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
                 . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
             );
+            $statement->execute(['spot_id' => $spotId]);
         } else {
             $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
             if ($imageId === false || $imageId < 1) {
@@ -583,39 +578,10 @@ final class SpotRepository implements SpotRepositoryInterface
                 'DELETE FROM spot_images WHERE id = :image_id AND spot_id = :spot_id AND status = \'approved\' RETURNING spot_id, image_path, contributor_user_id AS author_id'
             );
             $statement->execute(['image_id' => $imageId, 'spot_id' => $spotId]);
-            $row = $statement->fetch();
-            return $row === false ? null : [
-                'spot_id' => (int) $row['spot_id'],
-                'image_path' => (string) $row['image_path'],
-                'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
-            ];
         }
-        $statement->execute(['spot_id' => $spotId]);
         $row = $statement->fetch();
-        return $row === false ? null : [
-            'spot_id' => (int) $row['spot_id'],
-            'image_path' => (string) $row['image_path'],
-            'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
-        ];
-    }
 
-    /** @return array{spot_id:int, author_id:?int}|null */
-    public function findPhotoOwnership(int $spotId, string $photoKey): ?array
-    {
-        if ($photoKey === 'cover') {
-            $statement = $this->database->prepare('SELECT id AS spot_id, user_id AS author_id FROM spots WHERE id = :spot_id AND image_path IS NOT NULL');
-            $statement->execute(['spot_id' => $spotId]);
-        } else {
-            $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
-            if ($imageId === false || $imageId < 1) { return null; }
-            $statement = $this->database->prepare('SELECT spot_id, contributor_user_id AS author_id FROM spot_images WHERE id = :image_id AND spot_id = :spot_id AND status = \'approved\'');
-            $statement->execute(['image_id' => $imageId, 'spot_id' => $spotId]);
-        }
-        $row = $statement->fetch();
-        return $row === false ? null : [
-            'spot_id' => (int) $row['spot_id'],
-            'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
-        ];
+        return $row === false ? null : $this->mapRowToRemovedImage($row);
     }
 
     /** Delete an approved gallery photo or the cover photo; return its file path. */
@@ -673,6 +639,30 @@ final class SpotRepository implements SpotRepositoryInterface
             authorName: $row['author_name'] === null ? null : (string) $row['author_name'],
             authorAvatarPath: $row['author_avatar_path'] === null ? null : (string) $row['author_avatar_path'],
             upvoteCount: (int) ($row['upvote_count'] ?? 0),
+        );
+    }
+
+    /** @param array<string, mixed> $row Kolumny z IMAGE_CONTRIBUTION_COLUMNS */
+    private function mapRowToImageContribution(array $row): ImageContribution
+    {
+        return new ImageContribution(
+            id: (int) $row['id'],
+            spotId: (int) $row['spot_id'],
+            spotTitle: (string) $row['spot_title'],
+            imagePath: (string) $row['image_path'],
+            status: (string) $row['status'],
+            contributorUserId: $row['contributor_user_id'] === null ? null : (int) $row['contributor_user_id'],
+            contributorName: $row['contributor_name'] === null ? null : (string) $row['contributor_name'],
+        );
+    }
+
+    /** @param array<string, mixed> $row Kolumny spot_id, image_path, author_id z klauzuli RETURNING */
+    private function mapRowToRemovedImage(array $row): RemovedImage
+    {
+        return new RemovedImage(
+            spotId: (int) $row['spot_id'],
+            imagePath: (string) $row['image_path'],
+            authorId: $row['author_id'] === null ? null : (int) $row['author_id'],
         );
     }
 

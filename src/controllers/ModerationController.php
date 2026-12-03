@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\ImageContribution;
 use App\Model\Report;
 use App\Model\Spot;
 use App\Model\SpotCategory;
@@ -66,14 +67,11 @@ final class ModerationController extends AppController
     public function approveImage(): void
     {
         $contribution = $this->validatedPendingImageContribution();
-        $result = $this->spots->moderateImageContribution($contribution['id'], true);
-        if ($result === null) {
-            $this->abort(409);
-        }
-        if ($result['contributor_user_id'] !== null) {
+        $moderated = $this->spots->moderateImageContribution($contribution->getId(), true) ?? $this->abort(409);
+        if ($moderated->getContributorUserId() !== null) {
             $this->notifications->create(
-                $result['contributor_user_id'],
-                'Your photo contribution to "' . $contribution['spot_title'] . '" was approved.'
+                $moderated->getContributorUserId(),
+                'Your photo contribution to "' . $moderated->getSpotTitle() . '" was approved.'
             );
         }
         $this->redirect($this->photoQueuePath());
@@ -82,14 +80,11 @@ final class ModerationController extends AppController
     public function rejectImage(): void
     {
         $contribution = $this->validatedPendingImageContribution();
-        $result = $this->spots->moderateImageContribution($contribution['id'], false);
-        if ($result === null) {
-            $this->abort(409);
-        }
-        if ($result['contributor_user_id'] !== null) {
+        $moderated = $this->spots->moderateImageContribution($contribution->getId(), false) ?? $this->abort(409);
+        if ($moderated->getContributorUserId() !== null) {
             $this->notifications->create(
-                $result['contributor_user_id'],
-                'Your photo contribution to "' . $contribution['spot_title'] . '" was rejected.'
+                $moderated->getContributorUserId(),
+                'Your photo contribution to "' . $moderated->getSpotTitle() . '" was rejected.'
             );
         }
         $this->redirect($this->photoQueuePath());
@@ -185,8 +180,7 @@ final class ModerationController extends AppController
         return $spot;
     }
 
-    /** @return array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string} */
-    private function validatedPendingImageContribution(): array
+    private function validatedPendingImageContribution(): ImageContribution
     {
         $moderator = $this->requireRole(self::STAFF);
         $this->requireCsrfToken();
@@ -194,11 +188,9 @@ final class ModerationController extends AppController
         if ($imageId === false || $imageId < 1) {
             $this->abort(400, 'Nieprawidłowy identyfikator zdjęcia.');
         }
-        $contribution = $this->spots->findPendingImageContribution((int) $imageId);
-        if ($contribution === null) {
-            $this->abort(404, 'Nie ma oczekującego zdjęcia o tym identyfikatorze.');
-        }
-        if (!$moderator->isAdmin() && $contribution['contributor_user_id'] === $moderator->getId()) {
+        $contribution = $this->spots->findPendingImageContribution((int) $imageId)
+            ?? $this->abort(404, 'Nie ma oczekującego zdjęcia o tym identyfikatorze.');
+        if (!$moderator->isAdmin() && $contribution->getContributorUserId() === $moderator->getId()) {
             $this->abort(403, 'Moderator nie może zatwierdzać własnych zdjęć.');
         }
 

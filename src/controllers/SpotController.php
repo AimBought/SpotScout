@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\Spot;
 use App\Model\SpotCategory;
+use App\Model\SpotImage;
 use App\Model\User;
 use App\Repository\SpotRepositoryInterface;
 use App\Service\ImageStorageInterface;
@@ -140,7 +141,7 @@ final class SpotController extends AppController
         $ownUnpublishedImages = $this->spots->findOwnUnpublishedImages($spotId, $userId);
         $canManageOwnPhotos = $ownUnpublishedImages !== [] || array_filter(
             $images,
-            static fn (array $image): bool => $image['contributor_user_id'] === $userId,
+            static fn (SpotImage $image): bool => $image->getContributorUserId() === $userId,
         ) !== [];
         if (!$canEditMetadata && !$canManageOwnPhotos) { $this->abort(403, 'Możesz edytować tylko własne spoty i zdjęcia.'); }
 
@@ -190,11 +191,11 @@ final class SpotController extends AppController
         $photoKey = is_string($_POST['photo_key'] ?? null) ? $_POST['photo_key'] : '';
         if ($spotId === false || $spotId < 1 || !preg_match('/^(cover|[1-9][0-9]*)$/', $photoKey)) { $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.'); }
         $spot = $this->spots->find($spotId);
-        $photo = $this->spots->findPhotoOwnership($spotId, $photoKey);
+        $photo = $spot === null ? null : $this->findGalleryImage($spot, $photoKey);
         if ($spot === null || $photo === null) { $this->abort(404, 'Nie znaleziono zdjęcia.'); }
 
         $isSpotOwner = $spot->isOwnedBy($user->getId());
-        if (!$user->isStaff() && !$isSpotOwner && $photo['author_id'] !== $user->getId()) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
+        if (!$user->isStaff() && !$isSpotOwner && $photo->getContributorUserId() !== $user->getId()) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
         $moderationReasonRequired = $user->isStaff() && !$isSpotOwner;
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
         if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { $this->abort(400, self::REASON_REQUIRED); }
@@ -238,7 +239,7 @@ final class SpotController extends AppController
             $submittedPhotoKeys = $_POST['photo_keys'] ?? [];
             $proposedPhotoKeys = is_array($submittedPhotoKeys) ? array_values(array_unique(array_filter($submittedPhotoKeys, 'is_string'))) : [];
             $availablePhotoKeys = array_map(
-                static fn (array $image): string => $image['is_cover'] ? 'cover' : (string) $image['image_id'],
+                static fn (SpotImage $image): string => $image->getPhotoKey(),
                 $this->spots->findGalleryImages($spot),
             );
             if ($proposedPhotoKeys === [] || array_diff($proposedPhotoKeys, $availablePhotoKeys) !== []) {
@@ -375,6 +376,18 @@ final class SpotController extends AppController
     {
         return $spot->isApproved()
             || ($viewer !== null && ($spot->isOwnedBy($viewer->getId()) || $viewer->isStaff()));
+    }
+
+    /** Opublikowane zdjęcie spotu o podanym kluczu ('cover' albo identyfikator) albo null. */
+    private function findGalleryImage(Spot $spot, string $photoKey): ?SpotImage
+    {
+        foreach ($this->spots->findGalleryImages($spot) as $image) {
+            if ($image->getPhotoKey() === $photoKey) {
+                return $image;
+            }
+        }
+
+        return null;
     }
 
     /**

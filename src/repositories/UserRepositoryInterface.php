@@ -6,16 +6,13 @@ namespace App\Repository;
 
 use App\Exception\EmailAlreadyRegisteredException;
 use App\Model\User;
+use App\Model\UserCredentials;
 
 /** Dostęp do kont użytkowników. */
 interface UserRepositoryInterface
 {
-    /**
-     * Dane logowania: konto o podanym e-mailu albo nazwie (e-mail ma pierwszeństwo).
-     *
-     * @return array{id: int|string, name: string, email: string, password_hash: string, avatar_path: ?string, role: string}|null
-     */
-    public function findByEmailOrName(string $identifier): ?array;
+    /** Dane logowania konta o podanym e-mailu albo nazwie (e-mail ma pierwszeństwo). */
+    public function findCredentialsByEmailOrName(string $identifier): ?UserCredentials;
 
     public function findById(int $userId): ?User;
 

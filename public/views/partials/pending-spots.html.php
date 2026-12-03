@@ -17,10 +17,10 @@
                 <?php if ($spotImages !== []): ?>
                     <div class="pending-spot-gallery" data-images="<?= htmlspecialchars(json_encode($spotImages, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR), ENT_QUOTES, 'UTF-8') ?>">
                         <button class="btn btn-outline pending-gallery-previous" type="button" aria-label="Poprzednie zdjęcie">&#8592;</button>
-                        <img class="pending-spot-gallery-image" src="<?= htmlspecialchars($spotImages[0]['path'], ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" tabindex="0">
+                        <img class="pending-spot-gallery-image" src="<?= htmlspecialchars($spotImages[0]->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie spotu: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" tabindex="0">
                         <button class="btn btn-outline pending-gallery-next" type="button" aria-label="Następne zdjęcie">&#8594;</button>
                         <span class="badge pending-gallery-count">1 / <?= count($spotImages) ?></span>
-                        <span class="pending-gallery-author">Dodano przez <?= htmlspecialchars($spotImages[0]['author_name'] ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="pending-gallery-author">Dodano przez <?= htmlspecialchars($spotImages[0]->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></span>
                     </div>
                 <?php endif; ?>
                 <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>

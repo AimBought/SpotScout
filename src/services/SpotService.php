@@ -119,9 +119,9 @@ final class SpotService
         if ($deleted === null) {
             return false;
         }
-        $this->images->delete($deleted['image_path']);
+        $this->images->delete($deleted->getImagePath());
 
-        $authorId = $deleted['author_id'];
+        $authorId = $deleted->getAuthorId();
         if ($authorId !== null && $authorId !== $actor->getId()) {
             $message = 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte';
             $message .= match (true) {
@@ -146,9 +146,9 @@ final class SpotService
         if ($deleted === null) {
             return null;
         }
-        $this->images->delete($deleted['image_path']);
+        $this->images->delete($deleted->getImagePath());
 
-        return $deleted['spot_id'];
+        return $deleted->getSpotId();
     }
 
     /**
@@ -162,7 +162,7 @@ final class SpotService
         if ($deleted === null) {
             return false;
         }
-        $this->images->delete($deleted['image_path']);
+        $this->images->delete($deleted->getImagePath());
 
         return true;
     }

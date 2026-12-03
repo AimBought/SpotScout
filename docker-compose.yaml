@@ -17,6 +17,10 @@ services:
     build:
       context: .
       dockerfile: docker/db/Dockerfile
+    # Podgląd zapytań SQL na żywo (demo): POSTGRES_LOG_STATEMENT=all w .env, potem
+    # `docker compose up -d db` i `docker compose logs -f db`. Domyślnie none, bo log
+    # zawiera wartości parametrów zapytań (np. adresy e-mail).
+    command: ["postgres", "-c", "log_statement=${POSTGRES_LOG_STATEMENT:-none}"]
     ports:
       - "${POSTGRES_PORT:-5433}:5432"
     environment:
