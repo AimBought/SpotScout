@@ -182,6 +182,125 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 └── docker-compose.yaml
 ```
 
+## Diagram ERD bazy danych
+
+Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, kluczy, ograniczeń i indeksów.
+
+```mermaid
+erDiagram
+    users |o--o{ spots : "dodaje"
+    spots ||--o{ spot_images : "ma w galerii"
+    users |o--o{ spot_images : "dodaje zdjęcie"
+    spots ||--o{ spot_categories : "ma kategorie"
+    categories ||--o{ spot_categories : "jest przypisana"
+    users ||--o{ spot_bookmarks : "zapisuje"
+    spots ||--o{ spot_bookmarks : "jest zapisany"
+    users ||--o{ spot_upvotes : "głosuje"
+    spots ||--o{ spot_upvotes : "otrzymuje głos"
+    users ||--o{ notifications : "otrzymuje"
+    users ||--o{ reports : "zgłasza"
+    spots ||--o{ reports : "jest zgłoszony"
+
+    users {
+        bigint id PK
+        varchar(120) name
+        varchar(255) email UK "unikalny bez względu na wielkość liter"
+        varchar(255) password_hash "hash bcrypt"
+        varchar(20) role "user, moderator, admin"
+        varchar(255) avatar_path "NULL, ścieżka do pliku"
+        text bio "NULL"
+        timestamptz created_at
+    }
+    spots {
+        bigint id PK
+        bigint user_id FK "NULL, autor"
+        varchar(150) title
+        text description "NULL"
+        varchar(20) status "pending, approved, rejected"
+        text rejection_reason "NULL"
+        numeric latitude "NUMERIC(10,8), NULL"
+        numeric longitude "NUMERIC(11,8), NULL"
+        varchar(255) image_path "NULL, zdjęcie główne"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    categories {
+        bigint id PK
+        varchar(50) name UK
+    }
+    spot_categories {
+        bigint spot_id PK, FK
+        bigint category_id PK, FK
+    }
+    spot_images {
+        bigint id PK
+        bigint spot_id FK
+        bigint contributor_user_id FK "NULL, autor zdjęcia"
+        varchar(255) image_path
+        varchar(20) status "pending, approved, rejected"
+        text rejection_reason "NULL"
+        timestamptz created_at
+    }
+    spot_bookmarks {
+        bigint user_id PK, FK
+        bigint spot_id PK, FK
+        timestamptz created_at
+    }
+    spot_upvotes {
+        bigint user_id PK, FK
+        bigint spot_id PK, FK
+        timestamptz created_at
+    }
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        text message
+        boolean is_read
+        timestamptz created_at
+    }
+    reports {
+        bigint id PK
+        bigint spot_id FK
+        bigint reporter_id FK
+        varchar(50) report_type "category, location, photo, delete"
+        text description
+        varchar(20) status "pending, escalated, resolved, rejected"
+        numeric proposed_latitude "NUMERIC(10,8), NULL"
+        numeric proposed_longitude "NUMERIC(11,8), NULL"
+        jsonb proposed_photo_keys "tablica kluczy zdjęć"
+        timestamptz created_at
+    }
+```
+
+**Jak czytać diagram:**
+- `PK` to klucz główny, `FK` klucz obcy, `UK` wartość unikalna.
+- `||` oznacza dokładnie jeden, `|o` zero albo jeden, a `o{` zero albo wiele.
+- Opis `NULL` oznacza kolumnę opcjonalną. Wszystkie pozostałe kolumny mają `NOT NULL`.
+- Relacje wiele-do-wielu realizują tabele łączące ze złożonym kluczem głównym:
+  - `spot_categories` (spot ↔ kategoria);
+  - `spot_bookmarks` (zakładki);
+  - `spot_upvotes` (głosy, jeden na użytkownika i spot).
+
+**Ograniczenia CHECK** pilnują dozwolonych wartości:
+- roli użytkownika;
+- statusów spotu, zdjęcia i zgłoszenia oraz typu zgłoszenia;
+- pary proponowanych współrzędnych: obie puste albo obie w zakresie geograficznym;
+- `proposed_photo_keys`, które muszą być tablicą JSON.
+
+### Klucze obce i zachowanie przy usuwaniu
+
+| Klucz obcy | `ON DELETE` | Uzasadnienie |
+|---|---|---|
+| `spots.user_id` → `users.id` | `CASCADE` | Usunięcie konta usuwa spoty autora razem z ich galerią, kategoriami, głosami i zgłoszeniami. Spot może też nie mieć autora (`NULL`, np. dane przykładowe). |
+| `spot_images.spot_id` → `spots.id` | `CASCADE` | Zdjęcie z galerii nie istnieje bez spotu. |
+| `spot_images.contributor_user_id` → `users.id` | `SET NULL` | Zdjęcie dodane do cudzego spotu zostaje w galerii po usunięciu konta jego autora. |
+| `spot_categories.spot_id` → `spots.id` | `CASCADE` | Przypisania kategorii znikają razem ze spotem. |
+| `spot_categories.category_id` → `categories.id` | `RESTRICT` | Nie można usunąć kategorii, której używa jakikolwiek spot. |
+| `spot_bookmarks.*`, `spot_upvotes.*` → `users.id`, `spots.id` | `CASCADE` | Zakładka i głos tracą sens bez użytkownika albo spotu. |
+| `notifications.user_id` → `users.id` | `CASCADE` | Powiadomienia należą do jednego konta. |
+| `reports.spot_id` → `spots.id` | `CASCADE` | Zgłoszenie dotyczy konkretnego spotu. Przed usunięciem zgłoszonego spotu aplikacja oznacza zgłoszenie jako rozwiązane. |
+| `reports.reporter_id` → `users.id` | `CASCADE` | Zgłoszenia znikają razem z kontem zgłaszającego. |
+
 ## Routing / endpointy
 
 Router ([src/Routing.php](src/Routing.php)) dopasowuje metodę HTTP i ścieżkę żądania do akcji kontrolera. Wszystkie trasy są zarejestrowane w [public/index.php](public/index.php):
@@ -348,10 +467,14 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `16-…`, które tworzą schemat;
+- migracje `01-…` – `18-…`, które tworzą schemat;
 - `test-spots-50.sql`, który dodaje 50 przykładowych spotów.
 
-Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
+Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`. Nową migrację na istniejącej bazie uruchomisz poleceniem (przykład dla migracji 17):
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/17-drop-legacy-spot-category.sql'
+```
 
 ### Połączenie pgAdmin z bazą
 
