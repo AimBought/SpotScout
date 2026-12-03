@@ -15,6 +15,7 @@
         <?php if ($errors !== []): ?><div class="profile-alert" role="alert"><?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endforeach; ?></div><?php endif; ?>
         <?php if ($avatarUpdated): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
         <?php if ($bioUpdated): ?><p class="profile-alert" role="status">Opis profilu został zapisany.</p><?php endif; ?>
+        <?php if ($spotPending): ?><p class="profile-alert" role="status">Spot został wysłany do moderacji. Pojawi się w Explore po zatwierdzeniu.</p><?php endif; ?>
         <div class="profile-top">
             <div class="profile-identity">
                 <button class="profile-avatar-trigger" id="open-avatar-editor" type="button" aria-label="Zmień awatar użytkownika">
