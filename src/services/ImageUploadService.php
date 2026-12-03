@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use ErrorException;
 use RuntimeException;
 
 /**
@@ -83,7 +84,13 @@ final class ImageUploadService implements ImageStorageInterface
             $filename = substr($publicPath, strlen($prefix));
             // Dopuszczamy wyłącznie samą nazwę pliku, co blokuje ścieżki wychodzące poza katalog uploadów.
             if ($filename !== '' && basename($filename) === $filename && is_file($this->publicDirectory . $publicPath)) {
-                unlink($this->publicDirectory . $publicPath);
+                try {
+                    unlink($this->publicDirectory . $publicPath);
+                } catch (ErrorException $exception) {
+                    // Rekord w bazie jest już usunięty, więc plik, którego nie da się skasować (np. brak
+                    // uprawnień), nie przerywa żądania. Wpis w logu pozwala go później usunąć ręcznie.
+                    error_log('[SpotScout] Nie udało się usunąć pliku ' . $publicPath . ': ' . $exception->getMessage());
+                }
             }
 
             return;
@@ -120,13 +127,19 @@ final class ImageUploadService implements ImageStorageInterface
         }
 
         $absoluteDirectory = $this->publicDirectory . '/uploads/' . $directory;
-        if (!is_dir($absoluteDirectory) && !mkdir($absoluteDirectory, 0755, true) && !is_dir($absoluteDirectory)) {
-            throw new RuntimeException('Nie można przygotować katalogu na zdjęcia.');
-        }
-
         $filename = $filenamePrefix . bin2hex(random_bytes(16)) . '.' . $extension;
-        if (!move_uploaded_file((string) $file['tmp_name'], $absoluteDirectory . '/' . $filename)) {
-            throw new RuntimeException('Nie udało się zapisać zdjęcia.');
+        try {
+            if (!is_dir($absoluteDirectory) && !mkdir($absoluteDirectory, 0755, true) && !is_dir($absoluteDirectory)) {
+                throw new RuntimeException('Nie można przygotować katalogu na zdjęcia.');
+            }
+            if (!move_uploaded_file((string) $file['tmp_name'], $absoluteDirectory . '/' . $filename)) {
+                throw new RuntimeException('Nie udało się zapisać zdjęcia.');
+            }
+        } catch (ErrorException $exception) {
+            // mkdir() i move_uploaded_file() zgłaszają ostrzeżenie np. przy braku uprawnień do katalogu.
+            // Szczegóły trafiają do logu, a użytkownik dostaje komunikat w formularzu zamiast strony 500.
+            error_log('[SpotScout] Zapis zdjęcia nie powiódł się: ' . $exception->getMessage());
+            throw new RuntimeException('Nie udało się zapisać zdjęcia. Spróbuj ponownie.', 0, $exception);
         }
 
         return '/uploads/' . $directory . '/' . $filename;

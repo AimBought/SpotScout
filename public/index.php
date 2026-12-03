@@ -11,11 +11,13 @@ use App\Controller\ProfileController;
 use App\Controller\SecurityController;
 use App\Controller\SpotController;
 use App\Database;
+use App\ErrorHandler;
 use App\Exception\HttpException;
 use App\Repository\NotificationRepository;
 use App\Repository\ReportRepository;
 use App\Repository\SpotRepository;
 use App\Repository\UserRepository;
+use App\RequestGuard;
 use App\Routing;
 use App\Service\ImageUploadService;
 use App\Service\MailService;
@@ -27,15 +29,9 @@ use App\Service\UserSession;
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 ob_start();
-set_exception_handler(static function (Throwable $exception): void {
-    error_log(sprintf(
-        '[SpotScout] Uncaught %s: %s in %s:%d',
-        $exception::class,
-        $exception->getMessage(),
-        $exception->getFile(),
-        $exception->getLine(),
-    ));
-
+// Ostrzeżenia PHP, nieprzechwycone wyjątki i błędy krytyczne kończą się wpisem w logu
+// i stroną błędu 500 zamiast niepełnej strony albo pustej odpowiedzi.
+ErrorHandler::register(static function (): void {
     if (ob_get_level() > 0) {
         ob_clean();
     }
@@ -123,6 +119,8 @@ $routing->get('/notifications/unread', $notificationController, 'unread');
 $routing->post('/notifications/read', $notificationController, 'markRead');
 
 try {
+    // Ciasteczek aplikacja nie czyta poza identyfikatorem sesji, który sprawdza UserSession::start().
+    RequestGuard::assertValidUtf8($_GET, $_POST);
     $routing->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
 } catch (HttpException $exception) {
     // Błędy 400/401/403/404/405/409 z routera i kontrolerów trafiają do jednej strony błędu (lub JSON).
