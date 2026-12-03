@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Exception\EmailAlreadyRegisteredException;
-use App\Repository\UserRepository;
-use App\Repository\SpotRepository;
-use App\Service\MailService;
+use App\Repository\SpotRepositoryInterface;
+use App\Repository\UserRepositoryInterface;
+use App\Service\MailerInterface;
 use App\Service\UserSession;
 use RuntimeException;
 
@@ -18,13 +18,13 @@ use RuntimeException;
 final class SecurityController extends AppController
 {
     public function __construct(
-        private UserRepository $users,
-        private MailService $mailService,
-        private SpotRepository $spots,
-        private UserSession $session,
+        private readonly UserRepositoryInterface $users,
+        private readonly MailerInterface $mailer,
+        private readonly SpotRepositoryInterface $spots,
+        UserSession $session,
         array $sharedViewData,
     ) {
-        parent::__construct($sharedViewData);
+        parent::__construct($session, $sharedViewData);
     }
 
     /**
@@ -32,7 +32,7 @@ final class SecurityController extends AppController
      */
     public function login(): void
     {
-        if (isset($_SESSION['user_id'])) {
+        if ($this->currentUser() !== null) {
             $this->redirect('/explore');
         }
 
@@ -40,7 +40,7 @@ final class SecurityController extends AppController
         $csrfError = false;
 
         if ($this->isPost()) {
-            $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
+            $token = $this->submittedCsrfToken();
             $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
@@ -80,7 +80,7 @@ final class SecurityController extends AppController
      */
     public function register(): void
     {
-        if (isset($_SESSION['user_id'])) {
+        if ($this->currentUser() !== null) {
             $this->redirect('/explore');
         }
 
@@ -88,8 +88,8 @@ final class SecurityController extends AppController
         $csrfError = false;
 
         if ($this->isPost()) {
-            $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-            $name = trim(is_string($_POST['username'] ?? null) ? $_POST['username'] : '');
+            $token = $this->submittedCsrfToken();
+            $name =trim(is_string($_POST['username'] ?? null) ? $_POST['username'] : '');
             $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $passwordRepeat = is_string($_POST['password_repeat'] ?? null) ? $_POST['password_repeat'] : '';
@@ -120,7 +120,7 @@ final class SecurityController extends AppController
                     try {
                         $this->users->create($name, $email, password_hash($password, PASSWORD_DEFAULT));
                         try {
-                            $this->mailService->sendWelcomeEmail($email, $name);
+                            $this->mailer->sendWelcomeEmail($email, $name);
                             $this->redirect('/login?registered=1&mail=sent');
                         } catch (RuntimeException $exception) {
                             error_log($exception->getMessage());

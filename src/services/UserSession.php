@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\User;
-use App\Repository\UserRepository;
+use App\Repository\UserRepositoryInterface;
 
 /**
- * Sesja zalogowanego użytkownika.
+ * Jedyne miejsce w aplikacji, które czyta i zapisuje $_SESSION.
  *
- * Źródłem tożsamości jest tylko identyfikator zapisany w sesji. Dane użytkownika, w tym rola,
- * są przy każdym żądaniu wczytywane z bazy. Dzięki temu zmiana roli przez administratora
- * działa od razu, a sesja usuniętego konta przestaje być ważna.
+ * Przechowuje tożsamość zalogowanego użytkownika, token CSRF i jednorazowe komunikaty (flash).
+ * W sesji zapisany jest tylko identyfikator użytkownika. Jego dane, w tym rola, są przy każdym
+ * żądaniu wczytywane z bazy, więc zmiana roli przez administratora działa od razu, a sesja
+ * usuniętego konta przestaje być ważna. Dane od klienta nie są źródłem uprawnień.
  */
 final class UserSession
 {
+    private const USER_ID = 'user_id';
+    private const CSRF_TOKEN = 'csrf_token';
+    private const FLASH = 'flash';
+
     private ?User $currentUser = null;
 
-    public function __construct(private UserRepository $users)
+    public function __construct(private readonly UserRepositoryInterface $users)
     {
     }
 
@@ -43,9 +48,9 @@ final class UserSession
     {
         // Nowy identyfikator sesji chroni przed atakiem session fixation.
         session_regenerate_id(true);
-        $_SESSION['user_id'] = $userId;
-        // Po zalogowaniu obowiązuje nowy token CSRF, który AppController wygeneruje przy pierwszym renderze.
-        unset($_SESSION['csrf_token']);
+        $_SESSION[self::USER_ID] = $userId;
+        // Po zalogowaniu obowiązuje nowy token CSRF, generowany przy pierwszym renderze formularza.
+        unset($_SESSION[self::CSRF_TOKEN]);
         $this->refreshFromDatabase();
     }
 
@@ -68,21 +73,56 @@ final class UserSession
         $this->currentUser = null;
     }
 
+    /** Token CSRF tej sesji; tworzony przy pierwszym użyciu. */
+    public function csrfToken(): string
+    {
+        if (!is_string($_SESSION[self::CSRF_TOKEN] ?? null)) {
+            $_SESSION[self::CSRF_TOKEN] = bin2hex(random_bytes(32));
+        }
+
+        return $_SESSION[self::CSRF_TOKEN];
+    }
+
+    public function isCsrfTokenValid(string $token): bool
+    {
+        $expected = $_SESSION[self::CSRF_TOKEN] ?? null;
+
+        return is_string($expected) && hash_equals($expected, $token);
+    }
+
+    /**
+     * Zapamiętuje komunikat do pokazania po przekierowaniu (wzorzec Post/Redirect/Get).
+     *
+     * @param string|array<int, string> $message
+     */
+    public function flash(string $key, string|array $message): void
+    {
+        $_SESSION[self::FLASH][$key] = $message;
+    }
+
+    /**
+     * Zwraca komunikat zapisany przez flash() i usuwa go, żeby pokazał się tylko raz.
+     *
+     * @return string|array<int, string>|null
+     */
+    public function pullFlash(string $key): string|array|null
+    {
+        $message = $_SESSION[self::FLASH][$key] ?? null;
+        unset($_SESSION[self::FLASH][$key]);
+
+        return is_string($message) || is_array($message) ? $message : null;
+    }
+
     private function refreshFromDatabase(): void
     {
-        if (!isset($_SESSION['user_id'])) {
+        if (!isset($_SESSION[self::USER_ID])) {
             return;
         }
 
-        $user = $this->users->findById((int) $_SESSION['user_id']);
-        if ($user === null) {
-            unset($_SESSION['user_id'], $_SESSION['user_role']);
+        $this->currentUser = $this->users->findById((int) $_SESSION[self::USER_ID]);
+        if ($this->currentUser === null) {
+            unset($_SESSION[self::USER_ID]);
             session_regenerate_id(true);
-            return;
         }
-
-        $this->currentUser = $user;
-        // Kontrolery sprawdzają uprawnienia na podstawie roli w sesji, więc jest ona tu nadpisywana wartością z bazy.
-        $_SESSION['user_role'] = $user->getRole();
     }
 }

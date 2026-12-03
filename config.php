@@ -2,12 +2,29 @@
 
 declare(strict_types=1);
 
-define('DB_USERNAME', getenv('POSTGRES_USER') ?: 'wdpai_user');
-define('DB_PASSWORD', getenv('POSTGRES_PASSWORD') ?: 'wdpai_password');
-define('DB_HOST', getenv('POSTGRES_HOST') ?: 'db');
-define('DB_PORT', (int) (getenv('POSTGRES_INTERNAL_PORT') ?: 5432));
-define('DB_NAME', getenv('POSTGRES_DB') ?: 'wdpai_db');
-define('MAIL_HOST', 'mailpit');
-define('MAIL_PORT', 1025);
-define('MAIL_FROM', 'noreply@spotscout.local');
-define('MAIL_FROM_NAME', 'SpotScout');
+/**
+ * Konfiguracja aplikacji. Plik zwraca tablicę, którą punkty wejścia (public/index.php,
+ * bin/*.php) przekazują do konstruktorów klas. Klasy nie czytają konfiguracji same.
+ *
+ * Dane bazy pochodzą ze zmiennych środowiskowych ustawianych przez Docker Compose.
+ *
+ * @return array{
+ *     database: array{host: string, port: int, name: string, user: string, password: string},
+ *     mail: array{host: string, port: int, from: string, fromName: string},
+ * }
+ */
+return [
+    'database' => [
+        'host' => getenv('POSTGRES_HOST') ?: 'db',
+        'port' => (int) (getenv('POSTGRES_INTERNAL_PORT') ?: 5432),
+        'name' => getenv('POSTGRES_DB') ?: 'wdpai_db',
+        'user' => getenv('POSTGRES_USER') ?: 'wdpai_user',
+        'password' => getenv('POSTGRES_PASSWORD') ?: 'wdpai_password',
+    ],
+    'mail' => [
+        'host' => 'mailpit',
+        'port' => 1025,
+        'from' => 'noreply@spotscout.local',
+        'fromName' => 'SpotScout',
+    ],
+];

@@ -6,21 +6,15 @@ namespace App\Service;
 
 use RuntimeException;
 
-final class MailService
+/** Wysyłka e-maili protokołem SMTP (lokalnie przez Mailpit). */
+final class MailService implements MailerInterface
 {
-    private string $host;
-    private int $port;
-    private string $from;
-    private string $fromName;
-
-    public function __construct()
-    {
-        require_once dirname(__DIR__, 2) . '/config.php';
-
-        $this->host = MAIL_HOST;
-        $this->port = MAIL_PORT;
-        $this->from = MAIL_FROM;
-        $this->fromName = MAIL_FROM_NAME;
+    public function __construct(
+        private readonly string $host,
+        private readonly int $port,
+        private readonly string $from,
+        private readonly string $fromName,
+    ) {
     }
 
     public function sendWelcomeEmail(string $to, string $fullName): void

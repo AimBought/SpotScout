@@ -7,29 +7,36 @@ namespace App\Controller;
 use App\Model\Report;
 use App\Model\Spot;
 use App\Model\SpotCategory;
-use App\Repository\NotificationRepository;
-use App\Repository\SpotRepository;
-use App\Repository\ReportRepository;
-use App\Service\ImageUploadService;
+use App\Model\User;
+use App\Repository\NotificationRepositoryInterface;
+use App\Repository\ReportRepositoryInterface;
+use App\Repository\SpotRepositoryInterface;
+use App\Service\ImageStorageInterface;
+use App\Service\SpotService;
+use App\Service\UserSession;
 
+/** Decyzje moderacji: zatwierdzanie spotów i zdjęć oraz rozpatrywanie zgłoszeń. */
 final class ModerationController extends AppController
 {
     private const MESSAGE_REQUIRED = 'Podaj wiadomość dla użytkownika (od 1 do 1000 znaków).';
+    private const STAFF = [User::ROLE_ADMIN, User::ROLE_MODERATOR];
 
     public function __construct(
-        private SpotRepository $spots,
-        private NotificationRepository $notifications,
-        private ReportRepository $reports,
-        private ImageUploadService $images,
+        private readonly SpotRepositoryInterface $spots,
+        private readonly NotificationRepositoryInterface $notifications,
+        private readonly ReportRepositoryInterface $reports,
+        private readonly ImageStorageInterface $images,
+        private readonly SpotService $spotService,
+        UserSession $session,
         array $sharedViewData,
     ) {
-        parent::__construct($sharedViewData);
+        parent::__construct($session, $sharedViewData);
     }
 
     public function approve(): void
     {
         $spot = $this->validatedPendingSpot();
-        if (!$this->spots->approve((int) $spot->getId())) {
+        if (!$this->spots->approve($spot->getId())) {
             $this->abort(409);
         }
         if ($spot->getUserId() !== null) {
@@ -46,7 +53,7 @@ final class ModerationController extends AppController
         if ($reason === '' || mb_strlen($reason) > 1000) {
             $this->abort(400, 'Podaj powód odrzucenia (od 1 do 1000 znaków).');
         }
-        if (!$this->spots->reject((int) $spot->getId(), $reason)) {
+        if (!$this->spots->reject($spot->getId(), $reason)) {
             $this->abort(409);
         }
         if ($spot->getUserId() !== null) {
@@ -90,7 +97,7 @@ final class ModerationController extends AppController
 
     public function resolveReport(): void
     {
-        $report = $this->validatedReport(['pending'], ['admin', 'moderator']);
+        $report = $this->validatedReport(['pending'], self::STAFF);
         $type = $report->getReportType();
         if (!in_array($type, ['category', 'location', 'photo'], true)) { $this->abort(400, 'Tego typu zgłoszenia nie można rozwiązać zmianą spotu.'); }
         $message = trim(is_string($_POST['owner_message'] ?? null) ? $_POST['owner_message'] : '');
@@ -125,7 +132,7 @@ final class ModerationController extends AppController
 
     public function escalateReport(): void
     {
-        $report = $this->validatedReport(['pending'], ['moderator']);
+        $report = $this->validatedReport(['pending'], [User::ROLE_MODERATOR]);
         if ($report->getReportType() !== 'delete') { $this->abort(400, 'Do administratora można eskalować tylko zgłoszenia usunięcia spotu.'); }
         if (!$this->reports->updateStatus($report->getId(), 'escalated')) { $this->abort(409); }
         $this->notifications->notifyAdmins('Spot "' . $report->getSpotTitle() . '" został oznaczony do usunięcia. (#' . $report->getSpotId() . ')');
@@ -134,27 +141,22 @@ final class ModerationController extends AppController
 
     public function deleteReportedSpot(): void
     {
-        $report = $this->validatedReport(['pending', 'escalated'], ['admin']);
+        $report = $this->validatedReport(['pending', 'escalated'], [User::ROLE_ADMIN]);
         if ($report->getReportType() !== 'delete') { $this->abort(400, 'To zgłoszenie nie dotyczy usunięcia spotu.'); }
         $reason = trim(is_string($_POST['owner_message'] ?? null) ? $_POST['owner_message'] : '');
         if ($reason === '' || mb_strlen($reason) > 1000) { $this->abort(400, self::MESSAGE_REQUIRED); }
-        $spot = $this->spots->find($report->getSpotId());
-        if ($spot === null) { $this->abort(404, 'Spot o tym identyfikatorze nie istnieje.'); }
-        if ($report->getOwnerId() !== null) {
-            $this->notifications->create($report->getOwnerId(), 'Twój spot "' . $report->getSpotTitle() . '" został usunięty przez administratora. Powód: ' . $reason);
-        }
+        $spot = $this->spots->find($report->getSpotId()) ?? $this->abort(404, 'Spot o tym identyfikatorze nie istnieje.');
+
         // reports.spot_id ma ON DELETE CASCADE, więc zgłoszenie zamykamy przed usunięciem spotu.
         $this->reports->updateStatus($report->getId(), 'resolved');
-        $paths = $this->spots->findImagePaths($spot->getId() ?? 0, $spot->getImagePath());
-        $this->spots->delete($report->getSpotId());
-        $this->images->deleteAll($paths);
+        $this->spotService->delete($spot, $this->requireLogin(), $reason);
         $this->redirect('/admin/reports');
     }
 
     public function rejectReport(): void
     {
-        $report = $this->validatedReport(['pending', 'escalated'], ['admin', 'moderator']);
-        if ($this->hasRole('moderator') && $report->getStatus() === 'escalated') { $this->abort(403, 'Eskalowane zgłoszenia rozpatruje administrator.'); }
+        $report = $this->validatedReport(['pending', 'escalated'], self::STAFF);
+        if ($this->hasRole(User::ROLE_MODERATOR) && $report->getStatus() === 'escalated') { $this->abort(403, 'Eskalowane zgłoszenia rozpatruje administrator.'); }
         $message = trim(is_string($_POST['owner_message'] ?? null) ? $_POST['owner_message'] : '');
         if ($message === '' || mb_strlen($message) > 1000) { $this->abort(400, self::MESSAGE_REQUIRED); }
         if (!$this->reports->updateStatus($report->getId(), 'rejected')) { $this->abort(409); }
@@ -165,7 +167,7 @@ final class ModerationController extends AppController
     /** Sprawdza uprawnienia, token CSRF i stan spotu przed decyzją moderatora. */
     private function validatedPendingSpot(): Spot
     {
-        $this->requireRole(['admin', 'moderator']);
+        $moderator = $this->requireRole(self::STAFF);
         $this->requireCsrfToken();
 
         $spotId = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
@@ -176,7 +178,7 @@ final class ModerationController extends AppController
         if ($spot === null || $spot->getStatus() !== 'pending') {
             $this->abort(404, 'Nie ma oczekującego spotu o tym identyfikatorze.');
         }
-        if ($this->hasRole('moderator') && $spot->getUserId() === (int) $_SESSION['user_id']) {
+        if (!$moderator->isAdmin() && $spot->isOwnedBy($moderator->getId())) {
             $this->abort(403, 'Moderator nie może zatwierdzać własnych spotów.');
         }
 
@@ -186,7 +188,7 @@ final class ModerationController extends AppController
     /** @return array{id:int, spot_id:int, image_path:string, spot_title:string, contributor_user_id:?int, contributor_name:?string} */
     private function validatedPendingImageContribution(): array
     {
-        $this->requireRole(['admin', 'moderator']);
+        $moderator = $this->requireRole(self::STAFF);
         $this->requireCsrfToken();
         $imageId = filter_var($_POST['image_id'] ?? null, FILTER_VALIDATE_INT);
         if ($imageId === false || $imageId < 1) {
@@ -196,7 +198,7 @@ final class ModerationController extends AppController
         if ($contribution === null) {
             $this->abort(404, 'Nie ma oczekującego zdjęcia o tym identyfikatorze.');
         }
-        if ($this->hasRole('moderator') && $contribution['contributor_user_id'] === (int) $_SESSION['user_id']) {
+        if (!$moderator->isAdmin() && $contribution['contributor_user_id'] === $moderator->getId()) {
             $this->abort(403, 'Moderator nie może zatwierdzać własnych zdjęć.');
         }
 
@@ -221,16 +223,16 @@ final class ModerationController extends AppController
 
     private function queuePath(): string
     {
-        return $this->hasRole('admin') ? '/admin/moderator' : '/moderator';
+        return $this->hasRole(User::ROLE_ADMIN) ? '/admin/moderator' : '/moderator';
     }
 
     private function photoQueuePath(): string
     {
-        return $this->hasRole('admin') ? '/admin/photos' : '/moderator/photos';
+        return $this->hasRole(User::ROLE_ADMIN) ? '/admin/photos' : '/moderator/photos';
     }
 
     private function reportsQueuePath(): string
     {
-        return $this->hasRole('admin') ? '/admin/reports' : '/moderator/reports';
+        return $this->hasRole(User::ROLE_ADMIN) ? '/admin/reports' : '/moderator/reports';
     }
 }

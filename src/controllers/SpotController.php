@@ -4,46 +4,44 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\DTO\SpotInputDTO;
+use App\Model\Spot;
 use App\Model\SpotCategory;
-use App\Repository\NotificationRepository;
-use App\Repository\SpotRepository;
-use App\Repository\ReportRepository;
-use App\Service\ImageUploadService;
+use App\Model\User;
+use App\Repository\SpotRepositoryInterface;
+use App\Service\ImageStorageInterface;
+use App\Service\SpotService;
+use App\Service\UserSession;
 use DomainException;
 use RuntimeException;
 
+/**
+ * Obsługa żądań dotyczących spotów: odczyt i walidacja danych, uprawnienia i wybór odpowiedzi.
+ * Reguły biznesowe (publikacja, moderacja, powiadomienia, pliki) realizuje SpotService.
+ */
 final class SpotController extends AppController
 {
     private const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
     private const REASON_REQUIRED = 'Podaj powód (od 1 do 1000 znaków).';
 
     public function __construct(
-        private SpotRepository $spots,
-        private NotificationRepository $notifications,
-        private ReportRepository $reports,
-        private ImageUploadService $images,
+        private readonly SpotRepositoryInterface $spots,
+        private readonly SpotService $spotService,
+        private readonly ImageStorageInterface $images,
+        UserSession $session,
         array $sharedViewData,
     ) {
-        parent::__construct($sharedViewData);
+        parent::__construct($session, $sharedViewData);
     }
 
     public function explore(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
 
-        $spots = $this->spots->findAll();
         $this->render('explore', [
             'pageTitle' => 'SpotScout – Explore Locations',
-            'spots' => $spots,
-            'bookmarkedSpotIds' => $this->spots->findBookmarkedIdsByUserId((int) $_SESSION['user_id']),
-            'upvotedSpotIds' => $this->spots->findUpvotedIdsByUserId((int) $_SESSION['user_id']),
-            'csrfToken' => $this->csrfToken(),
-            'mapSpots' => array_values(array_map(static fn ($spot): array => [
-                'title' => $spot->getTitle(),
-                'latitude' => $spot->getLatitude(),
-                'longitude' => $spot->getLongitude(),
-            ], array_filter($spots, static fn ($spot): bool => $spot->getLatitude() !== null && $spot->getLongitude() !== null))),
+            'spots' => $this->spots->findAll(),
+            'bookmarkedSpotIds' => $this->spots->findBookmarkedIdsByUserId($user->getId()),
+            'upvotedSpotIds' => $this->spots->findUpvotedIdsByUserId($user->getId()),
         ]);
     }
 
@@ -63,31 +61,16 @@ final class SpotController extends AppController
 
     public function add(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $errors = [];
 
         if ($this->isPost()) {
-            $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-            if (!$this->isCsrfTokenValid($token)) {
+            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
                 http_response_code(403);
                 $errors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież formularz.';
             }
-
-            $title = trim(is_string($_POST['title'] ?? null) ? $_POST['title'] : '');
-            $submittedCategories = $_POST['categories'] ?? [];
-            $categories = is_array($submittedCategories)
-                ? array_values(array_unique(array_filter($submittedCategories, 'is_string')))
-                : [];
-            $latitudeInput = is_string($_POST['latitude'] ?? null) ? $_POST['latitude'] : '';
-            $longitudeInput = is_string($_POST['longitude'] ?? null) ? $_POST['longitude'] : '';
-            $latitude = filter_var($latitudeInput, FILTER_VALIDATE_FLOAT);
-            $longitude = filter_var($longitudeInput, FILTER_VALIDATE_FLOAT);
-            if ($title === '' || mb_strlen($title) > 150) $errors[] = 'Podaj tytuł (maksymalnie 150 znaków).';
-            $allowedCategories = SpotCategory::values();
-            if ($categories === [] || count($categories) > count($allowedCategories) || array_diff($categories, $allowedCategories) !== []) {
-                $errors[] = 'Wybierz co najmniej jedną prawidłową kategorię.';
-            }
-            if ($latitude === false || $latitude < -90 || $latitude > 90 || $longitude === false || $longitude < -180 || $longitude > 180) $errors[] = 'Wskaż prawidłową lokalizację na mapie.';
+            $form = $this->readSpotForm();
+            $errors = [...$errors, ...$form['errors']];
 
             $imagePaths = [];
             if ($errors === []) {
@@ -99,167 +82,134 @@ final class SpotController extends AppController
             }
 
             if ($errors === []) {
-                $categoryJson = json_encode($categories, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-                $status = ($_SESSION['user_role'] ?? null) === 'admin' ? 'approved' : 'pending';
-                $spotId = $this->spots->save(new SpotInputDTO($title, null, $status, (float) $latitude, (float) $longitude, $categoryJson, $imagePaths[0], (int) $_SESSION['user_id']));
-                $this->spots->saveAdditionalImages($spotId, array_slice($imagePaths, 1), (int) $_SESSION['user_id']);
-                if ($status === 'pending') {
-                    $this->notifications->notifyModeratorsAboutPendingSpot($spotId, $title);
-                }
-                $this->redirect($status === 'approved' ? '/explore' : '/profile?spot=pending');
+                $published = $this->spotService->create($user, $form['title'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $imagePaths);
+                $this->redirect($published ? '/explore' : '/profile?spot=pending');
             }
         }
 
         $this->render('add-spot', [
             'pageTitle' => 'Add New Spot | SpotScout',
             'categories' => SpotCategory::values(),
-            'csrfToken' => $this->csrfToken(),
             'errors' => $errors,
         ]);
     }
 
     public function details(int $id): void
     {
+        $viewer = $this->currentUser();
         $spot = $this->spots->find($id);
-        $isOwner = $spot !== null && isset($_SESSION['user_id']) && $spot->getUserId() === (int) $_SESSION['user_id'];
-        // Spot oczekujący na moderację jest widoczny tylko dla autora i moderacji, dla innych go „nie ma”.
-        if ($spot === null || ($spot->getStatus() !== 'approved' && !$isOwner && !$this->hasRole(['admin', 'moderator']))) {
+        // Spot oczekujący na moderację widzi tylko autor i moderacja. Dla innych taki spot „nie istnieje”.
+        if ($spot === null || !$this->canView($spot, $viewer)) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
-        $contributionSuccess = is_string($_SESSION['contribution_success'] ?? null) ? $_SESSION['contribution_success'] : null;
-        $contributionError = is_string($_SESSION['contribution_error'] ?? null) ? $_SESSION['contribution_error'] : null;
-        unset($_SESSION['contribution_success'], $_SESSION['contribution_error']);
-        $moderationFlash = is_string($_SESSION['spot_moderation_flash'] ?? null) ? $_SESSION['spot_moderation_flash'] : null;
-        unset($_SESSION['spot_moderation_flash']);
+
         $this->render('spot-details', [
             'pageTitle' => $spot->getTitle() . ' | SpotScout',
             'spot' => $spot,
             'images' => $this->spots->findGalleryImages($spot),
-            'ownUnpublishedImages' => isset($_SESSION['user_id']) ? $this->spots->findOwnUnpublishedImages($id, (int) $_SESSION['user_id']) : [],
-            'ownImageCount' => isset($_SESSION['user_id']) ? $this->spots->countOwnImages($id, (int) $_SESSION['user_id']) : 0,
-            'currentUserId' => isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
-            'currentUserRole' => is_string($_SESSION['user_role'] ?? null) ? $_SESSION['user_role'] : null,
+            'ownUnpublishedImages' => $viewer === null ? [] : $this->spots->findOwnUnpublishedImages($id, $viewer->getId()),
+            'ownImageCount' => $viewer === null ? 0 : $this->spots->countOwnImages($id, $viewer->getId()),
+            'currentUserId' => $viewer?->getId(),
+            'currentUserRole' => $viewer?->getRole(),
             'reportSubmitted' => ($_GET['report'] ?? null) === 'submitted',
-            'isBookmarked' => isset($_SESSION['user_id']) && $this->spots->isBookmarkedByUser((int) $_SESSION['user_id'], $id),
-            'hasUpvoted' => isset($_SESSION['user_id']) && $this->spots->hasUpvoted((int) $_SESSION['user_id'], $id),
-            'contributionSuccess' => $contributionSuccess,
-            'contributionError' => $contributionError,
-            'moderationFlash' => $moderationFlash,
-            'csrfToken' => $this->csrfToken(),
+            'isBookmarked' => $viewer !== null && $this->spots->isBookmarkedByUser($viewer->getId(), $id),
+            'hasUpvoted' => $viewer !== null && $this->spots->hasUpvoted($viewer->getId(), $id),
+            'contributionSuccess' => $this->pullFlashMessage('contribution_success'),
+            'contributionError' => $this->pullFlashMessage('contribution_error'),
+            'moderationFlash' => $this->pullFlashMessage('spot_moderation_flash'),
         ]);
     }
 
     public function edit(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         // Identyfikator spotu przychodzi jako query parametr (?id=) przy GET albo pole spot_id przy POST.
         $spotId = filter_var($this->isPost() ? ($_POST['spot_id'] ?? null) : ($_GET['id'] ?? null), FILTER_VALIDATE_INT);
         if ($spotId === false || $spotId < 1) { $this->abort(400, 'Brak lub nieprawidłowy identyfikator spotu (parametr id).'); }
-        $spot = $this->spots->find((int) $spotId);
-        if ($spot === null) { $this->abort(404, self::SPOT_NOT_FOUND); }
-        $userId = (int) $_SESSION['user_id'];
-        $isOwner = $spot->getUserId() === $userId;
-        $isPrivileged = $this->hasRole(['admin', 'moderator']);
+        $spot = $this->spots->find($spotId) ?? $this->abort(404, self::SPOT_NOT_FOUND);
+
+        $userId = $user->getId();
+        $isOwner = $spot->isOwnedBy($userId);
+        $isPrivileged = $user->isStaff();
         $canEditMetadata = $isOwner || $isPrivileged;
         $images = $this->spots->findGalleryImages($spot);
-        $ownUnpublishedImages = $this->spots->findOwnUnpublishedImages((int) $spotId, $userId);
-        $canManageOwnPhotos = $ownUnpublishedImages !== [] || count(array_filter(
+        $ownUnpublishedImages = $this->spots->findOwnUnpublishedImages($spotId, $userId);
+        $canManageOwnPhotos = $ownUnpublishedImages !== [] || array_filter(
             $images,
             static fn (array $image): bool => $image['contributor_user_id'] === $userId,
-        )) > 0;
+        ) !== [];
         if (!$canEditMetadata && !$canManageOwnPhotos) { $this->abort(403, 'Możesz edytować tylko własne spoty i zdjęcia.'); }
 
-        $categories = SpotCategory::values();
         $errors = [];
         $moderationReason = '';
+        $moderationReasonRequired = $isPrivileged && !$isOwner;
         if ($this->isPost()) {
             if (!$canEditMetadata) { $this->abort(403, 'Możesz edytować tylko własne spoty.'); }
-            $token = is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
-            if (!$this->isCsrfTokenValid($token)) { http_response_code(403); $errors[] = 'Nieprawidłowy token bezpieczeństwa.'; }
+            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) { http_response_code(403); $errors[] = 'Nieprawidłowy token bezpieczeństwa.'; }
             $moderationReason = trim(is_string($_POST['moderation_reason'] ?? null) ? $_POST['moderation_reason'] : '');
-            $moderationReasonRequired = $isPrivileged && !$isOwner;
             if ($moderationReasonRequired && ($moderationReason === '' || mb_strlen($moderationReason) > 1000)) {
                 $errors[] = 'Podaj powód zmian (maksymalnie 1000 znaków).';
             }
-            $title = trim(is_string($_POST['title'] ?? null) ? $_POST['title'] : '');
-            $submitted = $_POST['categories'] ?? [];
-            $selectedCategories = is_array($submitted) ? array_values(array_unique(array_filter($submitted, 'is_string'))) : [];
-            $latitude = filter_var($_POST['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
-            $longitude = filter_var($_POST['longitude'] ?? null, FILTER_VALIDATE_FLOAT);
-            if ($title === '' || mb_strlen($title) > 150) { $errors[] = 'Nazwa jest wymagana (maksymalnie 150 znaków).'; }
-            if ($selectedCategories === [] || array_diff($selectedCategories, $categories) !== []) { $errors[] = 'Wybierz co najmniej jedną kategorię.'; }
-            if ($latitude === false || $longitude === false || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) { $errors[] = 'Wskaż prawidłową lokalizację na mapie.'; }
+            $form = $this->readSpotForm();
+            $errors = [...$errors, ...$form['errors']];
             if ($errors === []) {
-                if (!$this->spots->updateMetadata((int) $spotId, $title, $selectedCategories, (float) $latitude, (float) $longitude)) { $this->abort(409); }
-                if ($spot->getUserId() !== null && $spot->getUserId() !== $userId && $isPrivileged) {
-                    $this->notifications->create($spot->getUserId(), 'Twój spot „' . $title . '” został zaktualizowany przez moderację. Powód: ' . $moderationReason);
+                if (!$this->spotService->updateMetadata($spot, $user, $form['title'], $form['categories'], (float) $form['latitude'], (float) $form['longitude'], $moderationReason)) {
+                    $this->abort(409);
                 }
                 $this->redirect('/spot/details/' . $spotId);
             }
-            $spot->setTitle($title);
-            $spot->setCategory(json_encode($selectedCategories, JSON_UNESCAPED_UNICODE) ?: '[]');
-            if ($latitude !== false) { $spot->setLatitude((float) $latitude); }
-            if ($longitude !== false) { $spot->setLongitude((float) $longitude); }
+            // Formularz wraca z błędami i z wartościami wpisanymi przez użytkownika.
+            $spot = $spot->withMetadata($form['title'], $form['categories'], $form['latitude'] ?? $spot->getLatitude(), $form['longitude'] ?? $spot->getLongitude());
         }
+
         $this->render('edit-spot', [
             'pageTitle' => 'Edytuj spot | SpotScout',
             'spot' => $spot,
-            'categories' => $categories,
+            'categories' => SpotCategory::values(),
             'images' => $images,
             'ownUnpublishedImages' => $ownUnpublishedImages,
             'canEditMetadata' => $canEditMetadata,
-            'moderationReasonRequired' => $isPrivileged && !$isOwner,
+            'moderationReasonRequired' => $moderationReasonRequired,
             'moderationReason' => $moderationReason,
-            'currentUserRole' => is_string($_SESSION['user_role'] ?? null) ? $_SESSION['user_role'] : null,
+            'currentUserRole' => $user->getRole(),
             'currentUserId' => $userId,
             'errors' => $errors,
-            'csrfToken' => $this->csrfToken(),
         ]);
     }
 
     public function deletePhoto(): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
         $spotId = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
         $photoKey = is_string($_POST['photo_key'] ?? null) ? $_POST['photo_key'] : '';
         if ($spotId === false || $spotId < 1 || !preg_match('/^(cover|[1-9][0-9]*)$/', $photoKey)) { $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.'); }
-        $spot = $this->spots->find((int) $spotId);
-        $photo = $this->spots->findPhotoOwnership((int) $spotId, $photoKey);
+        $spot = $this->spots->find($spotId);
+        $photo = $this->spots->findPhotoOwnership($spotId, $photoKey);
         if ($spot === null || $photo === null) { $this->abort(404, 'Nie znaleziono zdjęcia.'); }
-        $userId = (int) $_SESSION['user_id'];
-        $privileged = $this->hasRole(['admin', 'moderator']);
-        if (!$privileged && $spot->getUserId() !== $userId && $photo['author_id'] !== $userId) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
-        $moderationReasonRequired = $privileged && $spot->getUserId() !== $userId;
+
+        $isSpotOwner = $spot->isOwnedBy($user->getId());
+        if (!$user->isStaff() && !$isSpotOwner && $photo['author_id'] !== $user->getId()) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
+        $moderationReasonRequired = $user->isStaff() && !$isSpotOwner;
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
         if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { $this->abort(400, self::REASON_REQUIRED); }
-        $deleted = $this->spots->deletePhotoForModeration((int) $spotId, $photoKey);
-        if ($deleted === null) { $this->abort(409); }
-        $this->images->delete($deleted['image_path']);
-        if ($deleted['author_id'] !== null && $deleted['author_id'] !== $userId) {
-            $message = $moderationReasonRequired
-                ? 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte przez moderację. Powód: ' . $reason
-                : ($privileged
-                    ? 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte przez moderację.'
-                    : 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte.');
-            $this->notifications->create($deleted['author_id'], $message);
-        }
+        if (!$this->spotService->deletePhoto($spot, $photoKey, $user, $moderationReasonRequired ? $reason : '')) { $this->abort(409); }
+
         $detailPath = '/spot/details/' . $spotId;
-        $returnTo = is_string($_POST['return_to'] ?? null) ? $_POST['return_to'] : '';
-        if ($returnTo === $detailPath) {
+        if (($_POST['return_to'] ?? null) === $detailPath) {
             $this->redirect($detailPath);
         }
-        $this->redirect($privileged || $spot->getUserId() === $userId ? '/spot/edit?id=' . $spotId : $detailPath);
+        $this->redirect($user->isStaff() || $isSpotOwner ? '/spot/edit?id=' . $spotId : $detailPath);
     }
 
     public function report(): void
     {
-        $this->requireRole('user');
+        $user = $this->requireRole(User::ROLE_USER);
         $this->requireCsrfToken();
         $id = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id < 1) { $this->abort(400, 'Nieprawidłowy identyfikator spotu.'); }
-        $spot = $this->spots->find((int) $id);
-        if ($spot === null || $spot->getStatus() !== 'approved') {
+        $spot = $this->spots->find($id);
+        if ($spot === null || !$spot->isApproved()) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
         $type = is_string($_POST['report_type'] ?? null) ? $_POST['report_type'] : '';
@@ -276,190 +226,190 @@ final class SpotController extends AppController
             if ($latitude === false || $longitude === false || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
                 $this->abort(400, 'Wskaż prawidłową lokalizację na mapie.');
             }
-            $proposedLatitude = (float) $latitude;
-            $proposedLongitude = (float) $longitude;
+            $proposedLatitude = $latitude;
+            $proposedLongitude = $longitude;
         }
         if ($type === 'photo') {
             $submittedPhotoKeys = $_POST['photo_keys'] ?? [];
-            if (!is_array($submittedPhotoKeys)) { $this->abort(400, 'Wybierz co najmniej jedno zdjęcie z galerii spotu.'); }
-            $proposedPhotoKeys = array_values(array_unique(array_filter($submittedPhotoKeys, 'is_string')));
-            $gallery = $this->spots->findGalleryImages($spot);
+            $proposedPhotoKeys = is_array($submittedPhotoKeys) ? array_values(array_unique(array_filter($submittedPhotoKeys, 'is_string'))) : [];
             $availablePhotoKeys = array_map(
                 static fn (array $image): string => $image['is_cover'] ? 'cover' : (string) $image['image_id'],
-                $gallery,
+                $this->spots->findGalleryImages($spot),
             );
             if ($proposedPhotoKeys === [] || array_diff($proposedPhotoKeys, $availablePhotoKeys) !== []) {
                 $this->abort(400, 'Wybierz co najmniej jedno zdjęcie z galerii spotu.');
             }
         }
-        $reporterId = (int) $_SESSION['user_id'];
-        $reportId = $this->reports->create((int) $id, $reporterId, $type, $description, $proposedLatitude, $proposedLongitude, $proposedPhotoKeys);
-        $this->notifications->notifyModeratorsAboutReport($reportId, $spot->getTitle(), $reporterId);
+
+        $this->spotService->report($spot, $user, $type, $description, $proposedLatitude, $proposedLongitude, $proposedPhotoKeys);
         $this->redirect('/spot/details/' . $id . '?report=submitted');
     }
 
     public function contribute(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
         $spot = $this->spots->find($id);
-        if ($spot === null || $spot->getStatus() !== 'approved') {
+        if ($spot === null || !$spot->isApproved()) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
 
         try {
             $imagePaths = $this->images->storeSpotImages($_FILES['images'] ?? null);
         } catch (RuntimeException $exception) {
-            $_SESSION['contribution_error'] = $exception->getMessage();
+            $this->session->flash('contribution_error', $exception->getMessage());
+            $this->redirect('/spot/details/' . $id);
+        }
+        // Osobny blok: PDOException też dziedziczy po RuntimeException, a błąd bazy nie może trafić do komunikatu.
+        try {
+            $published = $this->spotService->contributeImages($spot, $user, $imagePaths);
+        } catch (DomainException $exception) {
+            $this->session->flash('contribution_error', $exception->getMessage());
             $this->redirect('/spot/details/' . $id);
         }
 
-        $userId = (int) $_SESSION['user_id'];
-        $status = ($_SESSION['user_role'] ?? null) === 'admin' ? 'approved' : 'pending';
-        try {
-            $imageIds = $this->spots->addImageContribution($id, $userId, $imagePaths, $status);
-        } catch (DomainException $exception) {
-            $this->images->deleteAll($imagePaths);
-            $_SESSION['contribution_error'] = $exception->getMessage();
-            $this->redirect('/spot/details/' . $id);
-        }
-        if ($status === 'pending') {
-            foreach ($imageIds as $imageId) {
-                $this->notifications->notifyModeratorsAboutPendingImage($imageId, $spot->getTitle(), $userId);
-            }
-        }
-        $_SESSION['contribution_success'] = $status === 'approved'
+        $this->session->flash('contribution_success', $published
             ? 'Zdjęcia zostały dodane do galerii.'
-            : 'Zdjęcia zostały wysłane do weryfikacji moderatora.';
+            : 'Zdjęcia zostały wysłane do weryfikacji moderatora.');
         $this->redirect('/spot/details/' . $id);
     }
 
     public function deleteImage(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
-        $deleted = $this->spots->deleteOwnImage($id, (int) $_SESSION['user_id']);
-        if ($deleted === null) {
-            $this->abort(404, 'Nie znaleziono Twojego zdjęcia o tym identyfikatorze.');
-        }
+        $spotId = $this->spotService->deleteOwnImage($user, $id)
+            ?? $this->abort(404, 'Nie znaleziono Twojego zdjęcia o tym identyfikatorze.');
 
-        $this->images->delete($deleted['image_path']);
-        $_SESSION['contribution_success'] = 'Twoje zdjęcie zostało usunięte.';
-        $this->redirect('/spot/details/' . $deleted['spot_id']);
+        $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');
+        $this->redirect('/spot/details/' . $spotId);
     }
 
     public function deleteCoverImage(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
-        $deleted = $this->spots->deleteOwnCoverImage($id, (int) $_SESSION['user_id']);
-        if ($deleted === null) {
+        if (!$this->spotService->deleteOwnCoverImage($user, $id)) {
             $this->abort(404, 'Nie znaleziono Twojego zdjęcia głównego w tym spocie.');
         }
 
-        $this->images->delete($deleted['image_path']);
-        $_SESSION['contribution_success'] = 'Twoje zdjęcie zostało usunięte.';
-        $this->redirect('/spot/details/' . $deleted['spot_id']);
+        $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');
+        $this->redirect('/spot/details/' . $id);
     }
 
     public function delete(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
-        $userId = (int) $_SESSION['user_id'];
-        $spot = $this->spots->find($id);
-        if ($spot === null) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
-        if ($spot->getUserId() !== $userId && !$this->hasRole(['admin', 'moderator'])) {
+        $spot = $this->spots->find($id) ?? $this->abort(404, self::SPOT_NOT_FOUND);
+        $isOwner = $spot->isOwnedBy($user->getId());
+        if (!$isOwner && !$user->isStaff()) {
             $this->abort(403, 'Możesz usuwać tylko własne spoty.');
         }
 
-        $isOwner = $spot->getUserId() === $userId;
-        $isModeratorEscalation = $this->hasRole('moderator') && !$isOwner;
-        $isAdminDeletion = $this->hasRole('admin') && !$isOwner;
+        // Cudzy spot usuwa się (albo zgłasza do usunięcia) tylko z podaniem powodu dla autora.
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
-        if (($isModeratorEscalation || $isAdminDeletion) && ($reason === '' || mb_strlen($reason) > 1000)) {
+        if (!$isOwner && ($reason === '' || mb_strlen($reason) > 1000)) {
             $this->abort(400, self::REASON_REQUIRED);
         }
 
-        if ($isModeratorEscalation) {
-            $this->reports->createEscalatedDelete($id, $userId, $reason);
-            $this->notifications->notifyAdmins('Spot „' . $spot->getTitle() . '” został oznaczony do usunięcia. Powód: ' . $reason);
-            $_SESSION['spot_moderation_flash'] = 'Spot oznaczono do usunięcia. Oczekuje na decyzję Admina.';
+        if (!$isOwner && !$user->isAdmin()) {
+            $this->spotService->requestDeletion($spot, $user, $reason);
+            $this->session->flash('spot_moderation_flash', 'Spot oznaczono do usunięcia. Oczekuje na decyzję Admina.');
             $this->redirect('/spot/details/' . $id);
         }
 
-        if ($isAdminDeletion && $spot->getUserId() !== null) {
-            $this->notifications->create(
-                $spot->getUserId(),
-                'Twój spot „' . $spot->getTitle() . '” został usunięty przez Administratora. Powód: ' . $reason
-            );
+        if (!$this->spotService->delete($spot, $user, $reason)) {
+            $this->abort(404, self::SPOT_NOT_FOUND);
         }
-
-        $imagePaths = $this->spots->findImagePaths($id, $spot->getImagePath());
-        if ($spot->getUserId() === $userId) {
-            if (!$this->spots->deleteOwnedByUser($id, $userId)) {
-                $this->abort(404, self::SPOT_NOT_FOUND);
-            }
-        } else {
-            $this->spots->delete($id);
-        }
-
-        $this->images->deleteAll($imagePaths);
         $this->redirect('/explore');
     }
 
     public function toggleBookmark(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
         if ($this->spots->find($id) === null) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
 
-        $this->spots->toggleBookmark((int) $_SESSION['user_id'], $id);
-        $requestedReturn = $_POST['return_to'] ?? '';
-        $allowedReturns = ['/explore', '/profile', '/spot/details/' . $id];
-        $returnTo = is_string($requestedReturn) && in_array($requestedReturn, $allowedReturns, true)
-            ? $requestedReturn
-            : '/explore';
-        $this->redirect($returnTo);
+        $this->spots->toggleBookmark($user->getId(), $id);
+        $this->redirect($this->returnPath(['/explore', '/profile', '/spot/details/' . $id]));
     }
 
     public function upvote(int $id): void
     {
-        $this->requireLogin();
+        $user = $this->requireLogin();
         $this->requireCsrfToken();
 
         $spot = $this->spots->find($id);
-        $canSeeSpot = $spot !== null
-            && ($spot->getStatus() === 'approved' || $spot->getUserId() === (int) $_SESSION['user_id'] || $this->hasRole(['admin', 'moderator']));
-        if (!$canSeeSpot) {
+        if ($spot === null || !$this->canView($spot, $user)) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
-        if ($spot->getStatus() !== 'approved') {
+        if (!$spot->isApproved()) {
             if (!$this->wantsJson()) {
                 $this->redirect('/spot/details/' . $id);
             }
             $this->abort(409, 'Spot oczekuje na weryfikację i nie można go jeszcze oceniać.');
         }
 
-        $upvoted = $this->spots->toggleUpvote((int) $_SESSION['user_id'], $id);
+        $upvoted = $this->spots->toggleUpvote($user->getId(), $id);
         if ($this->wantsJson()) {
             $this->json(['upvoted' => $upvoted, 'count' => $this->spots->countUpvotes($id)]);
             return;
         }
+        $this->redirect($this->returnPath(['/explore', '/spot/details/' . $id]));
+    }
 
-        $requestedReturn = $_POST['return_to'] ?? '';
-        $allowedReturns = ['/explore', '/spot/details/' . $id];
-        $returnTo = is_string($requestedReturn) && in_array($requestedReturn, $allowedReturns, true)
-            ? $requestedReturn
-            : '/explore';
-        $this->redirect($returnTo);
+    /** Zatwierdzony spot widzi każdy, oczekujący lub odrzucony tylko autor i moderacja. */
+    private function canView(Spot $spot, ?User $viewer): bool
+    {
+        return $spot->isApproved()
+            || ($viewer !== null && ($spot->isOwnedBy($viewer->getId()) || $viewer->isStaff()));
+    }
+
+    /**
+     * Odczytuje i waliduje pola wspólne dla dodawania i edycji spotu.
+     *
+     * @return array{title: string, categories: array<int, string>, latitude: ?float, longitude: ?float, errors: array<int, string>}
+     */
+    private function readSpotForm(): array
+    {
+        $title = trim(is_string($_POST['title'] ?? null) ? $_POST['title'] : '');
+        $submittedCategories = $_POST['categories'] ?? [];
+        $categories = is_array($submittedCategories) ? array_values(array_unique(array_filter($submittedCategories, 'is_string'))) : [];
+        $latitude = filter_var($_POST['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
+        $longitude = filter_var($_POST['longitude'] ?? null, FILTER_VALIDATE_FLOAT);
+        $latitude = $latitude === false ? null : $latitude;
+        $longitude = $longitude === false ? null : $longitude;
+
+        $errors = [];
+        if ($title === '' || mb_strlen($title) > 150) {
+            $errors[] = 'Podaj nazwę spotu (od 1 do 150 znaków).';
+        }
+        if ($categories === [] || array_diff($categories, SpotCategory::values()) !== []) {
+            $errors[] = 'Wybierz co najmniej jedną prawidłową kategorię.';
+        }
+        if ($latitude === null || $longitude === null || abs($latitude) > 90 || abs($longitude) > 180) {
+            $errors[] = 'Wskaż prawidłową lokalizację na mapie.';
+        }
+
+        return ['title' => $title, 'categories' => $categories, 'latitude' => $latitude, 'longitude' => $longitude, 'errors' => $errors];
+    }
+
+    /**
+     * Adres powrotu z pola `return_to`, ograniczony do dozwolonej listy (ochrona przed open redirect).
+     *
+     * @param array<int, string> $allowedPaths
+     */
+    private function returnPath(array $allowedPaths): string
+    {
+        $requested = $_POST['return_to'] ?? '';
+
+        return is_string($requested) && in_array($requested, $allowedPaths, true) ? $requested : '/explore';
     }
 }

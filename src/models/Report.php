@@ -20,7 +20,8 @@ final class Report
         private ?int $ownerId,
         private ?string $ownerName,
         private ?string $reporterName,
-        private ?string $category,
+        /** @var array<int, string> Obecne kategorie zgłoszonego spotu */
+        private array $spotCategories,
         private ?float $latitude,
         private ?float $longitude,
         private ?string $imagePath,
@@ -42,7 +43,8 @@ final class Report
     public function getOwnerId(): ?int { return $this->ownerId; }
     public function getOwnerName(): ?string { return $this->ownerName; }
     public function getReporterName(): ?string { return $this->reporterName; }
-    public function getCategory(): ?string { return $this->category; }
+    /** @return array<int, string> */
+    public function getSpotCategories(): array { return $this->spotCategories; }
     public function getLatitude(): ?float { return $this->latitude; }
     public function getLongitude(): ?float { return $this->longitude; }
     public function getImagePath(): ?string { return $this->imagePath; }

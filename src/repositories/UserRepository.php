@@ -9,7 +9,7 @@ use App\Model\User;
 use PDO;
 use PDOException;
 
-final class UserRepository
+final class UserRepository implements UserRepositoryInterface
 {
     /** SQLSTATE PostgreSQL dla naruszenia ograniczenia UNIQUE (w tabeli users: unikalny e-mail). */
     private const UNIQUE_VIOLATION = '23505';
