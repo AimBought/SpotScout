@@ -21,20 +21,22 @@
                     <?php endif; ?>
 
                     <?php if ($errors !== []): ?>
-                        <ul class="form-errors" role="alert">
+                        <ul class="form-errors" id="form-errors" role="alert">
                             <?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?>
                         </ul>
                     <?php endif; ?>
 
+                    <?php // Błędne dane logowania dotyczą obu pól naraz, więc oba wskazują wspólny komunikat. ?>
+                    <?php $credentialsError = $formErrors->has('credentials') ? ' aria-invalid="true" aria-describedby="form-errors"' : ''; ?>
                     <form action="/login" method="post" class="form-stack">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="email" class="form-label-row">Username or e-mail</label>
-                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required>
+                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required<?= $credentialsError ?>>
                         </div>
                         <button type="submit" class="btn btn-primary btn-block">Log In <span aria-hidden="true">→</span></button>
                     </form>

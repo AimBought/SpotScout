@@ -15,7 +15,7 @@
                     </header>
 
                     <?php if ($errors !== []): ?>
-                        <ul class="form-errors" role="alert">
+                        <ul class="form-errors" id="form-errors" role="alert">
                             <?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?>
                         </ul>
                     <?php endif; ?>
@@ -24,19 +24,23 @@
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="username" class="form-label-row">Username</label>
-                            <input type="text" id="username" name="username" class="form-input" placeholder="@lens_explorer" autocomplete="username" required>
+                            <input type="text" id="username" name="username" class="form-input" placeholder="@lens_explorer" autocomplete="username" maxlength="100" required value="<?= htmlspecialchars($submitted['username'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('username') ?>>
+                            <?= $formErrors->message('username') ?>
                         </div>
                         <div class="form-group">
                             <label for="email" class="form-label-row">E-mail</label>
-                            <input type="email" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" required>
+                            <input type="email" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" maxlength="100" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('email') ?>>
+                            <?= $formErrors->message('email') ?>
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password') ?>>
+                            <?= $formErrors->message('password') ?>
                         </div>
                         <div class="form-group">
                             <label for="password-repeat" class="form-label-row">Repeat password</label>
-                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required>
+                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password_repeat') ?>>
+                            <?= $formErrors->message('password_repeat') ?>
                         </div>
                         <label class="checkbox-label"><input type="checkbox" name="terms" required><span>I agree to the Community Scouting Guidelines &amp; Terms</span></label>
                         <button type="submit" class="btn btn-primary btn-block">Create account <span aria-hidden="true">→</span></button>

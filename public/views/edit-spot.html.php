@@ -13,19 +13,22 @@ declare(strict_types=1);
     <section class="content-card">
         <h1><?= $canEditMetadata ? 'Edytuj Spot' : 'Zarządzaj swoimi zdjęciami' ?></h1>
         <p class="text-muted"><?= $canEditMetadata ? 'Zmień nazwę, opis, kategorie lub wskaż nowe miejsce na mapie.' : 'Możesz usunąć zdjęcia dodane przez siebie do tego spotu.' ?></p>
-        <?php if ($errors !== []): ?><div class="edit-spot-errors" role="alert"><ul><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+        <?php if ($errors !== []): ?><div class="edit-spot-errors" id="form-errors" role="alert"><ul><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
         <?php if ($canEditMetadata): ?>
             <form class="edit-spot-form" action="/spot/edit" method="post">
                 <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                 <label for="spot-title">Nazwa spotu</label>
-                <input id="spot-title" name="title" type="text" maxlength="150" required value="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
+                <input id="spot-title" name="title" type="text" maxlength="150" required value="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('title') ?>>
+                <?= $formErrors->message('title') ?>
                 <label for="spot-description">Opis <span class="form-hint">Opcjonalnie: dojazd, najlepsza pora dnia, wymagane pozwolenia</span></label>
-                <textarea id="spot-description" name="description" rows="5" maxlength="<?= (int) $descriptionMaxLength ?>" data-char-counter="spot-description-counter" aria-describedby="spot-description-counter"><?= htmlspecialchars($spot->getDescription() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                <textarea id="spot-description" name="description" rows="5" maxlength="<?= (int) $descriptionMaxLength ?>" data-char-counter="spot-description-counter"<?= $formErrors->attributes('description', 'spot-description-counter') ?>><?= htmlspecialchars($spot->getDescription() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                 <small class="form-hint char-counter" id="spot-description-counter">Maksymalnie <?= (int) $descriptionMaxLength ?> znaków</small>
-                <fieldset>
+                <?= $formErrors->message('description') ?>
+                <fieldset<?= $formErrors->describedBy('categories') ?>>
                     <legend>Kategorie</legend>
+                    <?= $formErrors->message('categories') ?>
                     <?php foreach ($categories as $category): ?>
                         <label class="edit-spot-category"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($category, $spot->getCategories(), true) ? 'checked' : '' ?>><span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span></label>
                     <?php endforeach; ?>
@@ -34,13 +37,15 @@ declare(strict_types=1);
                 <div id="edit-spot-map" aria-label="Wybierz lokalizację spotu na mapie"></div>
                 <div class="form-row">
                     <label for="spot-latitude">Szerokość geograficzna</label>
-                    <input id="spot-latitude" name="latitude" type="number" step="any" min="-90" max="90" required value="<?= htmlspecialchars((string) ($spot->getLatitude() ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input id="spot-latitude" name="latitude" type="number" step="any" min="-90" max="90" required value="<?= htmlspecialchars((string) ($spot->getLatitude() ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('location') ?>>
                     <label for="spot-longitude">Długość geograficzna</label>
-                    <input id="spot-longitude" name="longitude" type="number" step="any" min="-180" max="180" required value="<?= htmlspecialchars((string) ($spot->getLongitude() ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input id="spot-longitude" name="longitude" type="number" step="any" min="-180" max="180" required value="<?= htmlspecialchars((string) ($spot->getLongitude() ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('location') ?>>
                 </div>
+                <?= $formErrors->message('location') ?>
                 <?php if ($moderationReasonRequired): ?>
                     <label for="moderation-reason">Powód edycji (widoczny w powiadomieniu właściciela)</label>
-                    <textarea id="moderation-reason" name="moderation_reason" rows="4" maxlength="1000" required><?= htmlspecialchars($moderationReason, ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <textarea id="moderation-reason" name="moderation_reason" rows="4" maxlength="1000" required<?= $formErrors->attributes('moderation_reason') ?>><?= htmlspecialchars($moderationReason, ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <?= $formErrors->message('moderation_reason') ?>
                 <?php endif; ?>
                 <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz zmiany</button><a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Anuluj</a></div>
             </form>
