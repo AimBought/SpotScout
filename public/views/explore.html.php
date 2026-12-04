@@ -68,8 +68,8 @@ declare(strict_types=1);
 <a class="explore-add-spot" href="/spot/add" aria-label="Dodaj spot" title="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></a>
 <?php $activeNav = 'explore'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="/js/upvotes.js?v=ajax-feedback-1" defer></script>
+<script type="module" src="/js/upvotes.js"></script>
 <script type="application/json" id="explore-map-data"><?= json_encode(array_map(static fn (\App\Model\Spot $spot): array => ['id' => $spot->getId(), 'title' => $spot->getTitle(), 'categories' => $spot->getCategories(), 'latitude' => $spot->getLatitude(), 'longitude' => $spot->getLongitude()], $spots), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script src="/js/explore-map.js?v=map-init-2"></script>
+<script type="module" src="/js/explore.js"></script>
 </body>
 </html>
