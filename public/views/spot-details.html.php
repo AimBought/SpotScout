@@ -161,7 +161,7 @@ declare(strict_types=1);
                     <form action="/spot/contribute/<?= (int) $spot->getId() ?>" method="post" enctype="multipart/form-data" class="contribute-form">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <label for="contribution-images">Zdjęcia (JPEG lub PNG)</label>
-                        <input type="file" id="contribution-images" name="images[]" accept="image/jpeg,image/png" multiple required <?= $ownImageCount >= 5 ? 'disabled' : '' ?>>
+                        <input type="file" id="contribution-images" name="images[]" accept="image/jpeg,image/png" multiple required data-remaining-slots="<?= max(0, 5 - $ownImageCount) ?>" <?= $ownImageCount >= 5 ? 'disabled' : '' ?>>
                         <button class="btn btn-primary" type="submit">Contribute</button>
                     </form>
                 </section>
@@ -172,7 +172,7 @@ declare(strict_types=1);
 </main>
 <?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="/js/upvotes.js?v=ajax-feedback-1" defer></script>
+<script type="module" src="/js/upvotes.js"></script>
 <script type="application/json" id="spot-details-config"><?= json_encode([
     'latitude' => $spot->getLatitude(),
     'longitude' => $spot->getLongitude(),
@@ -182,6 +182,6 @@ declare(strict_types=1);
     'moderator' => in_array($currentUserRole, ['admin', 'moderator'], true),
     'userId' => $currentUserId,
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script src="/js/spot-details.js" defer></script>
+<script type="module" src="/js/spot-details.js"></script>
 </body>
 </html>

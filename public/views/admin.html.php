@@ -56,6 +56,6 @@ declare(strict_types=1);
 </main>
 <?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="/js/admin-moderation.js" defer></script>
+<script type="module" src="/js/admin-moderation.js"></script>
 </body>
 </html>

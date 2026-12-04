@@ -1,71 +1,34 @@
-(() => {
-    if (typeof L === 'undefined') return;
+/**
+ * Panele administratora i moderatora: mapy oczekujących spotów i zgłoszeń, galerie zdjęć
+ * z powiększonym podglądem oraz walidacja powodów i wiadomości dla autorów.
+ */
+import {createCarousel} from './modules/carousel.js';
+import {bindDialog} from './modules/dialog.js';
+import {enableValidation, textLengthError} from './modules/form-validation.js';
+import {createMap, isLeafletAvailable} from './modules/map.js';
+import {readPageData} from './modules/page-data.js';
+import {spotCategoriesRule} from './modules/spot-form.js';
 
+/** Komunikaty z ModerationController dla pól tekstowych formularzy moderacji. */
+const TEXT_FIELD_ERRORS = {
+    reason: 'Podaj powód odrzucenia (od 1 do 1000 znaków).',
+    owner_message: 'Podaj wiadomość dla użytkownika (od 1 do 1000 znaków).',
+};
+
+const authorLabel = image => `Dodano przez ${image.author_name || 'Użytkownik'}`;
+
+function initPendingSpotMaps() {
     document.querySelectorAll('.pending-spot-map').forEach(element => {
-        const latitude = Number(element.dataset.latitude);
-        const longitude = Number(element.dataset.longitude);
-        const map = L.map(element).setView([latitude, longitude], 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
-        L.marker([latitude, longitude]).addTo(map).bindPopup(element.dataset.title);
+        const position = [Number(element.dataset.latitude), Number(element.dataset.longitude)];
+        const map = createMap(element, position, 14);
+        L.marker(position).addTo(map).bindPopup(element.dataset.title);
     });
+}
 
-    const pendingLightbox = document.getElementById('pending-image-lightbox');
-    const pendingLightboxImage = document.getElementById('pending-lightbox-image');
-    if (pendingLightbox && pendingLightboxImage) {
-        let activePendingImages = [];
-        let activePendingIndex = 0;
-        function showPendingLightboxImage(index) {
-            activePendingIndex = (index + activePendingImages.length) % activePendingImages.length;
-            pendingLightboxImage.src = activePendingImages[activePendingIndex].path;
-            document.getElementById('pending-lightbox-author').textContent = `Dodano przez ${activePendingImages[activePendingIndex].author_name || 'Użytkownik'}`;
-        }
-        document.querySelectorAll('.pending-spot-gallery').forEach(gallery => {
-            const images = JSON.parse(gallery.dataset.images);
-            const image = gallery.querySelector('.pending-spot-gallery-image');
-            const counter = gallery.querySelector('.pending-gallery-count');
-            let index = 0;
-            const showImage = nextIndex => {
-                index = (nextIndex + images.length) % images.length;
-                image.src = images[index].path;
-                counter.textContent = `${index + 1} / ${images.length}`;
-                gallery.querySelector('.pending-gallery-author').textContent = `Dodano przez ${images[index].author_name || 'Użytkownik'}`;
-            };
-            gallery.querySelector('.pending-gallery-previous').addEventListener('click', () => showImage(index - 1));
-            gallery.querySelector('.pending-gallery-next').addEventListener('click', () => showImage(index + 1));
-            const openLightbox = () => {
-                activePendingImages = images;
-                showPendingLightboxImage(index);
-                pendingLightbox.showModal();
-            };
-            image.addEventListener('click', openLightbox);
-            image.addEventListener('keydown', event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    openLightbox();
-                }
-            });
-        });
-        document.getElementById('pending-lightbox-previous')?.addEventListener('click', () => showPendingLightboxImage(activePendingIndex - 1));
-        document.getElementById('pending-lightbox-next')?.addEventListener('click', () => showPendingLightboxImage(activePendingIndex + 1));
-        document.getElementById('pending-lightbox-close')?.addEventListener('click', () => pendingLightbox.close());
-        pendingLightbox.addEventListener('click', event => { if (event.target === pendingLightbox) pendingLightbox.close(); });
-    }
-
-    const contributionLightbox = document.getElementById('pending-contribution-lightbox');
-    if (contributionLightbox) {
-        document.querySelectorAll('.pending-contribution-image-button').forEach(button => button.addEventListener('click', () => {
-            document.getElementById('pending-contribution-lightbox-image').src = button.dataset.imageSrc;
-            contributionLightbox.showModal();
-        }));
-        document.getElementById('pending-contribution-lightbox-close')?.addEventListener('click', () => contributionLightbox.close());
-        contributionLightbox.addEventListener('click', event => { if (event.target === contributionLightbox) contributionLightbox.close(); });
-    }
-
-    const reportsConfig = document.getElementById('report-location-map-data');
-    if (!reportsConfig) return;
-    for (const report of JSON.parse(reportsConfig.textContent)) {
-        const map = L.map(`report-location-map-${report.id}`).setView(report.proposed, 13);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
+/** Mapy zgłoszeń lokalizacji: proponowana pinezka i, jeśli jest, obecna lokalizacja spotu. */
+function initReportMaps() {
+    for (const report of readPageData('report-location-map-data', [])) {
+        const map = createMap(`report-location-map-${report.id}`, report.proposed, 13);
         const bounds = [report.proposed];
         L.marker(report.proposed).addTo(map).bindPopup('Proponowana lokalizacja');
         if (report.current[0] !== null && report.current[1] !== null) {
@@ -74,4 +37,94 @@
         }
         map.fitBounds(bounds, {padding: [28, 28], maxZoom: 15});
     }
-})();
+}
+
+/**
+ * Galerie oczekujących spotów. Każda karta ma własną karuzelę, a wszystkie dzielą jedno okno
+ * powiększonego podglądu, w którym można przewijać zdjęcia klikniętego spotu.
+ */
+function initPendingGalleries() {
+    const lightbox = document.getElementById('pending-image-lightbox');
+    const lightboxImage = document.getElementById('pending-lightbox-image');
+    const lightboxAuthor = document.getElementById('pending-lightbox-author');
+    if (!lightbox || !lightboxImage) return;
+
+    let lightboxCarousel = null;
+    const openLightbox = (images, startIndex) => {
+        lightboxCarousel = createCarousel(images, image => {
+            lightboxImage.src = image.path;
+            lightboxAuthor.textContent = authorLabel(image);
+        });
+        lightboxCarousel.show(startIndex);
+        lightbox.showModal();
+    };
+
+    document.querySelectorAll('.pending-spot-gallery').forEach(gallery => {
+        const images = JSON.parse(gallery.dataset.images);
+        const image = gallery.querySelector('.pending-spot-gallery-image');
+        const counter = gallery.querySelector('.pending-gallery-count');
+        const author = gallery.querySelector('.pending-gallery-author');
+        const carousel = createCarousel(images, (current, index) => {
+            image.src = current.path;
+            counter.textContent = `${index + 1} / ${images.length}`;
+            author.textContent = authorLabel(current);
+        });
+
+        gallery.querySelector('.pending-gallery-previous').addEventListener('click', carousel.previous);
+        gallery.querySelector('.pending-gallery-next').addEventListener('click', carousel.next);
+        image.addEventListener('click', () => openLightbox(images, carousel.index));
+        // Zdjęcie ma tabindex="0", więc podgląd można otworzyć także z klawiatury.
+        image.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            openLightbox(images, carousel.index);
+        });
+    });
+
+    document.getElementById('pending-lightbox-previous')?.addEventListener('click', () => lightboxCarousel?.previous());
+    document.getElementById('pending-lightbox-next')?.addEventListener('click', () => lightboxCarousel?.next());
+    bindDialog(lightbox, {closeButtons: [document.getElementById('pending-lightbox-close')], closeOnBackdrop: true});
+}
+
+function initContributionLightbox() {
+    const lightbox = document.getElementById('pending-contribution-lightbox');
+    if (!lightbox) return;
+
+    const lightboxImage = document.getElementById('pending-contribution-lightbox-image');
+    document.querySelectorAll('.pending-contribution-image-button').forEach(button => button.addEventListener('click', () => {
+        lightboxImage.src = button.dataset.imageSrc;
+        lightbox.showModal();
+    }));
+    bindDialog(lightbox, {closeButtons: [document.getElementById('pending-contribution-lightbox-close')], closeOnBackdrop: true});
+}
+
+/** Każdy formularz moderacji z polem powodu lub wiadomości (oraz wyborem kategorii) dostaje walidację. */
+function initModerationForms() {
+    document.querySelectorAll('main form').forEach((form, formIndex) => {
+        const rules = [...form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]')].map((textarea, fieldIndex) => ({
+            name: textarea.id || `moderation-${formIndex}-${fieldIndex}`,
+            field: textarea,
+            // W zgłoszeniach pole jest wewnątrz <label>; komunikat stoi pod całą etykietą.
+            after: textarea.closest('label') ?? textarea,
+            validate: () => textLengthError(textarea, {max: 1000, message: TEXT_FIELD_ERRORS[textarea.name]}),
+        }));
+
+        // Rozwiązanie zgłoszenia kategorii ustawia nowe kategorie spotu, więc obowiązuje ta sama reguła co w formularzu spotu.
+        const categoryFieldset = form.querySelector('.report-category-fieldset');
+        if (categoryFieldset) rules.unshift(spotCategoriesRule(categoryFieldset, `moderation-${formIndex}-categories`));
+
+        if (rules.length > 0) enableValidation(form, rules);
+    });
+}
+
+function initModerationPage() {
+    if (isLeafletAvailable()) {
+        initPendingSpotMaps();
+        initReportMaps();
+    }
+    initPendingGalleries();
+    initContributionLightbox();
+    initModerationForms();
+}
+
+initModerationPage();
