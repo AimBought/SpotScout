@@ -10,7 +10,7 @@ declare(strict_types=1);
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
 <main class="page notifications-page">
-    <header class="notifications-heading">
+    <header class="feed-header">
         <div><h1>Powiadomienia</h1><p class="text-muted">Pełna historia wiadomości dotyczących Twojego konta i spotów.</p></div>
         <div class="notifications-actions">
             <a class="btn btn-outline" href="/explore">Wróć do Explore</a>
