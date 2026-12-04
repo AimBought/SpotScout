@@ -339,11 +339,17 @@ final class SpotController extends AppController
     {
         $user = $this->requireLogin();
         $this->requireCsrfToken();
-        if ($this->spots->find($id) === null) {
+        // Spotu, którego użytkownik nie może zobaczyć (np. cudzego oczekującego), nie da się też zapisać.
+        $spot = $this->spots->find($id);
+        if ($spot === null || !$this->canView($spot, $user)) {
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
 
-        $this->spots->toggleBookmark($user->getId(), $id);
+        $bookmarked = $this->spots->toggleBookmark($user->getId(), $id);
+        if (self::wantsJson()) {
+            $this->json(['bookmarked' => $bookmarked]);
+            return;
+        }
         $this->redirect($this->returnPath(['/explore', '/profile', '/spot/details/' . $id]));
     }
 
@@ -357,14 +363,14 @@ final class SpotController extends AppController
             $this->abort(404, self::SPOT_NOT_FOUND);
         }
         if (!$spot->isApproved()) {
-            if (!$this->wantsJson()) {
+            if (!self::wantsJson()) {
                 $this->redirect('/spot/details/' . $id);
             }
             $this->abort(409, 'Spot oczekuje na weryfikację i nie można go jeszcze oceniać.');
         }
 
         $upvoted = $this->spots->toggleUpvote($user->getId(), $id);
-        if ($this->wantsJson()) {
+        if (self::wantsJson()) {
             $this->json(['upvoted' => $upvoted, 'count' => $this->spots->countUpvotes($id)]);
             return;
         }
