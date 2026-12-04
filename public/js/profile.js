@@ -174,9 +174,22 @@ function initAvatarEditor() {
     form.addEventListener('submit', submitCroppedAvatar);
 }
 
+/** Licznik w nagłówku „Saved spots” po zapisaniu lub usunięciu zakładki przez Fetch API (bookmarks.js). */
+function initSavedSpotsCounter() {
+    const counter = document.querySelector('[data-saved-count]');
+    const section = counter?.closest('.profile-saved-spots');
+    if (!counter || !section) return;
+
+    document.addEventListener('spot-bookmark-updated', event => {
+        if (!section.contains(event.detail.form)) return;
+        counter.textContent = String(section.querySelectorAll('.spot-bookmark-button.is-bookmarked').length);
+    });
+}
+
 function initProfilePage() {
     initBioDialog();
     initAvatarEditor();
+    initSavedSpotsCounter();
     confirmBeforeSubmit(document.querySelectorAll('.profile-spot-delete'), 'Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.');
 }
 

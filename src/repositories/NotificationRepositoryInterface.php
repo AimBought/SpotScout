@@ -30,6 +30,10 @@ interface NotificationRepositoryInterface
 
     public function countUnreadByUserId(int $userId): int;
 
-    /** Oznacza powiadomienie jako przeczytane, o ile należy do użytkownika. */
-    public function markAsRead(int $notificationId, int $userId): void;
+    /**
+     * Oznacza powiadomienie jako przeczytane, o ile należy do użytkownika.
+     *
+     * @return bool true, gdy powiadomienie było nieprzeczytane i zostało oznaczone
+     */
+    public function markAsRead(int $notificationId, int $userId): bool;
 }

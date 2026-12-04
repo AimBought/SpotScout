@@ -1,59 +1,17 @@
 /**
- * Upvote przez Fetch API, bez przeładowania strony.
+ * Upvote przez Fetch API (POST /spot/upvote/{id}), bez przeładowania strony.
  *
  * Jeden nasłuchiwacz na dokumencie obsługuje wszystkie formularze .spot-upvote-form (delegacja zdarzeń),
  * także na kartach przestawianych przez filtry. Bez JavaScriptu formularz wysyła się zwykłym POST-em.
  */
+import {feedbackElement, setBusy, showFeedback, showRequestError} from './modules/action-feedback.js';
+import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
 
-/** Element z komunikatem o stanie głosu (role="status"), tworzony przy pierwszym kliknięciu. */
-function feedbackElement(container) {
-    if (!container) return null;
-
-    let feedback = container.querySelector('.spot-upvote-feedback');
-    if (!feedback) {
-        feedback = document.createElement('span');
-        feedback.className = 'spot-upvote-feedback';
-        feedback.hidden = true;
-        container.appendChild(feedback);
-    }
-
-    return feedback;
-}
-
-/** Komunikat zwykły jest odczytywany grzecznie (status), a błąd od razu (alert). */
-function showFeedback(feedback, message, {isError = false} = {}) {
-    if (!feedback) return;
-    feedback.classList.toggle('is-error', isError);
-    feedback.setAttribute('role', isError ? 'alert' : 'status');
-    feedback.setAttribute('aria-live', isError ? 'assertive' : 'polite');
-    feedback.textContent = message;
-    feedback.hidden = false;
-}
-
-function setLoading(button, isLoading) {
-    button.disabled = isLoading;
-    button.classList.toggle('is-loading', isLoading);
-    if (isLoading) button.setAttribute('aria-busy', 'true');
-    else button.removeAttribute('aria-busy');
-}
-
-/** Wysyła formularz i zwraca sprawdzoną odpowiedź {upvoted: boolean, count: number}. */
+/** Wysyła głos i zwraca sprawdzoną odpowiedź {upvoted: boolean, count: number}. */
 async function sendVote(form) {
-    const response = await fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        credentials: 'same-origin',
-        headers: {Accept: 'application/json'},
-    });
-    let result;
-    try {
-        result = await response.json();
-    } catch {
-        throw new Error('Serwer zwrócił nieprawidłową odpowiedź.');
-    }
-    if (!response.ok) throw new Error(result.error || `Nie udało się zapisać głosu (HTTP ${response.status}).`);
+    const result = await requestJson(form.action, {method: 'POST', body: new FormData(form)});
     if (typeof result.upvoted !== 'boolean' || !Number.isInteger(result.count)) {
-        throw new Error('Serwer zwrócił nieprawidłowe dane głosu.');
+        throw new HttpError(INVALID_RESPONSE_ERROR, 200);
     }
 
     return result;
@@ -89,16 +47,16 @@ document.addEventListener('submit', async event => {
     if (!button || button.disabled) return;
 
     const feedback = feedbackElement(form.closest('.spot-card-vote') || form.closest('.spot-hero-actions'));
-    setLoading(button, true);
-    showFeedback(feedback, 'Zapisywanie głosu…');
+    setBusy(button, true);
+    showFeedback(feedback, 'Zapisywanie głosu…', {pending: true});
 
     try {
         const result = await sendVote(form);
         renderVote(form, button, result);
         showFeedback(feedback, result.upvoted ? 'Dodano upvote.' : 'Usunięto upvote.');
     } catch (error) {
-        showFeedback(feedback, error instanceof Error ? error.message : 'Nie udało się zapisać głosu.', {isError: true});
+        showRequestError(feedback, error, 'Nie udało się zapisać głosu.');
     } finally {
-        setLoading(button, false);
+        setBusy(button, false);
     }
 });

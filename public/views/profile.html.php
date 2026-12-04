@@ -59,7 +59,7 @@ declare(strict_types=1);
         </div>
     </section>
     <section class="profile-saved-spots profile-section" aria-labelledby="saved-spots-heading">
-        <header class="feed-header"><div><h2 class="profile-section-heading" id="saved-spots-heading">Saved spots (<?= count($bookmarkedSpots) ?>)</h2><p class="text-muted">Lokacje, które zapisałeś na później.</p></div></header>
+        <header class="feed-header"><div><h2 class="profile-section-heading" id="saved-spots-heading">Saved spots (<span data-saved-count><?= count($bookmarkedSpots) ?></span>)</h2><p class="text-muted">Lokacje, które zapisałeś na później.</p></div></header>
         <?php if ($bookmarkedSpots === []): ?><p class="content-card text-muted">Nie masz jeszcze zapisanych spotów. Użyj ikony zakładki na kafelku lub stronie spotu.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($bookmarkedSpots as $spot): ?>
@@ -71,7 +71,7 @@ declare(strict_types=1);
                 <form class="spot-bookmark-form" action="/spot/bookmark/<?= (int) $spot->getId() ?>" method="post">
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="return_to" value="/profile">
-                    <button class="spot-bookmark-button is-bookmarked" type="submit" aria-label="Usuń zakładkę: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-pressed="true" title="Usuń z zapisanych"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.75h12v16.5l-6-4-6 4z"/></svg></button>
+                    <button class="spot-bookmark-button is-bookmarked" type="submit" data-spot-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Usuń z zapisanych: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-pressed="true" title="Usuń z zapisanych"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.75h12v16.5l-6-4-6 4z"/></svg></button>
                 </form>
                 </article>
             <?php endforeach; ?>
@@ -103,6 +103,7 @@ declare(strict_types=1);
 <?php $activeNav = 'profile'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+<script type="module" src="/js/bookmarks.js"></script>
 <script type="module" src="/js/profile.js"></script>
 </body>
 </html>

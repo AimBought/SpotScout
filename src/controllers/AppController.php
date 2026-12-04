@@ -50,8 +50,11 @@ abstract class AppController
         throw new HttpException($statusCode, $message);
     }
 
-    /** Czy klient oczekuje odpowiedzi JSON (żądania Fetch API wysyłają nagłówek Accept: application/json). */
-    protected function wantsJson(): bool
+    /**
+     * Czy klient oczekuje odpowiedzi JSON (żądania Fetch API wysyłają nagłówek Accept: application/json).
+     * Metoda jest statyczna, bo korzysta z niej także obsługa błędu 500 w public/index.php.
+     */
+    public static function wantsJson(): bool
     {
         return str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
     }

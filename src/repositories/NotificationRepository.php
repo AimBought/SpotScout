@@ -113,9 +113,11 @@ final class NotificationRepository implements NotificationRepositoryInterface
         return (int) $statement->fetchColumn();
     }
 
-    public function markAsRead(int $notificationId, int $userId): void
+    public function markAsRead(int $notificationId, int $userId): bool
     {
-        $statement = $this->database->prepare('UPDATE notifications SET is_read = TRUE WHERE id = :id AND user_id = :user_id');
+        $statement = $this->database->prepare('UPDATE notifications SET is_read = TRUE WHERE id = :id AND user_id = :user_id AND is_read = FALSE');
         $statement->execute(['id' => $notificationId, 'user_id' => $userId]);
+
+        return $statement->rowCount() > 0;
     }
 }
