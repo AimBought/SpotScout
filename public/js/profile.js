@@ -1,28 +1,55 @@
-(() => {
-    const bioDialog = document.getElementById('bio-dialog');
-    const avatarDialog = document.getElementById('avatar-dialog');
-    const avatarForm = document.getElementById('avatar-form');
-    if (!bioDialog && !avatarDialog) return;
+/**
+ * Strona profilu: edycja opisu, kadrowanie awatara na canvas i potwierdzenie usunięcia spotu.
+ */
+import {initCharCounters} from './modules/char-counter.js';
+import {bindDialog, confirmBeforeSubmit} from './modules/dialog.js';
+import {clearFieldError, enableValidation, isJpegOrPng, showFieldError, textLengthError} from './modules/form-validation.js';
+import {readPageData} from './modules/page-data.js';
 
-    document.getElementById('open-bio-editor')?.addEventListener('click', () => bioDialog?.showModal());
-    document.getElementById('cancel-bio-edit')?.addEventListener('click', () => bioDialog?.close());
-    bioDialog?.addEventListener('click', event => { if (event.target === bioDialog) bioDialog.close(); });
-    const config = document.getElementById('profile-page-config');
-    if (config && JSON.parse(config.textContent).hasErrors) bioDialog?.showModal();
-    document.querySelectorAll('.profile-spot-delete').forEach(form => {
-        form.addEventListener('submit', event => {
-            if (!window.confirm('Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.')) event.preventDefault();
-        });
+const AVATAR_TYPE_ERROR = 'Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.';
+
+function initBioDialog() {
+    const dialog = document.getElementById('bio-dialog');
+    if (!dialog) return;
+
+    bindDialog(dialog, {
+        openButton: document.getElementById('open-bio-editor'),
+        closeButtons: [document.getElementById('cancel-bio-edit')],
+        closeOnBackdrop: true,
     });
+    // Po błędzie z serwera okno otwiera się ponownie, żeby było widać, czego dotyczy komunikat.
+    if (readPageData('profile-page-config', {}).hasErrors) dialog.showModal();
 
-    if (!avatarDialog || !avatarForm) return;
-    const avatarFileInput = document.getElementById('avatar-file');
-    const avatarCanvas = document.getElementById('avatar-crop-canvas');
-    const avatarContext = avatarCanvas.getContext('2d');
-    const avatarZoom = document.getElementById('avatar-zoom');
-    const saveAvatarButton = document.getElementById('save-avatar');
+    const bio = document.getElementById('profile-bio');
+    initCharCounters(dialog);
+    enableValidation(bio.form, [{
+        name: 'profile-bio',
+        field: bio,
+        after: document.getElementById(bio.dataset.charCounter) ?? bio,
+        validate: () => textLengthError(bio, {min: 0, max: 500, message: 'Opis może mieć maksymalnie 500 znaków.'}),
+    }]);
+}
+
+/**
+ * Awatar: wybrany plik jest rysowany na canvas, gdzie można go przesuwać i powiększać.
+ * Na serwer trafia kwadratowy wycinek zapisany jako JPEG, a nie oryginalny plik.
+ */
+function initAvatarEditor() {
+    const dialog = document.getElementById('avatar-dialog');
+    const form = document.getElementById('avatar-form');
+    if (!dialog || !form) return;
+
+    const fileInput = document.getElementById('avatar-file');
+    const chooseButton = document.getElementById('choose-avatar-file');
+    const canvas = document.getElementById('avatar-crop-canvas');
+    const context = canvas.getContext('2d');
+    const zoomInput = document.getElementById('avatar-zoom');
+    const saveButton = document.getElementById('save-avatar');
+    // Komunikat o pliku stoi pod przyciskiem wyboru; ukryte pole typu file nie może go opisywać.
+    const fileErrorRule = {name: 'avatar-file', field: chooseButton, markInvalid: false};
+
     let sourceImage = null;
-    let crop = { x: 0, y: 0, side: 0 };
+    const crop = {x: 0, y: 0, side: 0};
     let dragPoint = null;
 
     function clampCrop() {
@@ -32,84 +59,125 @@
         crop.y = Math.max(0, Math.min(maxY, crop.y));
     }
 
-    function drawAvatarCrop() {
+    function drawCrop() {
         if (!sourceImage) return;
         clampCrop();
-        avatarContext.clearRect(0, 0, avatarCanvas.width, avatarCanvas.height);
-        avatarContext.drawImage(sourceImage, crop.x, crop.y, crop.side, crop.side, 0, 0, avatarCanvas.width, avatarCanvas.height);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(sourceImage, crop.x, crop.y, crop.side, crop.side, 0, 0, canvas.width, canvas.height);
     }
 
-    function chooseAvatarImage() {
-        avatarFileInput.value = '';
-        avatarFileInput.click();
+    function chooseFile() {
+        fileInput.value = '';
+        fileInput.click();
     }
 
-    document.getElementById('open-avatar-editor')?.addEventListener('click', () => {
-        avatarDialog.showModal();
-        chooseAvatarImage();
-    });
-    document.getElementById('choose-avatar-file')?.addEventListener('click', chooseAvatarImage);
-    document.getElementById('cancel-avatar-edit')?.addEventListener('click', () => avatarDialog.close());
-    avatarFileInput.addEventListener('change', () => {
-        const file = avatarFileInput.files?.[0];
-        if (!file) return;
+    function setEditingEnabled(enabled) {
+        zoomInput.disabled = !enabled;
+        saveButton.disabled = !enabled;
+    }
+
+    function rejectFile(imageUrl = null) {
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        showFieldError(fileErrorRule, AVATAR_TYPE_ERROR);
+        chooseButton.focus();
+    }
+
+    function loadFile(file) {
         sourceImage = null;
-        saveAvatarButton.disabled = true;
-        avatarZoom.disabled = true;
+        setEditingEnabled(false);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        if (!isJpegOrPng(file)) {
+            rejectFile();
+            return;
+        }
+
         const imageUrl = URL.createObjectURL(file);
         const image = new Image();
         image.onload = () => {
-            if (sourceImage?.src.startsWith('blob:')) URL.revokeObjectURL(sourceImage.src);
+            URL.revokeObjectURL(imageUrl);
+            clearFieldError(fileErrorRule);
             sourceImage = image;
             crop.side = Math.min(image.naturalWidth, image.naturalHeight);
             crop.x = (image.naturalWidth - crop.side) / 2;
             crop.y = (image.naturalHeight - crop.side) / 2;
-            avatarZoom.value = '1';
-            avatarZoom.disabled = false;
-            saveAvatarButton.disabled = false;
-            drawAvatarCrop();
+            zoomInput.value = '1';
+            setEditingEnabled(true);
+            drawCrop();
         };
-        image.onerror = () => URL.revokeObjectURL(imageUrl);
+        // Plik z rozszerzeniem .jpg lub .png, którego przeglądarka nie potrafi odczytać jako obrazu.
+        image.onerror = () => rejectFile(imageUrl);
         image.src = imageUrl;
-    });
-    avatarZoom.addEventListener('input', () => {
+    }
+
+    function zoom() {
         if (!sourceImage) return;
         const centerX = crop.x + crop.side / 2;
         const centerY = crop.y + crop.side / 2;
-        crop.side = Math.min(sourceImage.naturalWidth, sourceImage.naturalHeight) / Number(avatarZoom.value);
+        crop.side = Math.min(sourceImage.naturalWidth, sourceImage.naturalHeight) / Number(zoomInput.value);
         crop.x = centerX - crop.side / 2;
         crop.y = centerY - crop.side / 2;
-        drawAvatarCrop();
-    });
-    avatarCanvas.addEventListener('pointerdown', event => {
+        drawCrop();
+    }
+
+    // Przeciąganie wskaźnikiem (mysz, dotyk, rysik) przesuwa kadr; przesunięcie przeliczane jest na piksele obrazu.
+    function startDrag(event) {
         if (!sourceImage) return;
-        dragPoint = { x: event.clientX, y: event.clientY };
-        avatarCanvas.setPointerCapture(event.pointerId);
-    });
-    avatarCanvas.addEventListener('pointermove', event => {
+        dragPoint = {x: event.clientX, y: event.clientY};
+        canvas.setPointerCapture(event.pointerId);
+    }
+
+    function drag(event) {
         if (!sourceImage || !dragPoint) return;
-        const rect = avatarCanvas.getBoundingClientRect();
-        const scale = crop.side / rect.width;
+        const scale = crop.side / canvas.getBoundingClientRect().width;
         crop.x -= (event.clientX - dragPoint.x) * scale;
         crop.y -= (event.clientY - dragPoint.y) * scale;
-        dragPoint = { x: event.clientX, y: event.clientY };
-        drawAvatarCrop();
-    });
-    avatarCanvas.addEventListener('pointerup', () => { dragPoint = null; });
-    avatarCanvas.addEventListener('pointercancel', () => { dragPoint = null; });
-    avatarForm.addEventListener('submit', event => {
+        dragPoint = {x: event.clientX, y: event.clientY};
+        drawCrop();
+    }
+
+    function endDrag() {
+        dragPoint = null;
+    }
+
+    /** Zamienia wybrany plik na wycinek z canvas (JPEG) i dopiero wtedy wysyła formularz. */
+    function submitCroppedAvatar(event) {
         if (!sourceImage) return;
         event.preventDefault();
-        saveAvatarButton.disabled = true;
-        avatarCanvas.toBlob(blob => {
+        saveButton.disabled = true;
+        canvas.toBlob(blob => {
             if (!blob) {
-                saveAvatarButton.disabled = false;
+                saveButton.disabled = false;
                 return;
             }
             const transfer = new DataTransfer();
-            transfer.items.add(new File([blob], 'avatar.jpg', { type: 'image/jpeg' }));
-            avatarFileInput.files = transfer.files;
-            avatarForm.submit();
+            transfer.items.add(new File([blob], 'avatar.jpg', {type: 'image/jpeg'}));
+            fileInput.files = transfer.files;
+            form.submit();
         }, 'image/jpeg', 0.92);
+    }
+
+    bindDialog(dialog, {
+        openButton: document.getElementById('open-avatar-editor'),
+        closeButtons: [document.getElementById('cancel-avatar-edit')],
+        onOpen: chooseFile,
     });
-})();
+    chooseButton.addEventListener('click', chooseFile);
+    fileInput.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        if (file) loadFile(file);
+    });
+    zoomInput.addEventListener('input', zoom);
+    canvas.addEventListener('pointerdown', startDrag);
+    canvas.addEventListener('pointermove', drag);
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    form.addEventListener('submit', submitCroppedAvatar);
+}
+
+function initProfilePage() {
+    initBioDialog();
+    initAvatarEditor();
+    confirmBeforeSubmit(document.querySelectorAll('.profile-spot-delete'), 'Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.');
+}
+
+initProfilePage();

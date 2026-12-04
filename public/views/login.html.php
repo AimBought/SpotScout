@@ -32,7 +32,7 @@ declare(strict_types=1);
 
                     <?php // Błędne dane logowania dotyczą obu pól naraz, więc oba wskazują wspólny komunikat. ?>
                     <?php $credentialsError = $formErrors->has('credentials') ? ' aria-invalid="true" aria-describedby="form-errors"' : ''; ?>
-                    <form action="/login" method="post" class="form-stack">
+                    <form action="/login" method="post" class="form-stack" id="login-form">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="email" class="form-label-row">Username or e-mail</label>
@@ -51,5 +51,6 @@ declare(strict_types=1);
         </div>
         <?php require __DIR__ . '/partials/featured-spot-panel.html.php'; ?>
     </main>
+    <script type="module" src="/js/login.js"></script>
 </body>
 </html>

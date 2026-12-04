@@ -102,5 +102,4 @@ declare(strict_types=1);
         </button>
     </div>
 </header>
-<script src="/js/site-header.js?v=floating-notifications-2" defer></script>
-<script src="/js/script.js?v=spot-search-9" defer></script>
+<script type="module" src="/js/site-header.js"></script>

@@ -1,40 +1,49 @@
-(() => {
-    const mapElement = document.getElementById('spot-map');
-    const spotAddForm = document.getElementById('spot-add-form');
-    if (!mapElement || !spotAddForm || typeof L === 'undefined') return;
+/**
+ * Strona dodawania spotu: wybór lokalizacji na mapie, licznik znaków opisu i walidacja formularza.
+ */
+import {initCharCounters} from './modules/char-counter.js';
+import {enableValidation, imageFilesError} from './modules/form-validation.js';
+import {POLAND_VIEW, createLocationPicker, createMap, isLeafletAvailable, readCoordinates} from './modules/map.js';
+import {LOCATION_ERROR, spotCategoriesRule, spotDescriptionRule, spotTitleRule} from './modules/spot-form.js';
 
+function initAddSpotPage() {
+    const form = document.getElementById('spot-add-form');
+    if (!form) return;
+
+    const mapElement = document.getElementById('spot-map');
     const latitudeInput = document.getElementById('latitude');
     const longitudeInput = document.getElementById('longitude');
-    const locationError = document.getElementById('spot-location-error');
-    const map = L.map(mapElement).setView([52.1, 19.4], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+    const imageInput = document.getElementById('image');
 
-    let marker;
-    // Po błędzie walidacji formularz wraca z zapisaną lokalizacją: pokaż ją na mapie.
-    const savedLatitude = Number.parseFloat(latitudeInput.value);
-    const savedLongitude = Number.parseFloat(longitudeInput.value);
-    if (Number.isFinite(savedLatitude) && Number.isFinite(savedLongitude)) {
-        marker = L.marker([savedLatitude, savedLongitude]).addTo(map);
-        map.setView([savedLatitude, savedLongitude], 14);
+    initCharCounters(form);
+    if (isLeafletAvailable()) {
+        // Po błędzie walidacji serwer odsyła wybraną lokalizację: mapa pokazuje ją od razu.
+        const savedPosition = readCoordinates(latitudeInput, longitudeInput);
+        const map = createMap(mapElement, savedPosition ?? POLAND_VIEW.center, savedPosition ? 14 : POLAND_VIEW.zoom);
+        createLocationPicker(map, {latitudeInput, longitudeInput, initialPosition: savedPosition});
     }
 
-    map.on('click', event => {
-        latitudeInput.value = event.latlng.lat.toFixed(8);
-        longitudeInput.value = event.latlng.lng.toFixed(8);
-        locationError.hidden = true;
-        mapElement.removeAttribute('aria-invalid');
-        if (marker) marker.setLatLng(event.latlng);
-        else marker = L.marker(event.latlng).addTo(map);
-    });
+    enableValidation(form, [
+        spotTitleRule(document.getElementById('title')),
+        spotDescriptionRule(document.getElementById('description')),
+        spotCategoriesRule(form.querySelector('.category-fieldset')),
+        {
+            name: 'image',
+            field: imageInput,
+            // Komunikat pod ramką pola, w tym samym miejscu co błąd z serwera.
+            after: imageInput.closest('.upload-dropzone') ?? imageInput,
+            validate: () => imageFilesError(imageInput.files),
+        },
+        {
+            // Element #spot-location-error istnieje w widoku: pokazuje błąd z serwera i z tej reguły.
+            name: 'spot-location',
+            field: mapElement,
+            markInvalid: false,
+            inputs: [latitudeInput],
+            focusTarget: document.getElementById('spot-location-error'),
+            validate: () => (readCoordinates(latitudeInput, longitudeInput) ? null : LOCATION_ERROR),
+        },
+    ]);
+}
 
-    spotAddForm.addEventListener('submit', event => {
-        if (latitudeInput.value !== '' && longitudeInput.value !== '') return;
-        event.preventDefault();
-        locationError.hidden = false;
-        mapElement.setAttribute('aria-invalid', 'true');
-        locationError.focus();
-    });
-})();
+initAddSpotPage();

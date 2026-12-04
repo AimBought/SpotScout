@@ -118,6 +118,10 @@ final class SecurityController extends AppController
                 if ($password !== $passwordRepeat) {
                     $errors['password_repeat'] = 'Podane hasła nie są zgodne.';
                 }
+                // Atrybut required w formularzu można pominąć (np. wysyłając żądanie z pominięciem przeglądarki).
+                if (!isset($_POST['terms'])) {
+                    $errors['terms'] = 'Zaakceptuj zasady społeczności i regulamin.';
+                }
 
                 if ($errors === []) {
                     try {

@@ -24,7 +24,7 @@ declare(strict_types=1);
                         </div>
                     <?php endif; ?>
 
-                    <form action="/register" method="post" class="form-stack">
+                    <form action="/register" method="post" class="form-stack" id="register-form">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-group">
                             <label for="username" class="form-label-row">Username</label>
@@ -46,7 +46,10 @@ declare(strict_types=1);
                             <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password_repeat') ?>>
                             <?= $formErrors->message('password_repeat') ?>
                         </div>
-                        <label class="checkbox-label"><input type="checkbox" name="terms" required><span>I agree to the Community Scouting Guidelines &amp; Terms</span></label>
+                        <div class="form-group">
+                            <label class="checkbox-label"><input type="checkbox" id="terms" name="terms" required<?= $formErrors->attributes('terms') ?>><span>I agree to the Community Scouting Guidelines &amp; Terms</span></label>
+                            <?= $formErrors->message('terms') ?>
+                        </div>
                         <button type="submit" class="btn btn-primary btn-block">Create account <span aria-hidden="true">→</span></button>
                     </form>
                     <footer class="auth-footer"><p>Already have an account? <a href="/login"><strong>Log in</strong></a></p></footer>
@@ -56,5 +59,6 @@ declare(strict_types=1);
         </div>
         <?php require __DIR__ . '/partials/featured-spot-panel.html.php'; ?>
     </main>
+    <script type="module" src="/js/register.js"></script>
 </body>
 </html>

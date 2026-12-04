@@ -98,7 +98,6 @@ declare(strict_types=1);
 </main>
 <?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script src="/js/edit-spot.js" defer></script>
-<script src="/js/char-counter.js" defer></script>
+<script type="module" src="/js/edit-spot.js"></script>
 </body>
 </html>

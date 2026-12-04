@@ -95,13 +95,14 @@ declare(strict_types=1);
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <h2 id="bio-dialog-title">Edytuj opis</h2>
         <label for="profile-bio">O mnie <span class="text-muted">(maksymalnie 500 znaków)</span></label>
-        <textarea id="profile-bio" name="bio" maxlength="500" placeholder="Napisz kilka słów o sobie, fotografii lub ulubionych lokacjach."><?= htmlspecialchars($user->getBio() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+        <textarea id="profile-bio" name="bio" maxlength="500" data-char-counter="profile-bio-counter" aria-describedby="profile-bio-counter" placeholder="Napisz kilka słów o sobie, fotografii lub ulubionych lokacjach."><?= htmlspecialchars($user->getBio() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+        <small class="form-hint char-counter" id="profile-bio-counter">Maksymalnie 500 znaków</small>
         <div class="avatar-dialog-actions"><button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button><button class="btn btn-primary" type="submit">Zapisz opis</button></div>
     </form>
 </dialog>
 <?php $activeNav = 'profile'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
 <?php require __DIR__ . '/partials/site-footer.html.php'; ?>
 <script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script src="/js/profile.js" defer></script>
+<script type="module" src="/js/profile.js"></script>
 </body>
 </html>

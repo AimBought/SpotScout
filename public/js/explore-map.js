@@ -1,22 +1,28 @@
-(() => {
-    const mapElement = document.getElementById('explore-map');
-    if (!mapElement || typeof L === 'undefined') return;
+/**
+ * Mapa na stronie Explore: pinezka z odnośnikiem dla każdego spotu ze współrzędnymi.
+ */
+import {createMap} from './modules/map.js';
 
-    const configElement = document.getElementById('explore-map-data');
-    const spots = configElement ? JSON.parse(configElement.textContent) : [];
-    const map = L.map(mapElement).setView([52.1, 19.4], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
-
+/**
+ * @param {HTMLElement} element kontener mapy
+ * @param {Array<{id: number, title: string, latitude: ?number, longitude: ?number}>} spots
+ * @returns {{map: L.Map, markers: Map<string, L.Marker>}} markery według identyfikatora spotu
+ */
+export function createExploreMap(element, spots) {
+    const map = createMap(element);
     const markers = new Map();
+
     spots.filter(spot => spot.latitude !== null && spot.longitude !== null).forEach(spot => {
+        // Treść dymka budowana z elementów DOM, a tytuł wstawiany przez textContent (bez ryzyka XSS).
         const popup = document.createElement('a');
         popup.href = `/spot/details/${spot.id}`;
         popup.textContent = spot.title;
         markers.set(String(spot.id), L.marker([spot.latitude, spot.longitude]).bindPopup(popup));
     });
-    window.spotScoutExplore = { spots, map, markers };
-    if (markers.size) map.fitBounds([...markers.values()].map(marker => marker.getLatLng()), {padding: [24, 24]});
-})();
+
+    if (markers.size > 0) {
+        map.fitBounds([...markers.values()].map(marker => marker.getLatLng()), {padding: [24, 24]});
+    }
+
+    return {map, markers};
+}

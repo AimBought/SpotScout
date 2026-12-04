@@ -1,0 +1,211 @@
+/**
+ * Walidacja formularzy po stronie przeglądarki.
+ *
+ * Błąd wygląda tak samo jak błąd zwrócony przez serwer (App\View\FormErrors): komunikat
+ * <p class="field-error" id="{pole}-error"> pod polem, aria-invalid="true" na polu oraz identyfikator
+ * komunikatu na początku aria-describedby, więc czytnik ekranu odczyta błąd przy wejściu w pole.
+ * Reguły i komunikaty odpowiadają kontrolerom PHP. Serwer nadal sprawdza wszystkie dane,
+ * a walidacja w przeglądarce tylko pokazuje błąd przed wysłaniem formularza.
+ *
+ * Kiedy pojawia się komunikat:
+ * - przy wysłaniu formularza sprawdzane są wszystkie pola, a fokus trafia do pierwszego błędnego;
+ * - po opuszczeniu zmienionego pola (zdarzenie change) sprawdzane jest to pole;
+ * - podczas pisania (zdarzenie input) błąd znika, gdy tylko wartość stanie się poprawna.
+ */
+
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+export const MAX_IMAGES_PER_UPLOAD = 5;
+const IMAGE_MIME_TYPES = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'};
+
+/** Liczba znaków jak mb_strlen() w PHP. Właściwość length liczy jednostki UTF-16, więc emoji dałoby 2. */
+export function charLength(value) {
+    return [...value].length;
+}
+
+/**
+ * Wartość pola tekstowego tak, jak widzi ją serwer: z końcami linii ujednoliconymi do \n
+ * i bez białych znaków na początku i końcu (te same znaki co trim() w PHP).
+ */
+export function fieldText(field) {
+    return field.value.replace(/\r\n?/g, '\n').replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '');
+}
+
+/** Komunikat, gdy przycięty tekst pola ma mniej niż min lub więcej niż max znaków; inaczej null. */
+export function textLengthError(field, {min = 1, max = Infinity, message}) {
+    const length = charLength(fieldText(field));
+
+    return length < min || length > max ? message : null;
+}
+
+/**
+ * Sprawdza zdjęcia wybrane w polu typu file, tak jak ImageUploadService na serwerze:
+ * od 1 do 5 plików, każdy do 5 MB, rozszerzenie i typ JPEG lub PNG.
+ * Rzeczywistą treść pliku (czy to naprawdę obraz) sprawdza tylko serwer.
+ */
+export function imageFilesError(fileList) {
+    const files = [...fileList];
+    if (files.length === 0) return 'Dodaj co najmniej jedno zdjęcie.';
+    if (files.length > MAX_IMAGES_PER_UPLOAD) return 'Możesz dodać od 1 do 5 zdjęć.';
+
+    for (const file of files) {
+        if (file.size < 1 || file.size > MAX_IMAGE_SIZE) return `${file.name}: Zdjęcie musi mieć maksymalnie 5 MB.`;
+        if (!isJpegOrPng(file)) return `${file.name}: Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.`;
+    }
+
+    return null;
+}
+
+/** Czy rozszerzenie i typ MIME podany przez przeglądarkę wskazują plik JPEG lub PNG. */
+export function isJpegOrPng(file) {
+    const extension = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+    const expectedType = IMAGE_MIME_TYPES[extension];
+
+    // Pusty file.type oznacza, że system nie rozpoznał typu; wtedy decyduje serwer.
+    return expectedType !== undefined && (file.type === '' || file.type === expectedType);
+}
+
+/**
+ * @typedef {Object} FieldRule
+ * @property {string} name Klucz pola. Komunikat ma id `${name}-error`, jak w App\View\FormErrors,
+ *           więc komunikat wyrenderowany przez serwer jest używany ponownie zamiast dublowany.
+ * @property {Element} field Element opisany komunikatem (aria-describedby).
+ * @property {Element[]} [relatedFields] Kolejne pola oznaczane razem z field (np. szerokość i długość).
+ * @property {Element[]} [inputs] Elementy, których zdarzenia uruchamiają regułę (domyślnie field i relatedFields).
+ * @property {Element} [after] Element, za którym wstawiany jest nowy komunikat (domyślnie field).
+ * @property {Element} [focusTarget] Element, który dostaje fokus po nieudanym wysłaniu (domyślnie field).
+ * @property {boolean} [markInvalid=true] false dla elementów, na których aria-invalid jest niedozwolony
+ *           (np. <fieldset>, mapa).
+ * @property {function(): (string|null)} validate Komunikat błędu albo null, gdy wartość jest poprawna.
+ */
+
+/**
+ * Włącza walidację formularza według podanych reguł.
+ *
+ * Atrybut novalidate ustawia dopiero skrypt: bez JavaScriptu działają atrybuty HTML
+ * (required, maxlength) i walidacja na serwerze.
+ *
+ * @param {HTMLFormElement|null} form
+ * @param {FieldRule[]} rules
+ * @returns {{validate: function(): boolean}} validate() sprawdza cały formularz bez wysyłania
+ */
+export function enableValidation(form, rules) {
+    if (!form) return {validate: () => true};
+
+    form.noValidate = true;
+    // Pola zmienione przez użytkownika. Komunikat z serwera (np. „Ta nazwa użytkownika jest już zajęta”)
+    // znika dopiero po zmianie pola, bo przeglądarka nie może sama sprawdzić, czy problem zniknął.
+    const editedRules = new Set();
+
+    const ruleForTarget = target => rules.find(rule => ruleInputs(rule).some(element => element === target || element.contains(target)));
+
+    const checkRule = rule => {
+        const message = rule.validate();
+        if (message !== null) {
+            showFieldError(rule, message);
+            return false;
+        }
+        if (editedRules.has(rule) || errorSource(rule) === 'client') clearFieldError(rule);
+
+        return true;
+    };
+
+    /** Sprawdza wszystkie reguły i zwraca te, które nie przeszły. */
+    const invalidRules = () => rules.filter(rule => !checkRule(rule));
+
+    form.addEventListener('submit', event => {
+        const invalid = invalidRules();
+        if (invalid.length === 0) return;
+
+        event.preventDefault();
+        (invalid[0].focusTarget ?? invalid[0].field).focus();
+    });
+
+    form.addEventListener('change', event => {
+        const rule = ruleForTarget(event.target);
+        if (rule) {
+            editedRules.add(rule);
+            checkRule(rule);
+        }
+        revalidateClientErrors(rule);
+    });
+
+    form.addEventListener('input', event => {
+        const rule = ruleForTarget(event.target);
+        if (rule) {
+            editedRules.add(rule);
+            if (errorSource(rule) !== null) checkRule(rule);
+        }
+        revalidateClientErrors(rule);
+    });
+
+    // Zmiana jednego pola może naprawić błąd innego (np. hasło i jego powtórzenie, typ zgłoszenia i mapa).
+    function revalidateClientErrors(exceptRule) {
+        rules.filter(rule => rule !== exceptRule && errorSource(rule) === 'client').forEach(checkRule);
+    }
+
+    return {validate: () => invalidRules().length === 0};
+}
+
+/**
+ * Pokazuje komunikat błędu pola. Używa elementu o id `${name}-error`, jeśli już istnieje
+ * (np. wyrenderował go serwer), a w przeciwnym razie tworzy go za polem.
+ */
+export function showFieldError(rule, text) {
+    const messageId = `${rule.name}-error`;
+    let message = document.getElementById(messageId);
+    if (!message) {
+        message = document.createElement('p');
+        message.className = 'field-error';
+        message.id = messageId;
+        (rule.after ?? rule.field).after(message);
+    }
+    message.textContent = text;
+    message.hidden = false;
+    message.dataset.source = 'client';
+
+    for (const element of markedFields(rule)) {
+        if (rule.markInvalid !== false) element.setAttribute('aria-invalid', 'true');
+        setDescribedBy(element, messageId, true);
+    }
+}
+
+/** Ukrywa komunikat błędu pola i usuwa powiązane z nim atrybuty ARIA. */
+export function clearFieldError(rule) {
+    const messageId = `${rule.name}-error`;
+    const message = document.getElementById(messageId);
+    if (message) {
+        message.hidden = true;
+        message.textContent = '';
+        delete message.dataset.source;
+    }
+
+    for (const element of markedFields(rule)) {
+        element.removeAttribute('aria-invalid');
+        setDescribedBy(element, messageId, false);
+    }
+}
+
+/** 'client' dla błędu pokazanego przez skrypt, 'server' dla błędu z serwera, null gdy błędu nie ma. */
+function errorSource(rule) {
+    const message = document.getElementById(`${rule.name}-error`);
+    if (!message || message.hidden) return null;
+
+    return message.dataset.source === 'client' ? 'client' : 'server';
+}
+
+function markedFields(rule) {
+    return [rule.field, ...(rule.relatedFields ?? [])];
+}
+
+function ruleInputs(rule) {
+    return rule.inputs ?? markedFields(rule);
+}
+
+/** Dodaje identyfikator komunikatu na początek aria-describedby albo go usuwa, zachowując inne opisy pola. */
+function setDescribedBy(element, messageId, include) {
+    const ids = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id !== '' && id !== messageId);
+    if (include) ids.unshift(messageId);
+
+    if (ids.length > 0) element.setAttribute('aria-describedby', ids.join(' '));
+    else element.removeAttribute('aria-describedby');
+}

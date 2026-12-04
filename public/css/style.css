@@ -4,6 +4,7 @@
   --color-brand-hover: #1d4ed8;
   --color-accent: #ef4444;
   --color-star: #f59e0b;
+  --color-danger: #b42318;
   --color-text: #182230;
   --color-muted: #667085;
   --color-surface: #ffffff;
@@ -29,6 +30,7 @@
   --color-surface-alt: #334155;
   --color-background: #0f172a;
   --color-border: #334155;
+  --color-danger: #fda29b;
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
@@ -1397,11 +1399,20 @@ body.split-screen-body > .site-header + .split-screen .split-image {
 .form-textarea { resize: vertical; min-height: 7rem; }
 .char-counter { display: block; margin-top: .3rem; text-align: right; }
 .char-counter.is-near-limit { color: #b42318; font-weight: 700; }
-.field-error { margin: .35rem 0 0; color: #b42318; font-size: .85rem; font-weight: 600; }
+/* Komunikat błędu pola: ten sam wygląd dla błędów z serwera (FormErrors) i z walidacji w przeglądarce. */
+.field-error { margin: .35rem 0 0; color: var(--color-danger); font-size: .85rem; font-weight: 600; }
 .form-input[aria-invalid="true"],
 .form-textarea[aria-invalid="true"],
 .edit-spot-form input[aria-invalid="true"],
-.edit-spot-form textarea[aria-invalid="true"] { border-color: #b42318; }
+.edit-spot-form textarea[aria-invalid="true"],
+.spot-report-form [aria-invalid="true"],
+.profile-bio-form textarea[aria-invalid="true"],
+.contribute-form input[type="file"][aria-invalid="true"],
+.edit-photo-delete-form textarea[aria-invalid="true"],
+.moderation-reject-form textarea[aria-invalid="true"],
+.report-actions textarea[aria-invalid="true"],
+.upload-dropzone:has(input[aria-invalid="true"]) { border-color: var(--color-danger); }
+.checkbox-label input[aria-invalid="true"] { outline: 2px solid var(--color-danger); outline-offset: 2px; }
 .spot-description { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 42rem) {
   .admin-table-wrap { padding: 0; }

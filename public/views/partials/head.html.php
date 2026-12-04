@@ -6,9 +6,10 @@ declare(strict_types=1);
  * Wspólna zawartość <head> wszystkich widoków.
  *
  * Zmienne: $pageTitle (tytuł strony) oraz opcjonalnie $withMap (true na stronach z mapą Leaflet).
- * theme-init.js ustawia motyw przed pierwszym renderem, żeby nie było mignięcia jasnego tła.
- * Leaflet ładuje się synchronicznie, bo skrypty map uruchamiane w trakcie parsowania strony
- * (np. explore-map.js) potrzebują obiektu L od razu.
+ * theme-init.js to jedyny skrypt synchroniczny: ustawia motyw przed pierwszym renderem, żeby nie było
+ * mignięcia jasnego tła. Pozostałe skrypty to moduły ES (type="module"), które przeglądarka uruchamia
+ * po wczytaniu dokumentu, w kolejności z kodu strony. Leaflet ma defer, więc nie blokuje wyświetlania,
+ * a i tak wykonuje się przed modułami, które korzystają z obiektu L.
  */
 ?>
     <meta charset="UTF-8">
@@ -18,6 +19,6 @@ declare(strict_types=1);
     <link rel="stylesheet" href="/css/style.css?v=design-system-3">
 <?php if (!empty($withMap)): ?>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <?php endif; ?>
-    <script src="/js/theme.js" defer></script>
+    <script type="module" src="/js/theme.js"></script>

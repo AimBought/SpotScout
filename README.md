@@ -80,7 +80,7 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 |---|---|
 | Backend | PHP 8.3 (PHP-FPM), bez frameworka, autoloader Composera (PSR-4) |
 | Baza danych | PostgreSQL 16 |
-| Frontend | HTML, CSS (zmienne CSS, Flexbox, Grid), JavaScript (Fetch API), Leaflet 1.9.4 z mapami OpenStreetMap |
+| Frontend | HTML, CSS (zmienne CSS, Flexbox, Grid), JavaScript (moduły ES, Fetch API, Constraint Validation API), Leaflet 1.9.4 z mapami OpenStreetMap |
 | Serwer HTTP | Nginx |
 | Poczta (lokalnie) | SMTP przez Mailpit |
 | Konteneryzacja | Docker Compose |
@@ -233,7 +233,9 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── docker/                 # Dockerfile'e i konfiguracja nginx
 ├── public/                 # katalog publiczny serwera (document root)
 │   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
-│   ├── css/, js/, images/  # zasoby frontendu; images/demo/ to ilustracje spotów demonstracyjnych
+│   ├── css/                # arkusz stylów
+│   ├── js/                 # moduły ES: pliki stron, a w modules/ moduły wspólne
+│   ├── images/             # grafiki; images/demo/ to ilustracje spotów demonstracyjnych
 │   ├── uploads/            # zdjęcia użytkowników (wolumen Dockera)
 │   └── views/              # szablony widoków, wspólne fragmenty w partials/
 ├── src/
@@ -340,7 +342,7 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 
 | Funkcja | Gdzie | Dlaczego |
 |---|---|---|
-| `password_hash()`, `password_verify()` | [rejestracja](src/controllers/SecurityController.php#L124), [logowanie](src/models/UserCredentials.php#L25) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane jawnie |
+| `password_hash()`, `password_verify()` | [rejestracja](src/controllers/SecurityController.php#L128), [logowanie](src/models/UserCredentials.php#L25) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane jawnie |
 | `random_bytes()`, `bin2hex()` | [nazwy plików](src/services/ImageUploadService.php#L130), token CSRF | Kryptograficznie bezpieczne losowanie |
 | `finfo`, `getimagesize()` | [upload](src/services/ImageUploadService.php#L122) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
@@ -352,6 +354,155 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 ### Weryfikacja: brak ostrzeżeń
 
 Pełny zestaw testów to typowy scenariusz i znacznie więcej: rejestracja, logowanie, Explore, upload, moderacja, zgłoszenia, powiadomienia i odpowiedzi błędów 400–409. Testy uruchomiono przy `error_reporting = E_ALL`. Log PHP nie zawierał żadnego ostrzeżenia, notatki ani nieprzechwyconego wyjątku. Dotyczy to bazy z danymi demonstracyjnymi i bez nich. Osobny test obsługi błędów sprawdza wszystkie wiersze tabeli powyżej, także awarię SMTP i brak uprawnień do katalogu zdjęć.
+
+## JavaScript w projekcie
+
+JavaScript w przeglądarce odpowiada za:
+
+- walidację formularzy;
+- filtrowanie i paginację listy spotów;
+- mapy, galerie i okna dialogowe;
+- kadrowanie awatara;
+- komunikację z serwerem przez Fetch API.
+
+Nie ma bundlera ani zależności z npm. Jedyna biblioteka to Leaflet z CDN, używany do map.
+
+### Moduły
+
+Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądarka obsługuje natywnie. Każda strona ładuje jeden plik wejściowy. Plik wejściowy importuje potrzebne moduły wspólne z [public/js/modules/](public/js/modules) i łączy je z elementami strony. Moduły nie tworzą zmiennych globalnych i zawsze działają w trybie strict. Dane z PHP trafiają do skryptu przez `<script type="application/json">` i [readPageData()](public/js/modules/page-data.js#L5).
+
+| Moduł wspólny | Odpowiada za | Używają |
+|---|---|---|
+| [form-validation.js](public/js/modules/form-validation.js) | walidacja formularzy, wspólny wygląd komunikatów, liczenie znaków jak `mb_strlen`, sprawdzanie zdjęć | wszystkie formularze |
+| [map.js](public/js/modules/map.js) | mapa z kafelkami OpenStreetMap, wybór lokalizacji kliknięciem, odczyt i sprawdzenie współrzędnych | dodawanie i edycja spotu, szczegóły, zgłoszenie, Explore, panel moderacji |
+| [dialog.js](public/js/modules/dialog.js) | otwieranie i zamykanie okien `<dialog>`, potwierdzenie przed usunięciem | szczegóły spotu, profil, edycja, panel moderacji |
+| [carousel.js](public/js/modules/carousel.js) | przewijanie zdjęć w kółko | galeria spotu, galerie i podgląd w panelu moderacji |
+| [spot-form.js](public/js/modules/spot-form.js) | reguły nazwy, opisu i kategorii spotu | dodawanie i edycja spotu, rozwiązywanie zgłoszeń kategorii |
+| [char-counter.js](public/js/modules/char-counter.js) | licznik znaków pól z `maxlength` | dodawanie i edycja spotu, opis profilu |
+| [page-data.js](public/js/modules/page-data.js) | odczyt danych przekazanych przez widok PHP | Explore, szczegóły spotu, profil, panel moderacji |
+
+| Plik strony | Strona | Zachowanie |
+|---|---|---|
+| [register.js](public/js/register.js), [login.js](public/js/login.js) | rejestracja, logowanie | walidacja formularza |
+| [explore.js](public/js/explore.js) | Explore | łączy [explore-map.js](public/js/explore-map.js) (pinezki), [explore-filters.js](public/js/explore-filters.js) (wyszukiwanie, kategorie, minimalna liczba głosów, sortowanie, promień od punktu na mapie) i [explore-pagination.js](public/js/explore-pagination.js) (strony kart) |
+| [add-spot.js](public/js/add-spot.js), [edit-spot.js](public/js/edit-spot.js) | dodawanie i edycja spotu | wybór lokalizacji na mapie (w edycji także ręcznie wpisane współrzędne przesuwają pinezkę), licznik znaków, walidacja |
+| [spot-details.js](public/js/spot-details.js) | szczegóły spotu | galeria i podgląd, zgłoszenie z mapą proponowanej lokalizacji, usuwanie zdjęć, dodawanie zdjęć z limitem 5 własnych |
+| [profile.js](public/js/profile.js) | profil | edycja opisu, kadrowanie awatara na `<canvas>` (przeciąganie i powiększenie), potwierdzenie usunięcia spotu |
+| [admin-moderation.js](public/js/admin-moderation.js) | panele administratora i moderatora | mapy oczekujących spotów i zgłoszeń, galerie z podglądem, walidacja powodów i wiadomości |
+| [upvotes.js](public/js/upvotes.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote i powiadomienia przez Fetch API, wysokość nagłówka, przełącznik motywu |
+
+Jedynym zwykłym skryptem jest [theme-init.js](public/js/theme-init.js). Musi ustawić motyw przed pierwszym wyświetleniem strony, a moduły uruchamiają się dopiero po wczytaniu dokumentu. Leaflet ładuje się z `defer`, więc nie blokuje wyświetlania strony. Mimo to wykonuje się przed modułami, które korzystają z obiektu `L`.
+
+```mermaid
+flowchart LR
+    explore[explore.js] --> exploreMap[explore-map.js]
+    explore --> filters[explore-filters.js]
+    explore --> pagination[explore-pagination.js]
+    pages[add-spot.js / edit-spot.js] --> spotForm[spot-form.js]
+    pages --> map[map.js]
+    details[spot-details.js] --> map
+    details --> dialog[dialog.js]
+    details --> carousel[carousel.js]
+    moderation[admin-moderation.js] --> carousel
+    moderation --> spotForm
+    exploreMap --> map
+    spotForm --> validation[form-validation.js]
+    pages --> validation
+    details --> validation
+    moderation --> validation
+    auth[register.js / login.js] --> validation
+    profile[profile.js] --> validation
+    profile --> dialog
+```
+
+### Obsługa zdarzeń
+
+| Zdarzenie | Gdzie | Do czego |
+|---|---|---|
+| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L83), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami. Upvote obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L123), [filtry Explore](public/js/explore-filters.js#L245), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
+| `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
+| `toggle` | [powiadomienia](public/js/site-header.js#L104), panel filtrów | pobranie powiadomień przy otwarciu `<details>` |
+| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77) | otwarcie podglądu zdjęcia klawiszem Enter lub spacją |
+| `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L170) | przeciąganie kadru myszą, palcem lub rysikiem |
+| `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L236) | pozycja panelu pod przyciskiem |
+| `change` na `matchMedia` | [motyw](public/js/theme.js#L53) | motyw systemowy zmieniony przy otwartej stronie |
+| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L79), [odbierane](public/js/explore-filters.js#L268) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
+
+### Manipulacja DOM
+
+- Treść od użytkowników trafia do strony wyłącznie przez `textContent` i `document.createElement()`. W kodzie nie ma `innerHTML`, więc tytuł spotu ani treść powiadomienia nie mogą wstrzyknąć HTML.
+- Skrypty budują z elementów DOM:
+  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L50));
+  - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L37));
+  - komunikaty błędów pól;
+  - podpis autora zdjęcia z linkiem do profilu;
+  - dymki na mapie.
+- Sortowanie przestawia istniejące karty przez `appendChild()` ([explore-filters.js](public/js/explore-filters.js#L146)), bez ponownego tworzenia HTML. Filtry i paginacja ukrywają karty atrybutem `hidden`.
+- Stan interfejsu jest widoczny dla czytników ekranu dzięki atrybutom:
+  - `aria-invalid` i `aria-describedby` przy błędach;
+  - `aria-pressed` na przycisku upvote i przełączniku motywu;
+  - `aria-busy` podczas zapisu głosu.
+- Fraza i kategorie trafiają do adresu przez `history.replaceState()`, bez przeładowania strony.
+- Wysokość nagłówka trafia do zmiennej CSS `--site-header-height` przez `ResizeObserver`.
+
+### Walidacja po stronie klienta
+
+[enableValidation()](public/js/modules/form-validation.js#L91) przyjmuje formularz i listę reguł. Komunikat błędu jest tym samym elementem, który renderuje serwer ([FormErrors](src/View/FormErrors.php)):
+
+- `<p class="field-error" id="{pole}-error">` pod polem;
+- `aria-invalid="true"` na polu;
+- identyfikator komunikatu na początku `aria-describedby`.
+
+Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ekranu odczyta każdy z nich przy wejściu w pole.
+
+- **Kiedy pojawia się błąd:**
+  - przy wysłaniu formularza sprawdzane są wszystkie pola, a fokus trafia do pierwszego błędnego;
+  - po opuszczeniu zmienionego pola sprawdzane jest to pole;
+  - podczas pisania błąd znika, gdy wartość stanie się poprawna.
+
+  Komunikat z serwera, którego przeglądarka nie może sprawdzić (np. „Ta nazwa użytkownika jest już zajęta”), znika dopiero po zmianie pola.
+- **Te same reguły co na serwerze:**
+  - długość liczona w znakach przez [charLength()](public/js/modules/form-validation.js#L21), czyli `[...value].length` zamiast `length`. Emoji to 1 znak, jak w `mb_strlen()`;
+  - tekst przycinany tymi samymi znakami co `trim()` w PHP ([fieldText()](public/js/modules/form-validation.js#L29));
+  - komunikaty skopiowane z kontrolerów.
+- **Działanie bez JavaScriptu:** skrypt sam dodaje `novalidate`. Bez JavaScriptu działają więc atrybuty HTML (`required`, `maxlength`, `type="email"`) i walidacja na serwerze. Serwer zawsze sprawdza wszystkie dane, a walidacja w przeglądarce tylko pokazuje błąd przed wysłaniem.
+
+| Formularz | Reguły w przeglądarce | Odpowiednik na serwerze |
+|---|---|---|
+| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L85) |
+| Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L34) (dane sprawdza tylko serwer) |
+| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L398), [ImageUploadService](src/services/ImageUploadService.php#L109) |
+| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L128) |
+| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L211) |
+| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/controllers/SpotController.php#L254) |
+| Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/controllers/ProfileController.php#L52) |
+| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/controllers/SpotController.php#L186), [ModerationController](src/controllers/ModerationController.php#L50) |
+
+Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem, sprawdza serwer (`finfo`, `getimagesize()`). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
+
+### Fetch API
+
+- **Upvote:** [upvotes.js](public/js/upvotes.js#L41) wysyła formularz z tokenem CSRF i odbiera JSON z polami `upvoted` i `count`. Szczegóły na diagramie w [Przepływ żądania](#przepływ-żądania-przykład-upvote-przez-fetch-api).
+- **Powiadomienia:** [site-header.js](public/js/site-header.js#L71) pobiera nieprzeczytane powiadomienia przy każdym otwarciu menu.
+
+W obu przypadkach odpowiedź jest sprawdzana przed użyciem. Błąd sieci, odpowiedź inna niż JSON albo niepoprawne dane dają komunikat w interfejsie zamiast wyjątku w konsoli. Bez JavaScriptu upvote wysyła się zwykłym formularzem POST.
+
+### Pamięć podręczna przeglądarki
+
+Moduły importują inne pliki bez parametru wersji (`?v=…`). Dlatego nginx wysyła dla plików `.js` i `.css` nagłówek `Cache-Control: no-cache` ([nginx.conf](docker/nginx/nginx.conf)). Przeglądarka przy każdym wczytaniu sprawdza, czy plik się zmienił (odpowiedź `304`, gdy nie), więc po zmianie kodu nie zostaje stara wersja modułu. W istniejącym środowisku nową konfigurację włącza `docker compose up -d --build nginx`.
+
+### Weryfikacja
+
+Zachowanie sprawdzono w Chrome bez interfejsu (Playwright) na bazie z danymi demonstracyjnymi:
+
+- 21 stron otwartych jako gość, użytkownik, moderator i administrator, bez błędów w konsoli;
+- każdy formularz z tabeli wysłany z błędnymi danymi, potem poprawiony i wysłany poprawnie;
+- filtry, sortowanie i paginacja Explore;
+- upvote i powiadomienia przez Fetch API;
+- galerie, okna dialogowe i kadrowanie awatara;
+- przełącznik motywu;
+- strona z wyłączonym JavaScriptem.
 
 ## Baza danych PostgreSQL
 
