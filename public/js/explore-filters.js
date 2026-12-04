@@ -176,14 +176,14 @@ export function initSpotFilters({map, markers}, spots, pagination) {
 
     function startPickingLocation() {
         isPickingLocation = true;
-        map.getContainer().style.cursor = 'crosshair';
+        map.getContainer().classList.add('is-picking-location');
         pickLocationButton?.setAttribute('aria-pressed', 'true');
         if (locationPickStatus) locationPickStatus.textContent = 'Kliknij mapę, aby wybrać środek promienia';
     }
 
     function stopPickingLocation() {
         isPickingLocation = false;
-        map.getContainer().style.cursor = '';
+        map.getContainer().classList.remove('is-picking-location');
         pickLocationButton?.setAttribute('aria-pressed', 'false');
     }
 

@@ -80,7 +80,7 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 |---|---|
 | Backend | PHP 8.3 (PHP-FPM), bez frameworka, autoloader Composera (PSR-4) |
 | Baza danych | PostgreSQL 16 |
-| Frontend | HTML, CSS (zmienne CSS, Flexbox, Grid), JavaScript (moduły ES, Fetch API, Constraint Validation API), Leaflet 1.9.4 z mapami OpenStreetMap |
+| Frontend | HTML, CSS (tokeny w zmiennych CSS, Flexbox, Grid, czcionka Inter), JavaScript (moduły ES, Fetch API, Constraint Validation API), Leaflet 1.9.4 z mapami OpenStreetMap |
 | Serwer HTTP | Nginx |
 | Poczta (lokalnie) | SMTP przez Mailpit |
 | Konteneryzacja | Docker Compose |
@@ -233,7 +233,8 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── docker/                 # Dockerfile'e i konfiguracja nginx
 ├── public/                 # katalog publiczny serwera (document root)
 │   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
-│   ├── css/                # arkusz stylów
+│   ├── css/                # arkusze stylów: tokens, base, layout, components, pages (patrz Design)
+│   ├── fonts/              # czcionka Inter (woff2) z licencją OFL
 │   ├── js/                 # moduły ES: pliki stron, a w modules/ moduły wspólne
 │   ├── images/             # grafiki; images/demo/ to ilustracje spotów demonstracyjnych
 │   ├── uploads/            # zdjęcia użytkowników (wolumen Dockera)
@@ -260,11 +261,12 @@ Powtarzające się części stron są wydzielone do wspólnych szablonów w [pub
 
 | Szablon | Zawartość | Gdzie |
 |---|---|---|
-| `head.html.php` | Meta, tytuł, skrypt motywu uruchamiany przed renderem (bez mignięcia jasnego tła), style, a na stronach z mapą także Leaflet | Wszystkie widoki |
+| `head.html.php` | Meta, tytuł, skrypt motywu uruchamiany przed renderem (bez mignięcia jasnego tła), czcionka i 5 arkuszy stylów w stałej kolejności, a na stronach z mapą także Leaflet | Wszystkie widoki |
 | `header.html.php` | Logo, wyszukiwarka z filtrami, powiadomienia, menu konta, przełącznik motywu | Wszystkie widoki poza stroną błędu 500 |
 | `mobile-nav.html.php` | Dolna nawigacja na telefonach: Explore, Dodaj i Profil po zalogowaniu, logowanie i rejestracja dla gościa | Strony aplikacji |
 | `site-footer.html.php` | Stopka | Strony aplikacji |
 | `featured-spot-panel.html.php` | Panel z najwyżej ocenianym spotem | Strona startowa, logowanie, rejestracja |
+| `spot-card.html.php` | Kafelek spotu w czterech wariantach: Explore (głos i zakładka), moje spoty (status, powód odrzucenia, usuwanie), zapisane, publiczny profil | Explore, profil, publiczny profil |
 | `pending-spots.html.php`, `pending-image-contributions.html.php`, `reports.html.php` | Kolejka moderacji: spoty, zdjęcia, zgłoszenia | Panel administratora i moderatora |
 
 **Zasady w widokach:**
@@ -592,6 +594,151 @@ curl -i -H "Accept: application/json" -b "PHPSESSID=…" -d "_csrf_token=zly" ht
   - oznaczenie powiadomień, gdy w trakcie przychodzi nowe;
   - odświeżenie licznika po powrocie do karty.
 - **`curl`:** każdy endpoint z każdym statusem, odpowiedź JSON przy wyłączonej bazie (500) oraz przekierowanie dla formularza bez JavaScriptu.
+
+## Design
+
+Interfejs ma jeden spójny język wizualny, dopasowany do tematyki. Lokacje pokazują zdjęcia na kafelkach i w nagłówku spotu, mapa jest w centrum Explore, a akcje są w okrągłych przyciskach na zdjęciu. Całość opiera się na:
+
+- niebieskim kolorze marki;
+- pigułkowych przyciskach i etykietach;
+- białych kartach z zaokrągleniem 1 rem na jasnoszarym tle (w ciemnym motywie granatowe karty na prawie czarnym tle).
+
+Wszystkie wartości wyglądu są tokenami (zmiennymi CSS) w jednym pliku. Pozostałe arkusze używają wyłącznie tokenów.
+
+### Arkusze CSS
+
+| Plik | Zawartość |
+|---|---|
+| [tokens.css](public/css/tokens.css) | tokeny: kolory (jasny i ciemny motyw), czcionka i skala rozmiarów, odstępy, rozmiary elementów, promienie, cienie, czas animacji, warstwy (`z-index`) |
+| [base.css](public/css/base.css) | czcionka Inter (`@font-face`), elementy HTML, nagłówki, linki, fokus, klasy pomocnicze |
+| [layout.css](public/css/layout.css) | kontener strony, nagłówek z wyszukiwarką, panelem filtrów i powiadomieniami, dolna nawigacja, stopka, strony powitania i logowania |
+| [components.css](public/css/components.css) | komponenty wielokrotnego użytku (tabela niżej) |
+| [pages.css](public/css/pages.css) | style poszczególnych widoków: Explore, szczegóły spotu, formularze spotu, profil, powiadomienia, panele moderacji, strona błędu |
+
+[head.html.php](public/views/partials/head.html.php) ładuje je w tej kolejności, więc każdy kolejny arkusz korzysta z poprzednich. Każdy selektor jest zdefiniowany w jednym pliku, a ta sama właściwość tego samego selektora nie powtarza się. W CSS nie ma `!important`.
+
+### Paleta
+
+| Token | Jasny motyw | Ciemny motyw | Zastosowanie |
+|---|---|---|---|
+| `--color-brand` | `#2563eb` | `#3b82f6` | przyciski główne, linki, aktywne elementy, fokus |
+| `--color-text` | `#182230` | `#f7f9fc` | tekst |
+| `--color-muted` | `#667085` | `#94a3b8` | tekst pomocniczy, metadane |
+| `--color-surface` | `#ffffff` | `#1e293b` | karty, nagłówek, okna |
+| `--color-background` | `#f4f7fb` | `#0f172a` | tło strony i pól formularzy |
+| `--color-border` | `#e2e8f0` | `#334155` | obramowania |
+| `--color-danger` | `#b42318` | `#fda29b` | błędy, usuwanie |
+| `--color-success` | `#067647` | `#75e0a7` | potwierdzenia, status „Zatwierdzony” |
+| `--color-warning` | `#805b00` | `#fedf89` | status „Oczekuje na weryfikację” |
+| `--color-on-image`, `--color-chip` | biały, jasny chip | bez zmian | tekst i etykiety na zdjęciach |
+
+Każdy kolor statusu ma też tło (`-surface`) i obramowanie (`-border`). W ciemnym motywie są wyliczane przez `color-mix()`, więc pozostają czytelne na ciemnym tle.
+
+### Typografia
+
+- **Czcionka:** Inter, zmienna (grubości 400–800), dostarczana z aplikacją ([public/fonts/inter/](public/fonts/inter), licencja SIL OFL):
+  - dwa pliki `woff2`: znaki łacińskie i łacińskie rozszerzone z polskimi literami, łącznie 133 KB;
+  - `font-display: swap` i wstępne wczytanie (`preload`), więc tekst jest widoczny od razu;
+  - tekst wygląda tak samo na każdym systemie, a nie raz jak Segoe UI, a raz jak San Francisco.
+- **Skala rozmiarów:**
+
+| Token | Rozmiar | Zastosowanie |
+|---|---|---|
+| `--font-size-2xs` | 11 px | liczniki na ikonach, podpisy dolnej nawigacji |
+| `--font-size-xs` | 12 px | etykiety nad tytułami, nagłówki tabel, statusy |
+| `--font-size-sm` | 14 px | przyciski, metadane, podpowiedzi, komunikaty |
+| `--font-size-base` | 16 px | tekst i pola formularzy (na iPhonie pole poniżej 16 px powiększa stronę) |
+| `--font-size-lg` | 18 px | nagłówki sekcji i tytuły kafelków |
+| `--font-size-xl` | 20 px | tytuły okien, logo |
+| `--font-size-2xl` | 24 px | tytuł wyróżnionego spotu |
+| `--font-size-3xl` | 24–36 px (płynnie) | tytuł strony (`h1`) |
+| `--font-size-4xl` | 32–48 px | logowanie i rejestracja |
+| `--font-size-display` | 30–56 px | strona powitalna |
+
+Grubości (`--font-weight-*`: 400, 500, 600, 700, 800), interlinie (1,2 / 1,4 / 1,6) i odstępy między literami też są tokenami.
+
+### Odstępy, rozmiary i kształty
+
+- **Odstępy:** skala co 4 px, `--space-1` (4 px), `--space-2` (8 px), `--space-3` (12 px), `--space-4` (16 px), `--space-5` (20 px), `--space-6` (24 px), `--space-8` (32 px), `--space-12` (48 px), `--space-16` (64 px), `--space-20` (80 px). `padding`, `margin` i `gap` używają tylko tej skali.
+- **Margines i rytm strony:**
+  - treść ma 16 px marginesu od krawędzi ekranu, tak samo jak nagłówek;
+  - zawartość ma najwyżej 76 rem szerokości;
+  - pierwszy element każdej strony jest 24 px pod nagłówkiem.
+- **Wysokość elementów sterujących:** przyciski, pola i okrągłe ikony mają 44 px (`--size-control`), czyli minimalny rozmiar celu dotykowego. Zwarte pola w panelu filtrów i paginacji mają 40 px.
+- **Promienie:**
+  - `--radius-sm` (8 px): pola, miniatury;
+  - `--radius-md` (16 px): karty i okna;
+  - `--radius-lg` (20 px): wyróżniony spot, dolna nawigacja;
+  - `--radius-pill`: przyciski i etykiety;
+  - `--radius-round`: awatary i okrągłe przyciski.
+- **Cienie i warstwy:** cienie mają role (karta, przycisk na zdjęciu, okno, pływający przycisk). Warstwy `z-index` mają nazwy (`--z-header`, `--z-filter-panel`…), więc kolejność nakładania jest opisana w jednym miejscu.
+
+### Punkty łamania
+
+| Szerokość | Co się zmienia |
+|---|---|
+| poniżej 30rem (480 px) | wąskie telefony: 2 kolumny kategorii w filtrach, węższe marginesy kafelków, nagłówek publicznego profilu w jednej kolumnie |
+| poniżej 48rem (768 px) | telefony: dolna nawigacja zamiast menu w nagłówku, wyszukiwarka w drugim wierszu, zdjęcie wyróżnionego spotu nad formularzem logowania, jednokolumnowe akcje moderacji |
+| 48–70rem | węższy komputer: nawigacja w drugim wierszu nagłówka |
+| od 70rem (1120 px) | cały nagłówek w jednym wierszu |
+
+### Komponenty
+
+| Komponent | Klasy | Gdzie |
+|---|---|---|
+| Przycisk | `.btn` z wariantami `.btn-primary`, `.btn-outline`, `.btn-danger`, `.btn-block` | wszystkie widoki |
+| Okrągły przycisk akcji | `.spot-upvote-button`, `.spot-bookmark-button`, `.spot-delete-icon`, `.spot-gallery-delete` (wspólny kształt, kolory marki albo „danger”) | kafelki, nagłówek spotu, galeria, profil |
+| Kafelek spotu | [partials/spot-card.html.php](public/views/partials/spot-card.html.php): zdjęcie z kategoriami, tytuł, współrzędne, stopka z liczbą głosów (ikona SVG) i „Zobacz spot”, warianty dla Explore, moich spotów (status i powód odrzucenia), zapisanych i publicznego profilu | Explore, profil, publiczny profil |
+| Karta | `.content-card`, karty profilu, zgłoszeń i moderacji | wszystkie widoki |
+| Etykiety | `.badge` (kategoria na zdjęciu), `.spot-status-badge` z `.status-pending/-rejected/-approved`, `.role-badge`, `.radar-status` (napis nad tytułem), `.eyebrow-label` | kafelki, szczegóły, profil, panele |
+| Statystyka w pigułce | `.profile-stat`, `.public-profile-stat`, `.spot-hero-upvote-stat` | profil, publiczny profil, nagłówek spotu |
+| Komunikat | `.form-success`, `.form-warning`, `.form-error`/`.form-errors`, `.profile-alert`, `.report-submitted` (kolory statusów) | logowanie, rejestracja, formularze spotu, profil, szczegóły |
+| Pole formularza | jedna reguła dla pól tekstowych, list i obszarów tekstu, `.field-error`, `.char-counter`, `.upload-dropzone`, pigułki kategorii | wszystkie formularze |
+| Okno dialogowe | `.spot-report-dialog`, `.gallery-delete-dialog`, `.avatar-dialog` (wspólne tło, cień, zaokrąglenie, tytuł) | szczegóły spotu, profil |
+| Podgląd zdjęcia | `.spot-lightbox`, `.pending-image-lightbox`, `.pending-contribution-lightbox` | galeria, panele moderacji |
+| Zakładki, tabela, paginacja | `.admin-tabs`, `.admin-table`, `.explore-pagination` | panele, Explore |
+
+### Style inline
+
+Widoki nie mają bloków `<style>` ani atrybutów `style` z wyglądem. Jedyny wyjątek to adres zdjęcia z bazy, przekazywany jako zmienna CSS, np. `style="--spot-card-image: url('…')"`. Wygląd (rozmiar, kadrowanie, tło zastępcze) i tak definiuje arkusz.
+
+JavaScript zmienia styl tylko w dwóch miejscach:
+
+- pozycja panelu filtrów pod przyciskiem, liczona w chwili otwarcia;
+- zmienna `--site-header-height` z wysokością nagłówka.
+
+Pozostałe zmiany wyglądu z JavaScriptu to klasy, np. `.is-picking-location` dla kursora wyboru punktu na mapie.
+
+### Weryfikacja designu
+
+- **Skrypt kontrolny** sprawdza 25 reguł. Wynik: wszystkie spełnione.
+  - Kolory występują tylko w `tokens.css`.
+  - Nie ma `!important`.
+  - Rozmiary i grubości czcionki, odstępy, promienie, cienie i warstwy pochodzą z tokenów.
+  - Są tylko trzy punkty łamania.
+  - Nie ma zdublowanych reguł.
+  - Każda klasa z CSS jest używana w widokach albo w JS.
+  - Atrybuty `style` są użyte tylko w opisanym wyjątku.
+  - Nie ma emoji zamiast ikon.
+- **Regresja wizualna.** Porównano zrzuty przed zmianą i po niej:
+  - 19 stron w 4 wariantach (komputer i telefon, jasny i ciemny motyw);
+  - 7 stanów interfejsu: panel filtrów, menu powiadomień, okno zgłoszenia, edycja opisu, podgląd zdjęcia, formularze z błędami.
+
+  Każdą różnicę obejrzano: zostały tylko zamierzone zmiany z listy niżej.
+- **Walidator W3C** (CSS i HTML) nie zgłasza błędów.
+
+Zmiany widoczne po ujednoliceniu:
+
+- czcionka Inter na każdym systemie;
+- przyciski i pola o jednej wysokości 44 px;
+- margines 16 px na telefonie zamiast 6 px;
+- jeden wygląd kafelka na wszystkich listach;
+- status spotu wewnątrz kafelka i pełny powód odrzucenia (wcześniej był ucięty);
+- ikona SVG zamiast emoji 👍;
+- jednakowy odstęp tytułu strony od nagłówka;
+- komunikaty w kolorach statusów;
+- ciemniejsze tła przycisków usuwania w ciemnym motywie;
+- strona powitalna mieści się na ekranie bez przewijania.
 
 ## Baza danych PostgreSQL
 
