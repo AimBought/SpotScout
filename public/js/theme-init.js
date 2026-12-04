@@ -1,18 +1,18 @@
+/*
+ * Ustawia motyw (jasny lub ciemny) przed pierwszym wyświetleniem strony, żeby nie mignęło jasne tło.
+ *
+ * To jedyny zwykły skrypt synchroniczny w <head>. Moduły ES zawsze uruchamiają się dopiero po wczytaniu
+ * całego dokumentu, więc nie zdążyłyby przed pierwszym renderem. Przełącznik motywu obsługuje theme.js.
+ */
 (() => {
     let storedTheme = null;
-
     try {
         storedTheme = localStorage.getItem('theme');
     } catch {
-        // Storage can be unavailable in private or restricted browsing contexts.
+        // localStorage bywa niedostępny (np. tryb prywatny z blokadą danych witryn).
     }
 
-    const validStoredTheme = storedTheme === 'dark' || storedTheme === 'light'
-        ? storedTheme
-        : null;
+    const isStoredThemeValid = storedTheme === 'dark' || storedTheme === 'light';
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.setAttribute(
-        'data-theme',
-        validStoredTheme || (prefersDark ? 'dark' : 'light')
-    );
+    document.documentElement.setAttribute('data-theme', isStoredThemeValid ? storedTheme : (prefersDark ? 'dark' : 'light'));
 })();

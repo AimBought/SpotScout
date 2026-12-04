@@ -1,60 +1,58 @@
-'use strict';
+/**
+ * Przełącznik jasnego i ciemnego motywu.
+ *
+ * Wybór użytkownika jest zapamiętany w localStorage. Bez zapisanego wyboru obowiązuje motyw
+ * systemowy, także gdy zmieni się on przy otwartej stronie. Pierwsze ustawienie motywu, jeszcze
+ * przed wyświetleniem strony, wykonuje theme-init.js.
+ */
+const STORAGE_KEY = 'theme';
+const DARK = 'dark';
+const LIGHT = 'light';
+const systemDarkMode = window.matchMedia('(prefers-color-scheme: dark)');
 
-(function () {
-    var STORAGE_KEY = 'theme';
-    var DARK = 'dark';
-    var LIGHT = 'light';
+function readStoredTheme() {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
 
-    var toggle = document.querySelector('.theme-toggle');
-
-    function readStoredTheme() {
-        try {
-            return localStorage.getItem(STORAGE_KEY);
-        } catch {
-            return null;
-        }
+        return stored === DARK || stored === LIGHT ? stored : null;
+    } catch {
+        // localStorage bywa niedostępny (np. tryb prywatny z blokadą danych witryn).
+        return null;
     }
+}
 
-    function getPreferred() {
-        var stored = readStoredTheme();
-        if (stored === DARK || stored === LIGHT) {
-            return stored;
-        }
-        return window.matchMedia('(prefers-color-scheme: dark)').matches ? DARK : LIGHT;
-    }
+function preferredTheme() {
+    return readStoredTheme() ?? (systemDarkMode.matches ? DARK : LIGHT);
+}
 
-    function apply(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
+/** Ustawia motyw na <html> i opis przycisku; save: czy zapamiętać wybór. */
+function applyTheme(theme, {save}) {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (save) {
         try {
             localStorage.setItem(STORAGE_KEY, theme);
         } catch {
-            // Keep the selected theme for this page even if persistence is blocked.
+            // Motyw działa na bieżącej stronie, nawet jeśli nie da się go zapamiętać.
         }
-
-        var isDark = theme === DARK;
-
-        toggle?.setAttribute('aria-pressed', String(isDark));
-        toggle?.setAttribute(
-            'aria-label',
-            isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw'
-        );
     }
 
-    // Apply stored / preferred theme on DOM-ready (belt-and-suspenders;
-    // the inline <script> in <head> already prevents FOUC).
-    apply(getPreferred());
+    const toggle = document.querySelector('.theme-toggle');
+    const isDark = theme === DARK;
+    toggle?.setAttribute('aria-pressed', String(isDark));
+    toggle?.setAttribute('aria-label', isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw');
+}
 
-    toggle?.addEventListener('click', function () {
-        var current = document.documentElement.getAttribute('data-theme');
-        apply(current === DARK ? LIGHT : DARK);
+function initThemeToggle() {
+    applyTheme(preferredTheme(), {save: false});
+
+    document.querySelector('.theme-toggle')?.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme');
+        applyTheme(current === DARK ? LIGHT : DARK, {save: true});
     });
 
-    // React when the OS-level preference changes while the page is open.
-    window.matchMedia('(prefers-color-scheme: dark)')
-        .addEventListener('change', function (e) {
-            var stored = readStoredTheme();
-            if (stored !== DARK && stored !== LIGHT) {
-                apply(e.matches ? DARK : LIGHT);
-            }
-        });
-})();
+    systemDarkMode.addEventListener('change', event => {
+        if (readStoredTheme() === null) applyTheme(event.matches ? DARK : LIGHT, {save: false});
+    });
+}
+
+initThemeToggle();
