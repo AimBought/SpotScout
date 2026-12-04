@@ -330,7 +330,7 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L33) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
 | Podrobione ciasteczko sesji | niedozwolone znaki w `PHPSESSID` | [UserSession](src/services/UserSession.php#L42) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
-| Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 |
+| Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
 | Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/services/MailService.php#L56), [ImageUploadService](src/services/ImageUploadService.php#L89)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
 
@@ -380,6 +380,8 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 | [spot-form.js](public/js/modules/spot-form.js) | reguły nazwy, opisu i kategorii spotu | dodawanie i edycja spotu, rozwiązywanie zgłoszeń kategorii |
 | [char-counter.js](public/js/modules/char-counter.js) | licznik znaków pól z `maxlength` | dodawanie i edycja spotu, opis profilu |
 | [page-data.js](public/js/modules/page-data.js) | odczyt danych przekazanych przez widok PHP | Explore, szczegóły spotu, profil, panel moderacji |
+| [http.js](public/js/modules/http.js) | żądania Fetch API z odpowiedzią JSON: limit czasu, anulowanie, komunikaty dla statusów HTTP | upvote, zakładki, powiadomienia |
+| [action-feedback.js](public/js/modules/action-feedback.js) | stan ładowania przycisku i komunikat o wyniku żądania | upvote, zakładki, powiadomienia |
 
 | Plik strony | Strona | Zachowanie |
 |---|---|---|
@@ -389,7 +391,7 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 | [spot-details.js](public/js/spot-details.js) | szczegóły spotu | galeria i podgląd, zgłoszenie z mapą proponowanej lokalizacji, usuwanie zdjęć, dodawanie zdjęć z limitem 5 własnych |
 | [profile.js](public/js/profile.js) | profil | edycja opisu, kadrowanie awatara na `<canvas>` (przeciąganie i powiększenie), potwierdzenie usunięcia spotu |
 | [admin-moderation.js](public/js/admin-moderation.js) | panele administratora i moderatora | mapy oczekujących spotów i zgłoszeń, galerie z podglądem, walidacja powodów i wiadomości |
-| [upvotes.js](public/js/upvotes.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote i powiadomienia przez Fetch API, wysokość nagłówka, przełącznik motywu |
+| [upvotes.js](public/js/upvotes.js), [bookmarks.js](public/js/bookmarks.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote, zakładki i powiadomienia przez Fetch API, wysokość nagłówka, przełącznik motywu |
 
 Jedynym zwykłym skryptem jest [theme-init.js](public/js/theme-init.js). Musi ustawić motyw przed pierwszym wyświetleniem strony, a moduły uruchamiają się dopiero po wczytaniu dokumentu. Leaflet ładuje się z `defer`, więc nie blokuje wyświetlania strony. Mimo to wykonuje się przed modułami, które korzystają z obiektu `L`.
 
@@ -413,27 +415,32 @@ flowchart LR
     auth[register.js / login.js] --> validation
     profile[profile.js] --> validation
     profile --> dialog
+    fetchers[upvotes.js / bookmarks.js / site-header.js] --> feedback[action-feedback.js]
+    fetchers --> http[http.js]
+    feedback --> http
 ```
 
 ### Obsługa zdarzeń
 
 | Zdarzenie | Gdzie | Do czego |
 |---|---|---|
-| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L83), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami. Upvote obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L41), [zakładki](public/js/bookmarks.js#L26), [oznaczanie powiadomień](public/js/site-header.js#L139), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
 | `input`, `change` | [walidacja](public/js/modules/form-validation.js#L123), [filtry Explore](public/js/explore-filters.js#L245), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
 | `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
-| `toggle` | [powiadomienia](public/js/site-header.js#L104), panel filtrów | pobranie powiadomień przy otwarciu `<details>` |
+| `toggle` | [powiadomienia](public/js/site-header.js#L165), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
+| `visibilitychange` | [powiadomienia](public/js/site-header.js#L171) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
 | `keydown` | [panel moderacji](public/js/admin-moderation.js#L77) | otwarcie podglądu zdjęcia klawiszem Enter lub spacją |
 | `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L170) | przeciąganie kadru myszą, palcem lub rysikiem |
 | `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L236) | pozycja panelu pod przyciskiem |
 | `change` na `matchMedia` | [motyw](public/js/theme.js#L53) | motyw systemowy zmieniony przy otwartej stronie |
-| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L79), [odbierane](public/js/explore-filters.js#L268) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
+| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L268) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
+| własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L46), [odbierane](public/js/profile.js#L183) | licznik w nagłówku „Saved spots” na profilu |
 
 ### Manipulacja DOM
 
 - Treść od użytkowników trafia do strony wyłącznie przez `textContent` i `document.createElement()`. W kodzie nie ma `innerHTML`, więc tytuł spotu ani treść powiadomienia nie mogą wstrzyknąć HTML.
 - Skrypty budują z elementów DOM:
-  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L50));
+  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L65));
   - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L37));
   - komunikaty błędów pól;
   - podpis autora zdjęcia z linkiem do profilu;
@@ -441,8 +448,8 @@ flowchart LR
 - Sortowanie przestawia istniejące karty przez `appendChild()` ([explore-filters.js](public/js/explore-filters.js#L146)), bez ponownego tworzenia HTML. Filtry i paginacja ukrywają karty atrybutem `hidden`.
 - Stan interfejsu jest widoczny dla czytników ekranu dzięki atrybutom:
   - `aria-invalid` i `aria-describedby` przy błędach;
-  - `aria-pressed` na przycisku upvote i przełączniku motywu;
-  - `aria-busy` podczas zapisu głosu.
+  - `aria-pressed` na przyciskach upvote i zakładki oraz na przełączniku motywu;
+  - `aria-busy` podczas żądania Fetch.
 - Fraza i kategorie trafiają do adresu przez `history.replaceState()`, bez przeładowania strony.
 - Wysokość nagłówka trafia do zmiennej CSS `--site-header-height` przez `ResizeObserver`.
 
@@ -483,10 +490,7 @@ Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `du
 
 ### Fetch API
 
-- **Upvote:** [upvotes.js](public/js/upvotes.js#L41) wysyła formularz z tokenem CSRF i odbiera JSON z polami `upvoted` i `count`. Szczegóły na diagramie w [Przepływ żądania](#przepływ-żądania-przykład-upvote-przez-fetch-api).
-- **Powiadomienia:** [site-header.js](public/js/site-header.js#L71) pobiera nieprzeczytane powiadomienia przy każdym otwarciu menu.
-
-W obu przypadkach odpowiedź jest sprawdzana przed użyciem. Błąd sieci, odpowiedź inna niż JSON albo niepoprawne dane dają komunikat w interfejsie zamiast wyjątku w konsoli. Bez JavaScriptu upvote wysyła się zwykłym formularzem POST.
+Upvote, zakładki i powiadomienia komunikują się z serwerem bez przeładowania strony. Opis endpointów, statusów HTTP i stanów interfejsu jest w sekcji [Fetch API (AJAX)](#fetch-api-ajax).
 
 ### Pamięć podręczna przeglądarki
 
@@ -503,6 +507,91 @@ Zachowanie sprawdzono w Chrome bez interfejsu (Playwright) na bazie z danymi dem
 - galerie, okna dialogowe i kadrowanie awatara;
 - przełącznik motywu;
 - strona z wyłączonym JavaScriptem.
+
+## Fetch API (AJAX)
+
+Cztery częste i drobne akcje wysyłają żądanie przez Fetch API, a interfejs aktualizuje się danymi z odpowiedzi JSON, bez przeładowania strony. Użytkownik zostaje w tym samym miejscu:
+
+- przy przewiniętej liście spotów;
+- z otwartym menu powiadomień;
+- z ustawionymi filtrami.
+
+Formularze z plikami i dłuższe procesy (dodanie spotu, edycja, moderacja) wysyłają się zwykłym POST-em z przekierowaniem (wzorzec Post/Redirect/Get).
+
+### Endpointy
+
+| Akcja | Żądanie | Dane wysyłane | Odpowiedź 200 (JSON) | Co się zmienia w interfejsie |
+|---|---|---|---|---|
+| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L114)) |
+| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L139)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
+| Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L41)) |
+| Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Saved spots” na profilu ([bookmarks.js](public/js/bookmarks.js#L26)) |
+
+Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json` ([AppController::wantsJson()](src/controllers/AppController.php#L57)). Te same adresy obsługują zwykłe formularze. Bez JavaScriptu akcje działają przez POST z przekierowaniem, a lista powiadomień jest renderowana w nagłówku przez serwer.
+
+### Statusy HTTP i to, co widzi użytkownik
+
+| Status | Kiedy | Odpowiedź serwera | Komunikat w interfejsie |
+|---|---|---|---|
+| 200 | sukces | dane z tabeli powyżej | np. „Dodano upvote.”, „Zapisano spot.”; znika po 4 s |
+| 401 | sesja wygasła albo wylogowanie w innej karcie | `{"error": "Ta funkcja jest dostępna po zalogowaniu."}` | „Sesja wygasła. Zaloguj się ponownie.” z linkiem do logowania |
+| 403 | zły albo wygasły token CSRF | `{"error": "Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. …"}` | komunikat z serwera |
+| 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
+| 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
+| 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L36)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
+| brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
+| 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
+
+### Jak działa żądanie
+
+- **Wspólna funkcja:** wszystkie żądania przechodzą przez [requestJson()](public/js/modules/http.js#L39), która:
+  - ustawia `Accept: application/json`, `credentials: 'same-origin'` i `cache: 'no-store'`;
+  - odczytuje JSON i przy statusie spoza 2xx rzuca `HttpError` ze statusem i komunikatem z powyższej tabeli ([errorMessage()](public/js/modules/http.js#L93)).
+
+  Każdy plik sprawdza jeszcze strukturę danych przed użyciem, np. czy `upvoted` to wartość logiczna, a `count` liczba całkowita.
+- **Stan ładowania:**
+  - przycisk zablokowany (bez podwójnego wysłania), z atrybutem `aria-busy` i animowaną ikoną;
+  - komunikat „Zapisywanie głosu…” albo „Zapisywanie…”;
+  - w menu napis „Ładowanie powiadomień…”;
+  - przycisk „Oznacz jako przeczytane” zablokowany do czasu odpowiedzi.
+- **Sukces i błąd:**
+  - komunikat sukcesu ma `role="status"` i znika po 4 s ([action-feedback.js](public/js/modules/action-feedback.js));
+  - błąd ma `role="alert"` i zostaje do następnej próby;
+  - błąd w menu powiadomień ma przycisk „Spróbuj ponownie”, a przy wygasłej sesji link do logowania;
+  - stan przycisku i liczniki zmieniają się dopiero po udanej odpowiedzi, więc błąd nie zostawia fałszywego stanu.
+- **Limit czasu i anulowanie:**
+  - żądanie przerywa się po 10 s (`AbortController`);
+  - ponowne otwarcie menu anuluje poprzednie pobieranie, więc starsza odpowiedź nie nadpisze nowszej;
+  - zamknięcie menu i oznaczanie jako przeczytane też anulują trwające pobieranie listy.
+- **Odświeżenie w tle:** po powrocie do karty przeglądarki (`visibilitychange`, najwyżej raz na 30 s) licznik na dzwonku pobiera się ponownie, bez komunikatu ładowania.
+- **Bezpieczeństwo:**
+  - żądania POST wysyłają token CSRF z formularza (`FormData`);
+  - dane z odpowiedzi trafiają do strony przez `textContent`;
+  - zakładki sprawdzają teraz, czy użytkownik może zobaczyć spot. Wcześniej dało się zapisać cudzy spot oczekujący na weryfikację, podając jego identyfikator. Teraz serwer zwraca 404, tak jak przy upvote.
+
+Przykłady do sprawdzenia (ciasteczko sesji z przeglądarki, token CSRF z formularza na stronie):
+
+```bash
+curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread           # 401 jako JSON bez sesji
+curl -i -H "Accept: application/json" -b "PHPSESSID=…" -d "_csrf_token=…" http://localhost:8080/spot/bookmark/4
+curl -i -H "Accept: application/json" -b "PHPSESSID=…" -d "_csrf_token=zly" http://localhost:8080/spot/upvote/4  # 403 jako JSON
+```
+
+### Weryfikacja Fetch API
+
+- **W przeglądarce** (Chrome, Playwright). Odpowiedzi serwera podmieniano, żeby wywołać każdy wiersz tabeli statusów:
+  - widoczny stan ładowania przy wstrzymanej odpowiedzi;
+  - błąd 500 jako strona HTML i błąd 502;
+  - brak sieci i przekroczenie limitu 10 s;
+  - niepoprawny JSON;
+  - prawdziwe 401, 403, 404 i 409 z serwera;
+  - wyścig dwóch żądań listy;
+  - ponowienie po błędzie;
+  - oznaczenie powiadomień, gdy w trakcie przychodzi nowe;
+  - odświeżenie licznika po powrocie do karty.
+- **`curl`:** każdy endpoint z każdym statusem, odpowiedź JSON przy wyłączonej bazie (500) oraz przekierowanie dla formularza bez JavaScriptu.
 
 ## Baza danych PostgreSQL
 
@@ -904,7 +993,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 | GET | `/spot/details/{id:\d+}` | `SpotController::details` | Publiczny (spot oczekujący widzi tylko autor i moderacja) |
 | POST | `/spot/delete/{id:\d+}` | `SpotController::delete` | Właściciel i admin; moderator zgłasza do usunięcia |
 | POST | `/spot/photo/delete` | `SpotController::deletePhoto` | Autor zdjęcia, właściciel spotu, moderacja |
-| POST | `/spot/bookmark/{id:\d+}` | `SpotController::toggleBookmark` | Zalogowany |
+| POST | `/spot/bookmark/{id:\d+}` | `SpotController::toggleBookmark` (JSON dla Fetch API) | Zalogowany |
 | POST | `/spot/upvote/{id:\d+}` | `SpotController::upvote` (JSON dla Fetch API) | Zalogowany |
 | POST | `/spot/report` | `SpotController::report` | Rola `user` |
 | POST | `/spot/contribute/{id:\d+}` | `SpotController::contribute` | Zalogowany |
@@ -924,7 +1013,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 | POST | `/reports/delete-spot` | `ModerationController::deleteReportedSpot` | Admin |
 | GET | `/notifications` | `NotificationController::index` | Zalogowany |
 | GET | `/notifications/unread` | `NotificationController::unread` (JSON dla Fetch API) | Zalogowany |
-| POST | `/notifications/read` | `NotificationController::markRead` | Zalogowany |
+| POST | `/notifications/read` | `NotificationController::markRead` (JSON dla Fetch API) | Zalogowany |
 
 Wszystkie trasy POST wymagają poprawnego tokenu CSRF.
 
