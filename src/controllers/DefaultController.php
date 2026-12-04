@@ -61,7 +61,7 @@ final class DefaultController extends AppController
             header($name . ': ' . $value);
         }
 
-        if ($this->wantsJson()) {
+        if (self::wantsJson()) {
             $this->json(['error' => $message], $statusCode);
             return;
         }

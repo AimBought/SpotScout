@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controller\DefaultController;
 use App\Controller\AdminController;
+use App\Controller\AppController;
 use App\Controller\ModeratorController;
 use App\Controller\ModerationController;
 use App\Controller\NotificationController;
@@ -31,15 +32,21 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 ob_start();
 // Ostrzeżenia PHP, nieprzechwycone wyjątki i błędy krytyczne kończą się wpisem w logu
 // i stroną błędu 500 zamiast niepełnej strony albo pustej odpowiedzi.
+// Żądanie Fetch API dostaje zamiast strony JSON {"error": "..."}, jak przy pozostałych statusach.
 ErrorHandler::register(static function (): void {
     if (ob_get_level() > 0) {
         ob_clean();
     }
+    $wantsJson = AppController::wantsJson();
     if (!headers_sent()) {
         http_response_code(500);
-        header('Content-Type: text/html; charset=UTF-8');
+        header($wantsJson ? 'Content-Type: application/json; charset=utf-8' : 'Content-Type: text/html; charset=UTF-8');
     }
 
+    if ($wantsJson) {
+        echo json_encode(['error' => 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie za chwilę.'], JSON_THROW_ON_ERROR);
+        return;
+    }
     require dirname(__DIR__) . '/public/views/server-error.html.php';
 });
 
