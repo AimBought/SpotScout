@@ -490,7 +490,7 @@ W obu przypadkach odpowiedź jest sprawdzana przed użyciem. Błąd sieci, odpow
 
 ### Pamięć podręczna przeglądarki
 
-Moduły importują inne pliki bez parametru wersji (`?v=…`). Dlatego nginx wysyła dla plików `.js` i `.css` nagłówek `Cache-Control: no-cache` ([nginx.conf](docker/nginx/nginx.conf)). Przeglądarka przy każdym wczytaniu sprawdza, czy plik się zmienił (odpowiedź `304`, gdy nie), więc po zmianie kodu nie zostaje stara wersja modułu. W istniejącym środowisku nową konfigurację włącza `docker compose up -d --build nginx`.
+Moduły importują inne pliki bez parametru wersji (`?v=…`). Dlatego nginx wysyła dla plików `.js` i `.css` nagłówek `Cache-Control: no-cache` ([nginx.conf](docker/nginx/nginx.conf)). Przeglądarka przy każdym wczytaniu sprawdza, czy plik się zmienił (odpowiedź `304`, gdy nie), więc po zmianie kodu nie zostaje stara wersja modułu. W istniejącym środowisku nową konfigurację włącza `docker compose up -d --build server` (usługa z nginx nazywa się `server`).
 
 ### Weryfikacja
 
