@@ -51,13 +51,21 @@ final class NotificationController extends AppController
         $this->requireCsrfToken();
 
         $ids = $_POST['notification_ids'] ?? [];
+        $markedCount = 0;
         if (is_array($ids)) {
             foreach ($ids as $id) {
                 $notificationId = filter_var($id, FILTER_VALIDATE_INT);
-                if ($notificationId !== false && $notificationId > 0) {
-                    $this->notifications->markAsRead($notificationId, $user->getId());
+                if ($notificationId !== false && $notificationId > 0 && $this->notifications->markAsRead($notificationId, $user->getId())) {
+                    $markedCount++;
                 }
             }
+        }
+
+        // Fetch API z menu powiadomień: liczba oznaczonych i pozostałych nieprzeczytanych zamiast przekierowania.
+        // count bywa większy od zera, gdy w międzyczasie przyszło nowe powiadomienie.
+        if (self::wantsJson()) {
+            $this->json(['marked' => $markedCount, 'count' => $this->notifications->countUnreadByUserId($user->getId())]);
+            return;
         }
 
         $requestedReturn = is_string($_POST['return_to'] ?? null) ? $_POST['return_to'] : '';

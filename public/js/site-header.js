@@ -1,6 +1,11 @@
 /**
- * Nagłówek strony: zmienna CSS z jego wysokością oraz lista powiadomień pobierana przez Fetch API.
+ * Nagłówek strony: zmienna CSS z jego wysokością oraz menu powiadomień działające przez Fetch API.
  */
+import {renderMessage, setBusy} from './modules/action-feedback.js';
+import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
+
+/** Po powrocie do karty licznik odświeża się najwyżej raz na tyle milisekund. */
+const REFRESH_ON_RETURN_AFTER_MS = 30000;
 
 /** --site-header-height pozwala w CSS odsunąć treść od nagłówka; ResizeObserver aktualizuje ją przy zmianie wysokości. */
 function initHeaderHeight(header) {
@@ -13,14 +18,24 @@ function initHeaderHeight(header) {
     new ResizeObserver(updateHeaderSpace).observe(header);
 }
 
-/** Menu powiadomień: po każdym otwarciu pobiera nieprzeczytane powiadomienia z endpointu JSON. */
+/**
+ * Menu powiadomień:
+ * - GET /notifications/unread przy każdym otwarciu menu i po powrocie do karty przeglądarki;
+ * - POST /notifications/read po kliknięciu „Oznacz jako przeczytane”, bez przeładowania strony.
+ */
 function initNotificationMenu(menu) {
+    const summary = menu.querySelector('summary');
     const items = menu.querySelector('[data-notification-items]');
     const loading = menu.querySelector('[data-notification-loading]');
     const error = menu.querySelector('[data-notification-error]');
     const count = menu.querySelector('[data-notification-count]');
     const readForm = menu.querySelector('[data-notification-read-form]');
     const readIds = menu.querySelector('[data-notification-read-ids]');
+    const readButton = readForm.querySelector('button[type="submit"]');
+
+    // Bieżące żądanie listy. Nowe żądanie anuluje poprzednie, więc starsza odpowiedź nie nadpisze nowszej.
+    let listRequest = null;
+    let lastRefresh = Date.now();
 
     function notificationItem(notification) {
         const item = document.createElement('div');
@@ -37,7 +52,7 @@ function initNotificationMenu(menu) {
         return item;
     }
 
-    /** Ukryte pola z identyfikatorami dla formularza „oznacz jako przeczytane”. */
+    /** Ukryte pole z identyfikatorem dla formularza „Oznacz jako przeczytane”. */
     function readIdInput(notification) {
         const input = document.createElement('input');
         input.type = 'hidden';
@@ -68,41 +83,94 @@ function initNotificationMenu(menu) {
         count.hidden = unreadCount === 0;
     }
 
-    async function loadNotifications() {
-        loading.hidden = false;
-        error.hidden = true;
-        try {
-            const response = await fetch(menu.dataset.unreadUrl, {
-                method: 'GET',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: {Accept: 'application/json'},
-            });
-            let result;
-            try {
-                result = await response.json();
-            } catch {
-                throw new Error('Serwer zwrócił nieprawidłową odpowiedź.');
-            }
-            if (!response.ok) throw new Error(result.error || `Błąd HTTP ${response.status}.`);
-            if (!Array.isArray(result.notifications) || !Number.isInteger(result.count)) {
-                throw new Error('Serwer zwrócił nieprawidłowe dane powiadomień.');
-            }
+    /** Komunikat błędu z przyciskiem ponowienia (i linkiem do logowania, gdy sesja wygasła). */
+    function showError(prefix, exception, retry) {
+        const httpError = exception instanceof HttpError ? exception : new HttpError(INVALID_RESPONSE_ERROR, 0);
+        renderMessage(error, `${prefix} ${httpError.message}`, httpError);
+        if (!httpError.isUnauthorized) {
+            const retryButton = document.createElement('button');
+            retryButton.type = 'button';
+            retryButton.className = 'notification-retry';
+            retryButton.textContent = 'Spróbuj ponownie';
+            retryButton.addEventListener('click', retry);
+            error.append(' ', retryButton);
+        }
+        error.hidden = false;
+    }
 
+    async function fetchUnread(signal) {
+        const result = await requestJson(menu.dataset.unreadUrl, {signal});
+        if (!Array.isArray(result.notifications) || !Number.isInteger(result.count)) {
+            throw new HttpError(INVALID_RESPONSE_ERROR, 200);
+        }
+
+        return result;
+    }
+
+    /**
+     * Pobiera nieprzeczytane powiadomienia.
+     * @param {{quiet?: boolean}} options quiet: bez komunikatu ładowania i błędu (odświeżenie w tle przy zamkniętym menu)
+     */
+    async function loadNotifications({quiet = false} = {}) {
+        listRequest?.abort();
+        const request = new AbortController();
+        listRequest = request;
+        lastRefresh = Date.now();
+        if (!quiet) {
+            loading.hidden = false;
+            error.hidden = true;
+        }
+
+        try {
+            const result = await fetchUnread(request.signal);
             renderNotifications(result.notifications);
             renderCount(result.count);
         } catch (exception) {
-            error.textContent = exception instanceof Error
-                ? `Nie udało się pobrać powiadomień: ${exception.message}`
-                : 'Nie udało się pobrać powiadomień.';
-            error.hidden = false;
+            if (request.signal.aborted) return;
+            if (!quiet) showError('Nie udało się pobrać powiadomień.', exception, () => loadNotifications());
         } finally {
-            loading.hidden = true;
+            if (listRequest === request) {
+                listRequest = null;
+                loading.hidden = true;
+            }
+        }
+    }
+
+    async function markAsRead(event) {
+        event.preventDefault();
+        if (readButton.disabled) return;
+
+        // Odświeżana w tym czasie lista nie może przywrócić właśnie oznaczonych powiadomień.
+        listRequest?.abort();
+        error.hidden = true;
+        setBusy(readButton, true);
+        try {
+            const result = await requestJson(readForm.action, {method: 'POST', body: new FormData(readForm)});
+            if (!Number.isInteger(result.marked) || !Number.isInteger(result.count)) {
+                throw new HttpError(INVALID_RESPONSE_ERROR, 200);
+            }
+            renderNotifications([]);
+            renderCount(result.count);
+            // Przycisk zniknął razem z listą, więc fokus wraca do przycisku menu.
+            summary.focus();
+            // Powiadomienia, które przyszły po otwarciu menu, nie zostały oznaczone: pokazujemy je.
+            if (result.count > 0) loadNotifications();
+        } catch (exception) {
+            showError('Nie udało się oznaczyć powiadomień.', exception, () => readForm.requestSubmit());
+        } finally {
+            setBusy(readButton, false);
         }
     }
 
     menu.addEventListener('toggle', () => {
         if (menu.open) loadNotifications();
+        else listRequest?.abort();
+    });
+    readForm.addEventListener('submit', markAsRead);
+    // Po powrocie do karty (np. po godzinie) licznik na dzwonku pokazuje aktualny stan.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastRefresh < REFRESH_ON_RETURN_AFTER_MS) return;
+        loadNotifications({quiet: !menu.open});
     });
 }
 
