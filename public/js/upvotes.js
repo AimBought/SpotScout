@@ -25,7 +25,8 @@ function renderVote(form, button, {upvoted, count}) {
     button.title = actionLabel;
     button.setAttribute('aria-label', `${actionLabel}: ${button.dataset.spotTitle || ''}`);
 
-    const countContainer = form.closest('.spot-card-vote') || form.closest('.spot-hero-actions')?.parentElement;
+    // Licznik jest w stopce kafelka albo pod przyciskami w nagłówku strony spotu.
+    const countContainer = form.closest('.spot-card') || form.closest('.spot-hero-actions')?.parentElement;
     countContainer?.querySelectorAll('[data-upvote-count]').forEach(counter => {
         counter.textContent = String(count);
     });

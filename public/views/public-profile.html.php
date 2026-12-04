@@ -30,19 +30,7 @@ declare(strict_types=1);
         <?php if ($spots === []): ?><p class="public-profile-empty">Ten użytkownik nie ma jeszcze opublikowanych spotów.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($spots as $spot): ?>
-                <?php $imagePath = $spot->getPreviewImagePath() ?? '/images/featured-spot.svg'; ?>
-                <article class="spot-card">
-                    <a href="/spot/details/<?= (int) $spot->getId() ?>" class="spot-card-link">
-                        <div class="spot-card-visual has-image" style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')">
-                            <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>
-                        </div>
-                        <div class="spot-card-body">
-                            <h3 class="spot-title-link"><?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?></h3>
-                            <p class="spot-meta"><?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?><?= htmlspecialchars(number_format($spot->getLatitude(), 5, '.', '') . ', ' . number_format($spot->getLongitude(), 5, '.', ''), ENT_QUOTES, 'UTF-8') ?><?php else: ?>Brak współrzędnych<?php endif; ?></p>
-                            <footer class="spot-card-footer"><span class="light-tag">Szczegóły i informacje</span><span class="details-link">👍 <?= $spot->getUpvoteCount() ?> · Zobacz spot →</span></footer>
-                        </div>
-                    </a>
-                </article>
+                <?php $cardVariant = 'public'; $cardHeading = 'h3'; $cardHidden = false; require __DIR__ . '/partials/spot-card.html.php'; ?>
             <?php endforeach; ?>
         </div>
     </section>
