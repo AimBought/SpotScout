@@ -350,7 +350,7 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
 | `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L115), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
-| `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L72) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
+| `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L50) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
 | `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
 
 ### Weryfikacja: brak ostrzeżeń
@@ -376,7 +376,7 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 | Moduł wspólny | Odpowiada za | Używają |
 |---|---|---|
 | [form-validation.js](public/js/modules/form-validation.js) | walidacja formularzy, wspólny wygląd komunikatów, liczenie znaków jak `mb_strlen`, sprawdzanie zdjęć | wszystkie formularze |
-| [map.js](public/js/modules/map.js) | mapa z kafelkami OpenStreetMap, wybór lokalizacji kliknięciem, odczyt i sprawdzenie współrzędnych | dodawanie i edycja spotu, szczegóły, zgłoszenie, Explore, panel moderacji |
+| [map.js](public/js/modules/map.js) | mapa z kafelkami OpenStreetMap, wybór lokalizacji kliknięciem, klawiszem Enter (środek widoku) albo wpisanymi współrzędnymi, pinezka z fokusem nad innymi, odczyt i sprawdzenie współrzędnych | dodawanie i edycja spotu, szczegóły, zgłoszenie, Explore, panel moderacji |
 | [dialog.js](public/js/modules/dialog.js) | otwieranie i zamykanie okien `<dialog>`, potwierdzenie przed usunięciem | szczegóły spotu, profil, edycja, panel moderacji |
 | [carousel.js](public/js/modules/carousel.js) | przewijanie zdjęć w kółko | galeria spotu, galerie i podgląd w panelu moderacji |
 | [spot-form.js](public/js/modules/spot-form.js) | reguły nazwy, opisu i kategorii spotu | dodawanie i edycja spotu, rozwiązywanie zgłoszeń kategorii |
@@ -389,7 +389,7 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 |---|---|---|
 | [register.js](public/js/register.js), [login.js](public/js/login.js) | rejestracja, logowanie | walidacja formularza |
 | [explore.js](public/js/explore.js) | Explore | łączy [explore-map.js](public/js/explore-map.js) (pinezki), [explore-filters.js](public/js/explore-filters.js) (wyszukiwanie, kategorie, minimalna liczba głosów, sortowanie, promień od punktu na mapie) i [explore-pagination.js](public/js/explore-pagination.js) (strony kart) |
-| [add-spot.js](public/js/add-spot.js), [edit-spot.js](public/js/edit-spot.js) | dodawanie i edycja spotu | wybór lokalizacji na mapie (w edycji także ręcznie wpisane współrzędne przesuwają pinezkę), licznik znaków, walidacja |
+| [add-spot.js](public/js/add-spot.js), [edit-spot.js](public/js/edit-spot.js) | dodawanie i edycja spotu | wybór lokalizacji na mapie albo przez wpisanie współrzędnych (pinezka podąża za polami), licznik znaków, walidacja |
 | [spot-details.js](public/js/spot-details.js) | szczegóły spotu | galeria i podgląd, zgłoszenie z mapą proponowanej lokalizacji, usuwanie zdjęć, dodawanie zdjęć z limitem 5 własnych |
 | [profile.js](public/js/profile.js) | profil | edycja opisu, kadrowanie awatara na `<canvas>` (przeciąganie i powiększenie), potwierdzenie usunięcia spotu |
 | [admin-moderation.js](public/js/admin-moderation.js) | panele administratora i moderatora | mapy oczekujących spotów i zgłoszeń, galerie z podglądem, walidacja powodów i wiadomości |
@@ -426,24 +426,25 @@ flowchart LR
 
 | Zdarzenie | Gdzie | Do czego |
 |---|---|---|
-| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L41), [zakładki](public/js/bookmarks.js#L26), [oznaczanie powiadomień](public/js/site-header.js#L139), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
-| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L123), [filtry Explore](public/js/explore-filters.js#L245), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
+| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L41), [zakładki](public/js/bookmarks.js#L26), [oznaczanie powiadomień](public/js/site-header.js#L142), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L123), [filtry Explore](public/js/explore-filters.js#L251), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
 | `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
-| `toggle` | [powiadomienia](public/js/site-header.js#L165), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
-| `visibilitychange` | [powiadomienia](public/js/site-header.js#L171) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
-| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77) | otwarcie podglądu zdjęcia klawiszem Enter lub spacją |
-| `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L170) | przeciąganie kadru myszą, palcem lub rysikiem |
-| `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L236) | pozycja panelu pod przyciskiem |
+| `toggle` | [powiadomienia](public/js/site-header.js#L168), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
+| `visibilitychange` | [powiadomienia](public/js/site-header.js#L174) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
+| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77), [mapy](public/js/modules/map.js#L73), [kadr awatara](public/js/profile.js#L202), [menu nagłówka](public/js/site-header.js#L185) | podgląd zdjęcia klawiszem Enter lub spacją, wybór punktu na mapie klawiszem Enter, przesuwanie kadru strzałkami, zamknięcie menu klawiszem Escape |
+| `focusin`, `focusout` | [pinezki](public/js/modules/map.js#L47) | pinezka z fokusem wysuwa się nad sąsiednie |
+| `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L198) | przeciąganie kadru myszą, palcem lub rysikiem |
+| `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L242) | pozycja panelu pod przyciskiem |
 | `change` na `matchMedia` | [motyw](public/js/theme.js#L54) | motyw systemowy zmieniony przy otwartej stronie |
 | `storage` | [motyw](public/js/theme.js#L60) | motyw zmieniony w innej karcie tej samej witryny |
-| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L268) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
-| własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L46), [odbierane](public/js/profile.js#L183) | licznik w nagłówku „Saved spots” na profilu |
+| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L281) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
+| własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L46), [odbierane](public/js/profile.js#L212) | licznik w nagłówku „Saved spots” na profilu |
 
 ### Manipulacja DOM
 
 - Treść od użytkowników trafia do strony wyłącznie przez `textContent` i `document.createElement()`. W kodzie nie ma `innerHTML`, więc tytuł spotu ani treść powiadomienia nie mogą wstrzyknąć HTML.
 - Skrypty budują z elementów DOM:
-  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L65));
+  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L67));
   - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L37));
   - komunikaty błędów pól;
   - podpis autora zdjęcia z linkiem do profilu;
@@ -525,8 +526,8 @@ Formularze z plikami i dłuższe procesy (dodanie spotu, edycja, moderacja) wysy
 
 | Akcja | Żądanie | Dane wysyłane | Odpowiedź 200 (JSON) | Co się zmienia w interfejsie |
 |---|---|---|---|---|
-| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L114)) |
-| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L139)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
+| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L117)) |
+| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L142)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
 | Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L41)) |
 | Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Saved spots” na profilu ([bookmarks.js](public/js/bookmarks.js#L26)) |
 
@@ -775,32 +776,32 @@ Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, da
 ### Elastyczne układy
 
 - **Siatki dopasowujące liczbę kolumn do szerokości** (`grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr))`). Liczba kolumn wynika z miejsca, bez media query:
-  - kafelki spotów ([components.css](public/css/components.css#L354));
+  - kafelki spotów ([components.css](public/css/components.css#L363));
   - kafelki informacji o spocie ([pages.css](public/css/pages.css#L324));
-  - zdjęcia do moderacji ([pages.css](public/css/pages.css#L1023)).
+  - zdjęcia do moderacji ([pages.css](public/css/pages.css#L1040)).
 
   `min(100%, …)` sprawia, że na wąskim ekranie kolumna nigdy nie jest szersza od kontenera.
-- **Flexbox z zawijaniem** (`flex-wrap`): nagłówek ([layout.css](public/css/layout.css#L53)), akcje, pigułki kategorii, paginacja, statystyki profilu.
+- **Flexbox z zawijaniem** (`flex-wrap`): nagłówek ([layout.css](public/css/layout.css#L71)), akcje, pigułki kategorii, paginacja, statystyki profilu.
 - **Kontener strony:** `width: calc(100% - 2rem)` i `max-width: 76rem` ([layout.css](public/css/layout.css#L8)), czyli 16 px marginesu na telefonie i ograniczona szerokość tekstu na dużym ekranie.
 - **Płynne rozmiary `clamp()`:**
-  - tytuły ([tokens.css](public/css/tokens.css#L77));
+  - tytuły ([tokens.css](public/css/tokens.css#L78));
   - wewnętrzne marginesy kart i okien;
   - wysokość mapy (`min(52vh, 520px)`) i galerii (`min(62vh, 40rem)`).
 - **Proporcje i kadrowanie:**
-  - `aspect-ratio: 1` dla kadrowania awatara ([pages.css](public/css/pages.css#L758));
+  - `aspect-ratio: 1` dla kadrowania awatara ([pages.css](public/css/pages.css#L775));
   - `object-fit: cover`/`contain` dla zdjęć;
   - `minmax(0, 1fr)` w siatkach, żeby długi tekst (np. adres e-mail) nie rozpychał kolumny.
-- **Mapy w osobnym kontekście nakładania** (`isolation: isolate`, [components.css](public/css/components.css#L1042)): pinezki nie przykrywają pływającego przycisku ani nagłówka.
+- **Mapy w osobnym kontekście nakładania** (`isolation: isolate`, [components.css](public/css/components.css#L1058)): pinezki nie przykrywają pływającego przycisku ani nagłówka.
 
 ### Media queries i ich uzasadnienie
 
 | Zapytanie | Gdzie | Co zmienia i dlaczego |
 |---|---|---|
-| `width < 48rem` | [layout.css](public/css/layout.css#L771), [components.css](public/css/components.css#L1078), [pages.css](public/css/pages.css#L1203) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
-| `width >= 48rem` | [layout.css](public/css/layout.css#L716), [pages.css](public/css/pages.css#L1190) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
-| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L744) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
-| `width < 30rem` | [layout.css](public/css/layout.css#L1007), [components.css](public/css/components.css#L1176), [pages.css](public/css/pages.css#L1347) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
-| `height < 30rem` | [layout.css](public/css/layout.css#L1048) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
+| `width < 48rem` | [layout.css](public/css/layout.css#L789), [components.css](public/css/components.css#L1111), [pages.css](public/css/pages.css#L1220) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
+| `width >= 48rem` | [layout.css](public/css/layout.css#L734), [pages.css](public/css/pages.css#L1207) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
+| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L762) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
+| `width < 30rem` | [layout.css](public/css/layout.css#L1030), [components.css](public/css/components.css#L1209), [pages.css](public/css/pages.css#L1364) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
+| `height < 30rem` | [layout.css](public/css/layout.css#L1071) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
 
 ### Weryfikacja responsywności
 
@@ -837,7 +838,7 @@ Motyw to atrybut `data-theme="light"` albo `data-theme="dark"` na elemencie `<ht
 ### Jak to działa
 
 1. **Skrypt w `<head>`** ([head.html.php](public/views/partials/head.html.php#L23)) stoi przed arkuszami stylów. Czyta zapisany wybór, a gdy go nie ma, pyta system przez `matchMedia('(prefers-color-scheme: dark)')`. Potem ustawia `data-theme`.
-2. **Tokeny CSS.** Blok `[data-theme="dark"]` w [tokens.css](public/css/tokens.css#L147) nadpisuje kolory, cienie i filtr mapy. Arkusze komponentów używają tylko tokenów, więc nie mają osobnych reguł dla motywów. Wyjątek to przełącznik, który w ciemnym motywie przesuwa kółko ([layout.css](public/css/layout.css#L550)). `color-scheme: dark` sprawia, że ciemne są także elementy rysowane przez przeglądarkę: paski przewijania, rozwijane listy i pola wyboru.
+2. **Tokeny CSS.** Blok `[data-theme="dark"]` w [tokens.css](public/css/tokens.css#L150) nadpisuje kolory, cienie i filtr mapy. Arkusze komponentów używają tylko tokenów, więc nie mają osobnych reguł dla motywów. Wyjątek to przełącznik, który w ciemnym motywie przesuwa kółko ([layout.css](public/css/layout.css#L568)). `color-scheme: dark` sprawia, że ciemne są także elementy rysowane przez przeglądarkę: paski przewijania, rozwijane listy i pola wyboru.
 3. **[theme.js](public/js/theme.js)** (moduł, po wczytaniu strony) obsługuje:
    - przełącznik: zmienia motyw, zapisuje wybór, ustawia `aria-pressed` i opis „Włącz jasny motyw” / „Włącz ciemny motyw”;
    - zmianę motywu systemu przy otwartej stronie, jeśli użytkownik niczego nie wybrał;
@@ -938,6 +939,98 @@ curl -s http://localhost:8080/login | docker compose exec -T php php -r 'preg_ma
   - W jasnym motywie zmieniły się tylko etykieta roli w nagłówku (białe tło), kolor aktywnego linku nawigacji i karta wyróżnionego spotu na telefonie.
   - W ciemnym motywie zmieniły się kolory marki zgodnie z tabelą kontrastu.
 - **Testy regresyjne** z poprzednich kryteriów na świeżych środowiskach: 12 zestawów (architektura, routing, obiektowość, PostgreSQL, schemat bazy, opisy spotów, formularze, obsługa błędów PHP, dane demonstracyjne, JavaScript, Fetch API w przeglądarce i na serwerze), 684 sprawdzenia, 0 błędów.
+
+## Dostępność (WCAG 2.2 AA)
+
+Celem jest poziom AA wytycznych WCAG 2.2. Raport Lighthouse uzupełniają własne testy klawiatury i kontrastu, bo narzędzie automatyczne wykrywa tylko część problemów.
+
+### Raport Lighthouse
+
+- **Data:** 05.12.2026.
+- **Narzędzie:** Lighthouse 12.2.1, kategoria Accessibility, w Chromium 156.
+- **Zakres:** 13 stron jako gość, użytkownik, moderator i administrator, na danych demonstracyjnych. Każda strona w 4 wariantach: telefon i komputer, jasny i ciemny motyw. Razem 52 pomiary.
+
+| Strona | Przed zmianami | Po zmianach |
+|---|---|---|
+| Explore | 96 | 100 |
+| Szczegóły spotu | 97 (jasny motyw), 100 (ciemny) | 100 |
+| Strona główna, logowanie, rejestracja, dodawanie i edycja spotu, profil, profil publiczny, powiadomienia, panel moderatora i jego zgłoszenia, panel administratora | 100 | 100 |
+
+Wynik 100 przed zmianami nie oznaczał braku uwag. Na każdej stronie po zalogowaniu Lighthouse zgłaszał nazwę dzwonka powiadomień (audyt `label-content-name-mismatch`, który nie wpływa na wynik). Po zmianach żadna z 52 stron nie ma niezaliczonego audytu.
+
+| | Przed | Po |
+|---|---|---|
+| Explore | <img src="docs/accessibility/lighthouse-explore-before.jpg" alt="Raport Lighthouse dla Explore przed zmianami: 96 punktów, za małe cele dotykowe" width="380"> | <img src="docs/accessibility/lighthouse-explore-after.jpg" alt="Raport Lighthouse dla Explore po zmianach: 100 punktów" width="380"> |
+| Szczegóły spotu | <img src="docs/accessibility/lighthouse-spot-details-before.jpg" alt="Raport Lighthouse dla szczegółów spotu przed zmianami: 97 punktów, link odróżniony tylko kolorem" width="380"> | <img src="docs/accessibility/lighthouse-spot-details-after.jpg" alt="Raport Lighthouse dla szczegółów spotu po zmianach: 100 punktów" width="380"> |
+
+Lighthouse wymienia też 10 punktów do ręcznego sprawdzenia, m.in. obsługę klawiaturą, logiczną kolejność fokusu, brak pułapek fokusu i punkty orientacyjne (landmarks). Sprawdzają je własne testy opisane w [Weryfikacji dostępności](#weryfikacja-dostępności). Strona błędu 404 nie ma wyniku, bo Lighthouse nie mierzy stron zwracających kod błędu HTTP. Ją też sprawdzają własne testy.
+
+Pomiar można powtórzyć w Chrome: DevTools → Lighthouse → kategoria Accessibility. Na stronach dostępnych po zalogowaniu trzeba się najpierw zalogować i w ustawieniach Lighthouse odznaczyć „Clear storage”. Inaczej narzędzie usunie sesję i zmierzy stronę logowania.
+
+### Naprawione problemy
+
+| Problem | WCAG | Poprawka |
+|---|---|---|
+| Lokalizację nowego spotu wskazywało się tylko kliknięciem w mapę (pola współrzędnych były ukryte), więc bez myszy nie dało się dodać spotu | 2.1.1 | Widoczne pola szerokości i długości geograficznej, zsynchronizowane z pinezką. Na mapie z fokusem strzałki przesuwają widok, a Enter stawia pinezkę na środku (zaznaczonym celownikiem) |
+| Proponowaną lokalizację w zgłoszeniu i środek promienia w filtrach dało się wskazać tylko myszą | 2.1.1 | Enter na mapie, w zgłoszeniu także pola współrzędnych. Przycisk „Wybierz punkt na mapie” naciśnięty z klawiatury zamyka panel i przenosi fokus na mapę |
+| Podgląd zdjęcia na stronie spotu otwierało tylko kliknięcie | 2.1.1 | Zdjęcie jest przyciskiem. Jego opis („Zdjęcie 2 z 5: …”) zmienia się razem ze zdjęciem |
+| Kadr awatara przesuwało się tylko przeciąganiem | 2.1.1, 2.5.7 | Strzałki na podglądzie (z Shift szybciej). Kliknięcie bez przeciągania ustawia środek kadru |
+| Nie było sposobu na pominięcie nagłówka | 2.4.1 | Link „Przejdź do treści”, widoczny po pierwszym naciśnięciu Tab |
+| Obrys fokusu w jasnym motywie miał kontrast 2,38:1 | 1.4.11 | Obrys w kolorze marki (5,17:1 na białym tle). Ten sam styl dostały mapy, pinezki, miniatury w panelu moderacji i podgląd awatara |
+| Na telefonie element z fokusem chował się pod dolną nawigacją (54 przypadki na 12 wariantach stron), a pinezka z fokusem pod sąsiednimi | 2.4.11 | `scroll-padding` od przypiętego nagłówka i dolnej nawigacji. Pinezka z fokusem wysuwa się nad inne |
+| Wszystkie pinezki miały nazwę „Marker” | 4.1.2 | Nazwa spotu albo opis, np. „Proponowana lokalizacja” |
+| Nazwa dzwonka (`aria-label`) nie obejmowała widocznej liczby powiadomień | 2.5.3 | Nazwa z ukrytego tekstu: „Powiadomienia 3 nieprzeczytane” |
+| Link do autora zdjęcia różnił się od tekstu tylko kolorem | 1.4.1 | Podkreślenie |
+| Etykiety kategorii (linki) miały 15 px wysokości. W Explore nakładające się pinezki były za małymi celami | 2.5.8 | Etykiety mają co najmniej 24 px. Pinezka w Explore prowadzi do tego samego spotu co karta pod mapą (wyjątek „równoważna kontrolka”), więc wypadła z kolejności Tab i nie dubluje kart |
+| Menu powiadomień i panel filtrów nie zamykały się klawiszem Escape | dobra praktyka | Escape zamyka menu i oddaje fokus jego przyciskowi |
+| Animacje mimo systemowego ograniczenia ruchu | 2.3.3 (AAA) | Przy `prefers-reduced-motion` przejścia stanów i mapa działają bez animacji |
+
+### Jak spełnione są wymagania
+
+- **Obsługa klawiaturą:**
+  - każdy element da się osiągnąć klawiszem Tab i nigdzie fokus nie utyka (wyjątek to pinezki w Explore, które dublują karty spotów, patrz tabela wyżej);
+  - okna `<dialog>` przenoszą fokus do środka, zamykają się klawiszem Escape i oddają fokus przyciskowi, który je otworzył;
+  - mapy przesuwa się strzałkami i przybliża klawiszami + i −, a na mapach wyboru lokalizacji Enter ustawia punkt na środku widoku;
+  - miniatury w panelu moderacji otwierają podgląd klawiszem Enter i spacją.
+- **Widoczny fokus:** `:focus-visible` rysuje obrys 3 px w kolorze marki, z kontrastem co najmniej 3:1 w obu motywach. `scroll-padding` nie pozwala, żeby element z fokusem schował się pod przypiętym nagłówkiem lub dolną nawigacją.
+- **Alternatywy obrazów:**
+  - każdy `<img>` ma `alt`;
+  - zdjęcia spotu opisuje tytuł i numer zdjęcia;
+  - awatar stojący obok nazwy użytkownika ma pusty `alt`, a ikony SVG mają `aria-hidden`;
+  - zdjęcia na kafelkach są tłem CSS obok tytułu;
+  - mapy są regionami z nazwą, a pokazana na nich lokalizacja jest też tekstem (współrzędne).
+- **Etykiety formularzy:** każde pole ma `<label>`, grupy pól `fieldset` z `legend`. Błędy mają `aria-invalid` i `aria-describedby` (patrz [Walidacja po stronie klienta](#walidacja-po-stronie-klienta)). Logowanie i rejestracja mają `autocomplete`.
+- **Kontrast:** tekst ma co najmniej 4,5:1 (duży 3:1) w obu motywach (patrz [Kontrast w obu motywach](#kontrast-w-obu-motywach)). Obrys fokusu i elementy interfejsu mają co najmniej 3:1.
+- **Pozostałe:**
+  - atrybut `lang` i opisowe tytuły stron;
+  - jeden `<main>` i nagłówki bez przeskoków poziomów;
+  - komunikaty o stanie w `role="status"` i `role="alert"`;
+  - strona działa przy szerokości 320 px (patrz [Responsywność](#responsywność)).
+
+### Znane ograniczenia
+
+- Część napisów jest po angielsku na stronach z `lang="pl"` (WCAG 3.1.2). Poprawią to tłumaczenia interfejsu.
+- Kafelki mapy to obraz bez opisu tekstowego. Mapa uzupełnia listę spotów, która podaje te same informacje (tytuł, współrzędne).
+- W oknie `<dialog>` po ostatnim elemencie klawisz Tab przechodzi do paska przeglądarki. To standardowe zachowanie przeglądarki; strona pod oknem pozostaje wtedy nieaktywna.
+
+### Weryfikacja dostępności
+
+- **Lighthouse:** 52 pomiary, wszystkie po 100 punktów, bez niezaliczonych audytów. Przed zmianami: Explore 96, szczegóły spotu 97.
+- **Test klawiatury i struktury** (własny skrypt w Chrome), 17 stron na telefonie i komputerze:
+  - każdy element jest osiągalny klawiszem Tab, ma widoczny wskaźnik fokusu i nie jest zasłonięty: 0 problemów (przed zmianami 54 zasłonięte elementy);
+  - link „Przejdź do treści” jest na każdej stronie z nagłówkiem (przed zmianami nie było go nigdzie);
+  - wszystkie obrazy mają `alt`, pola mają etykiety, identyfikatory są unikalne, a odwołania `aria-*` wskazują istniejące elementy;
+  - celami mniejszymi niż 24 px zostały tylko linki stojące osobno (np. „Back to SpotScout”, atrybucja Leaflet), objęte wyjątkiem odstępu z WCAG 2.5.8.
+- **Test zachowań:** 37 sprawdzeń, wszystkie spełnione. Obejmuje:
+  - dodanie spotu w całości bez myszy;
+  - zgłoszenie lokalizacji i filtr promienia z klawiatury;
+  - podgląd zdjęcia oraz kadr awatara strzałkami i kliknięciem;
+  - Escape w menu, kolor fokusu, nazwy pinezek, cele 24 px i ograniczenie ruchu.
+- **Test okien dialogowych:** fokus przechodzi do okna, Escape je zamyka, fokus wraca na przycisk.
+- **Audyt kontrastu** (opis w sekcji [Motyw jasny i ciemny](#weryfikacja-motywu)): 4508 tekstów oraz 352 przyciski i linki po najechaniu kursorem, w obu motywach, na komputerze i telefonie: 0 problemów.
+- **Walidator W3C** (CSS i 15 stron HTML) i **kontrola designu** (25 reguł): bez błędów.
+- **Regresja wizualna:** zrzuty 19 stron w 4 wariantach i 7 stanów interfejsu. Zmieniły się tylko opisane miejsca: pola współrzędnych, wyższe etykiety kategorii, zdjęcie galerii w przycisku i kolor obrysu fokusu.
+- **Testy regresyjne:** 12 zestawów (architektura, routing, obiektowość, PostgreSQL, schemat bazy, opisy spotów, formularze, obsługa błędów PHP, dane demonstracyjne, JavaScript, Fetch API w przeglądarce i na serwerze), 685 sprawdzeń, 0 błędów.
 
 ## Baza danych PostgreSQL
 
