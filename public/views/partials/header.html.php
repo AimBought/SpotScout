@@ -48,33 +48,35 @@ declare(strict_types=1);
         </form>
         <?php endif; ?>
 
+        <?php if ($currentUser !== null): ?>
+        <?php // Dzwonek stoi poza menu komputerowym, więc powiadomienia działają także na telefonie. ?>
+        <details class="notification-menu" data-unread-url="/notifications/unread">
+            <summary class="notification-trigger" aria-label="Powiadomienia" title="Powiadomienia">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+                <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span>
+            </summary>
+            <div class="notification-popover">
+                <h2>Powiadomienia</h2>
+                <p class="notification-loading" data-notification-loading role="status" hidden>Ładowanie powiadomień…</p>
+                <p class="notification-error" data-notification-error role="alert" hidden></p>
+                <div data-notification-items aria-live="polite">
+                    <?php if ($unreadNotifications === []): ?><p class="notification-empty">Brak nowych powiadomień.</p>
+                    <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><div class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></div><?php endforeach; ?><?php endif; ?>
+                </div>
+                <form action="/notifications/read" method="post" data-notification-read-form <?= $unreadNotifications === [] ? 'hidden' : '' ?>>
+                    <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
+                    <div data-notification-read-ids><?php foreach ($unreadNotifications as $notification): ?><input type="hidden" name="notification_ids[]" value="<?= $notification->getId() ?>"><?php endforeach; ?></div>
+                    <button class="btn btn-outline notification-mark-read" type="submit">Oznacz jako przeczytane</button>
+                </form>
+                <a class="notification-all-link" href="/notifications">Zobacz wszystkie powiadomienia</a>
+            </div>
+        </details>
+        <?php endif; ?>
+
         <nav class="desktop-nav" aria-label="Main navigation">
             <ul class="nav-list">
                 <?php if ($currentUser !== null): ?>
-                    <li>
-                        <details class="notification-menu" data-unread-url="/notifications/unread">
-                            <summary class="notification-trigger" aria-label="Powiadomienia" title="Powiadomienia">
-                                <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-                                <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span>
-                            </summary>
-                            <div class="notification-popover">
-                                <h2>Powiadomienia</h2>
-                                <p class="notification-loading" data-notification-loading role="status" hidden>Ładowanie powiadomień…</p>
-                                <p class="notification-error" data-notification-error role="alert" hidden></p>
-                                <div data-notification-items aria-live="polite">
-                                    <?php if ($unreadNotifications === []): ?><p class="notification-empty">Brak nowych powiadomień.</p>
-                                    <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><div class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></div><?php endforeach; ?><?php endif; ?>
-                                </div>
-                                <form action="/notifications/read" method="post" data-notification-read-form <?= $unreadNotifications === [] ? 'hidden' : '' ?>>
-                                    <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
-                                    <div data-notification-read-ids><?php foreach ($unreadNotifications as $notification): ?><input type="hidden" name="notification_ids[]" value="<?= $notification->getId() ?>"><?php endforeach; ?></div>
-                                    <button class="btn btn-outline notification-mark-read" type="submit">Oznacz jako przeczytane</button>
-                                </form>
-                                <a class="notification-all-link" href="/notifications">Zobacz wszystkie powiadomienia</a>
-                            </div>
-                        </details>
-                    </li>
                     <li><a href="/spot/add" class="btn btn-primary">+ New Spot</a></li>
                     <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if (in_array($currentUser->getRole(), ['moderator', 'admin'], true)): ?><span class="role-badge"><?= $currentUser->getRole() === 'admin' ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
                     <li>

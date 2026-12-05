@@ -373,8 +373,16 @@ main.page {
 
 /* ---------- Menu powiadomień ---------- */
 
+/* Dzwonek jest widoczny na każdej szerokości: na telefonie obok przełącznika motywu,
+   na komputerze przed menu z przyciskami. */
 .notification-menu {
   position: relative;
+  order: 2;
+  margin-left: auto;
+}
+
+.notification-menu ~ .theme-toggle {
+  margin-left: 0;
 }
 
 .site-header:has(.notification-menu[open]) {
@@ -713,8 +721,16 @@ main.page {
     margin: 0 var(--space-8);
   }
 
+  .notification-menu,
   .desktop-nav {
     order: 3;
+  }
+
+  .notification-menu {
+    margin-left: 0;
+  }
+
+  .desktop-nav {
     display: block;
   }
 
@@ -780,6 +796,19 @@ main.page {
 
   .theme-toggle {
     flex: 0 0 auto;
+  }
+
+  /* Lista powiadomień na całą szerokość pod nagłówkiem (kontenerem jest .site-header). */
+  .notification-menu {
+    position: static;
+  }
+
+  .notification-popover {
+    top: 100%;
+    right: var(--space-4);
+    left: var(--space-4);
+    width: auto;
+    margin-top: var(--space-2);
   }
 
   .mobile-bottom-nav {
@@ -1007,5 +1036,43 @@ main.page {
   .filter-location-clear,
   .filter-location-status {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Niskie ekrany (poniżej 30rem wysokości, np. telefon w poziomie) ---------- */
+
+/* Przypięty nagłówek i dolna nawigacja zajmowałyby tu ponad 40% wysokości:
+   nagłówek przewija się razem ze stroną, a dolna nawigacja pokazuje same ikony. */
+@media (height < 30rem) {
+  .site-header {
+    position: absolute;
+  }
+
+  body {
+    padding-bottom: calc(var(--size-bottom-nav-compact) + var(--safe-area-bottom));
+  }
+
+  .mobile-bottom-nav {
+    padding-block: var(--space-1) calc(var(--space-1) + var(--safe-area-bottom));
+  }
+
+  .mobile-nav-item {
+    min-height: var(--size-control-sm);
+  }
+
+  /* Podpisy zostają dla czytników ekranu, znikają tylko z widoku. */
+  .mobile-nav-item span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mobile-nav-add {
+    top: 0;
+    min-height: var(--size-control-sm);
+    border-width: 0;
   }
 }
