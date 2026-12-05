@@ -82,6 +82,7 @@ final class SecurityController extends AppController
             'errors' => $errors,
             'submitted' => ['email' => $email ?? ''],
             'next' => $next,
+            'sessionExpiredNotice' => $this->session->pullExpiredNotice(),
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
             'registrationMailStatus' => ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true)
