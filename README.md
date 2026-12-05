@@ -262,7 +262,7 @@ Powtarzające się części stron są wydzielone do wspólnych szablonów w [pub
 | Szablon | Zawartość | Gdzie |
 |---|---|---|
 | `head.html.php` | Meta, tytuł, skrypt motywu uruchamiany przed renderem (bez mignięcia jasnego tła), czcionka i 5 arkuszy stylów w stałej kolejności, a na stronach z mapą także Leaflet | Wszystkie widoki |
-| `header.html.php` | Logo, wyszukiwarka z filtrami, powiadomienia, menu konta, przełącznik motywu | Wszystkie widoki poza stroną błędu 500 |
+| `header.html.php` | Logo, wyszukiwarka z filtrami, dzwonek powiadomień (na każdej szerokości), menu konta, przełącznik motywu | Wszystkie widoki poza stroną błędu 500 |
 | `mobile-nav.html.php` | Dolna nawigacja na telefonach: Explore, Dodaj i Profil po zalogowaniu, logowanie i rejestracja dla gościa | Strony aplikacji |
 | `site-footer.html.php` | Stopka | Strony aplikacji |
 | `featured-spot-panel.html.php` | Panel z najwyżej ocenianym spotem | Strona startowa, logowanie, rejestracja |
@@ -678,9 +678,10 @@ Grubości (`--font-weight-*`: 400, 500, 600, 700, 800), interlinie (1,2 / 1,4 / 
 | Szerokość | Co się zmienia |
 |---|---|
 | poniżej 30rem (480 px) | wąskie telefony: 2 kolumny kategorii w filtrach, węższe marginesy kafelków, nagłówek publicznego profilu w jednej kolumnie |
-| poniżej 48rem (768 px) | telefony: dolna nawigacja zamiast menu w nagłówku, wyszukiwarka w drugim wierszu, zdjęcie wyróżnionego spotu nad formularzem logowania, jednokolumnowe akcje moderacji |
+| poniżej 48rem (768 px) | telefony: dolna nawigacja zamiast menu w nagłówku (dzwonek powiadomień zostaje w nagłówku), tabela użytkowników jako karty, zakładki paneli w dwóch kolumnach, wyszukiwarka w drugim wierszu, zdjęcie wyróżnionego spotu nad formularzem logowania, jednokolumnowe akcje moderacji |
 | 48–70rem | węższy komputer: nawigacja w drugim wierszu nagłówka |
 | od 70rem (1120 px) | cały nagłówek w jednym wierszu |
+| wysokość poniżej 30rem (np. telefon w poziomie) | nagłówek przewija się ze stroną, a dolna nawigacja pokazuje same ikony (patrz [Responsywność](#responsywność)) |
 
 ### Komponenty
 
@@ -739,6 +740,93 @@ Zmiany widoczne po ujednoliceniu:
 - komunikaty w kolorach statusów;
 - ciemniejsze tła przycisków usuwania w ciemnym motywie;
 - strona powitalna mieści się na ekranie bez przewijania.
+
+## Responsywność
+
+Style są pisane od telefonu w górę (mobile first). Bazowe reguły opisują wąski ekran, a media queries dokładają zmiany dla szerszych ekranów. Układy rozciągają się płynnie między punktami łamania, więc nie są dopasowane do kilku konkretnych urządzeń.
+
+### Widoki na telefonie, tablecie i komputerze
+
+| Widok | Telefon (poniżej 768 px) | Tablet (768–1119 px) | Komputer (od 1120 px) |
+|---|---|---|---|
+| Explore | wyszukiwarka w drugim wierszu nagłówka, mapa na całą szerokość, kafelki w jednej kolumnie, dolna nawigacja z przyciskiem „Dodaj” | 2–3 kolumny kafelków (zależnie od szerokości), menu konta w drugim wierszu nagłówka, pływający przycisk „Dodaj spot” | 3 kolumny kafelków, cały nagłówek w jednym wierszu, wyższa mapa |
+| Szczegóły spotu | przyciski akcji nad tytułem, galeria z wąskimi strzałkami, kafelki informacji jeden pod drugim, formularz zdjęć na całą szerokość | kafelki informacji w 3 kolumnach, przyciski akcji w rogu zdjęcia | jak na tablecie, większa galeria |
+| Dodawanie i edycja spotu | pola i mapa na całą szerokość, pigułki kategorii zawijają się | formularz o stałej szerokości na środku | jak na tablecie |
+| Profil | awatar nad danymi, przycisk wylogowania w karcie profilu, kafelki w jednej kolumnie | 2–3 kolumny kafelków | 3 kolumny kafelków |
+| Panel administratora i moderatora | zakładki w dwóch kolumnach, użytkownicy jako karty z podpisanymi polami, akcje moderacji jedna pod drugą | tabela użytkowników, mapa obok zdjęć oczekującego spotu | jak na tablecie |
+| Logowanie, rejestracja, strona główna | zdjęcie wyróżnionego spotu jako pasek nad formularzem | dwie kolumny: formularz i zdjęcie | jak na tablecie |
+
+Na każdej szerokości dostępne są wszystkie funkcje. Na telefonie dzwonek powiadomień jest w nagłówku obok przełącznika motywu, a lista powiadomień otwiera się na całą szerokość pod nagłówkiem. Wylogowanie i przejście do panelu są w karcie profilu.
+
+### Zrzuty ekranu
+
+| Widok | Telefon (390 px) | Tablet (820 px) | Komputer (1440 px) |
+|---|---|---|---|
+| Explore | <img src="docs/screenshots/explore-phone.jpg" alt="Explore na telefonie" width="160"> | <img src="docs/screenshots/explore-tablet.jpg" alt="Explore na tablecie" width="220"> | <img src="docs/screenshots/explore-desktop.jpg" alt="Explore na komputerze" width="320"> |
+| Szczegóły spotu | <img src="docs/screenshots/spot-details-phone.jpg" alt="Szczegóły spotu na telefonie" width="160"> | <img src="docs/screenshots/spot-details-tablet.jpg" alt="Szczegóły spotu na tablecie" width="220"> | <img src="docs/screenshots/spot-details-desktop.jpg" alt="Szczegóły spotu na komputerze" width="320"> |
+| Dodawanie spotu | <img src="docs/screenshots/add-spot-phone.jpg" alt="Dodawanie spotu na telefonie" width="160"> | <img src="docs/screenshots/add-spot-tablet.jpg" alt="Dodawanie spotu na tablecie" width="220"> | <img src="docs/screenshots/add-spot-desktop.jpg" alt="Dodawanie spotu na komputerze" width="320"> |
+| Profil | <img src="docs/screenshots/profile-phone.jpg" alt="Profil na telefonie" width="160"> | <img src="docs/screenshots/profile-tablet.jpg" alt="Profil na tablecie" width="220"> | <img src="docs/screenshots/profile-desktop.jpg" alt="Profil na komputerze" width="320"> |
+| Panel moderatora | <img src="docs/screenshots/moderation-phone.jpg" alt="Panel moderatora na telefonie" width="160"> | <img src="docs/screenshots/moderation-tablet.jpg" alt="Panel moderatora na tablecie" width="220"> | <img src="docs/screenshots/moderation-desktop.jpg" alt="Panel moderatora na komputerze" width="320"> |
+
+Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, dane demonstracyjne, jasny motyw.
+
+### Elastyczne układy
+
+- **Siatki dopasowujące liczbę kolumn do szerokości** (`grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr))`). Liczba kolumn wynika z miejsca, bez media query:
+  - kafelki spotów ([components.css](public/css/components.css#L352));
+  - kafelki informacji o spocie ([pages.css](public/css/pages.css#L324));
+  - zdjęcia do moderacji ([pages.css](public/css/pages.css#L1023)).
+
+  `min(100%, …)` sprawia, że na wąskim ekranie kolumna nigdy nie jest szersza od kontenera.
+- **Flexbox z zawijaniem** (`flex-wrap`): nagłówek ([layout.css](public/css/layout.css#L53)), akcje, pigułki kategorii, paginacja, statystyki profilu.
+- **Kontener strony:** `width: calc(100% - 2rem)` i `max-width: 76rem` ([layout.css](public/css/layout.css#L8)), czyli 16 px marginesu na telefonie i ograniczona szerokość tekstu na dużym ekranie.
+- **Płynne rozmiary `clamp()`:**
+  - tytuły ([tokens.css](public/css/tokens.css#L68));
+  - wewnętrzne marginesy kart i okien;
+  - wysokość mapy (`min(52vh, 520px)`) i galerii (`min(62vh, 40rem)`).
+- **Proporcje i kadrowanie:**
+  - `aspect-ratio: 1` dla kadrowania awatara ([pages.css](public/css/pages.css#L758));
+  - `object-fit: cover`/`contain` dla zdjęć;
+  - `minmax(0, 1fr)` w siatkach, żeby długi tekst (np. adres e-mail) nie rozpychał kolumny.
+- **Mapy w osobnym kontekście nakładania** (`isolation: isolate`, [components.css](public/css/components.css#L1040)): pinezki nie przykrywają pływającego przycisku ani nagłówka.
+
+### Media queries i ich uzasadnienie
+
+| Zapytanie | Gdzie | Co zmienia i dlaczego |
+|---|---|---|
+| `width < 48rem` | [layout.css](public/css/layout.css#L771), [components.css](public/css/components.css#L1062), [pages.css](public/css/pages.css#L1203) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
+| `width >= 48rem` | [layout.css](public/css/layout.css#L716), [pages.css](public/css/pages.css#L1190) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
+| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L744) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
+| `width < 30rem` | [layout.css](public/css/layout.css#L1005), [components.css](public/css/components.css#L1160), [pages.css](public/css/pages.css#L1338) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
+| `height < 30rem` | [layout.css](public/css/layout.css#L1046) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
+
+### Weryfikacja responsywności
+
+Automatyczny audyt w Chrome przechodzi:
+
+- 18 stron jako gość, użytkownik, moderator i administrator;
+- 13 szerokości (320, 360, 390, 414, 480, 600, 768, 820, 1024, 1180, 1280, 1440 i 1920 px);
+- 2 telefony w poziomie (667×375 i 844×390).
+
+Na każdej stronie sprawdza:
+
+- czy strona przewija się w bok;
+- czy któryś element wystaje poza ekran;
+- czy teksty, przyciski i pola na siebie nachodzą (z wyjątkiem licznika na ikonie dzwonka);
+- czy tekst jest ucięty;
+- czy wewnątrz strony są paski przewijane w bok;
+- czy dolna nawigacja zasłania stopkę;
+- czy lista powiadomień mieści się na ekranie;
+- czy pływający przycisk „Dodaj spot” jest zawsze na wierzchu;
+- czy na niskim ekranie nagłówek nie jest przypięty.
+
+Wynik: 270 kombinacji, 0 problemów. Przed poprawkami było ich 5:
+
+1. `/admin` przewijał się w bok przy 320–480 px, bo ukryte etykiety list ról w tabeli wychodziły poza jej przewijany kontener.
+2. Zakładki paneli i tabela użytkowników przewijały się w bok.
+3. Przy 320 px długa etykieta kategorii nachodziła na przycisk upvote.
+4. Na telefonie nie było dostępu do powiadomień.
+5. Na tablecie pinezki mapy przykrywały przycisk „Dodaj spot”.
 
 ## Baza danych PostgreSQL
 

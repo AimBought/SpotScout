@@ -6,6 +6,8 @@
  *   30rem (480 px)  – wąskie telefony,
  *   48rem (768 px)  – granica telefon / tablet i komputer (nagłówek, dolna nawigacja, układy),
  *   70rem (1120 px) – szeroki nagłówek z nawigacją w jednym wierszu.
+ * Wysokość: poniżej 30rem (480 px, np. telefon w poziomie) nagłówek nie jest przypięty,
+ * a dolna nawigacja pokazuje same ikony, żeby zostawić miejsce na treść.
  */
 
 :root {
@@ -95,6 +97,7 @@
   --size-control-sm: 2.5rem;
   --size-icon: 1.25rem;
   --size-bottom-nav: 5.25rem;  /* miejsce zajmowane przez dolną nawigację na telefonach */
+  --size-bottom-nav-compact: 3.75rem;  /* dolna nawigacja bez podpisów na niskim ekranie */
   --page-max-width: 76rem;
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);  /* wcięcie ekranu iPhone pod dolną nawigacją */
 

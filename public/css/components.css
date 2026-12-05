@@ -231,6 +231,10 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.spot-card-visual .badge {
+  overflow-wrap: anywhere;
+}
+
 .spot-card-visual .badge,
 .spot-hero-banner .badge {
   border-color: transparent;
@@ -509,6 +513,17 @@
   top: var(--space-3);
   right: calc(var(--space-3) + var(--size-control) + var(--space-2));
   z-index: var(--z-card-actions);
+}
+
+/* Etykiety kategorii kończą się przed przyciskami w prawym górnym rogu (dwa w Explore,
+   jeden na listach profilu) i w razie potrzeby łamią się do nowej linii. */
+.spot-card--explore .spot-card-visual .tag-list {
+  max-width: calc(100% - var(--size-control) - var(--size-control) - var(--space-3));
+}
+
+.spot-card--owner .spot-card-visual .tag-list,
+.spot-card--saved .spot-card-visual .tag-list {
+  max-width: calc(100% - var(--size-control) - var(--space-1));
 }
 
 /* ---------- Komunikaty ---------- */
@@ -940,9 +955,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
-  overflow-x: auto;
   border-bottom: 1px solid var(--color-border);
-  scrollbar-width: thin;
 }
 
 .admin-tab {
@@ -963,7 +976,10 @@
 
 /* ---------- Tabela ---------- */
 
+/* position: relative zatrzymuje w kontenerze także elementy pozycjonowane absolutnie
+   (np. ukryte etykiety .sr-only), które inaczej poszerzałyby całą stronę. */
 .admin-table-wrap {
+  position: relative;
   max-width: 100%;
   padding: 0;
   overflow-x: auto;
@@ -1019,6 +1035,12 @@
 
 /* ---------- Mapy Leaflet ---------- */
 
+/* Własny kontekst nakładania: warstwy mapy (pinezki mają z-index 600) zostają wewnątrz mapy
+   i nie przykrywają pływającego przycisku „Dodaj spot” ani nagłówka. */
+.leaflet-container {
+  isolation: isolate;
+}
+
 /* Przyciski powiększenia pod pływającym nagłówkiem strony */
 .leaflet-container .leaflet-top,
 .leaflet-container .leaflet-bottom {
@@ -1046,15 +1068,70 @@
     padding: 0;
   }
 
+  /* Zakładki w dwóch kolumnach zamiast paska przewijanego w bok */
   .admin-tabs {
-    flex-wrap: nowrap;
-    gap: var(--space-1);
-    overscroll-behavior-x: contain;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
   }
 
   .admin-tab {
-    flex: 0 0 auto;
-    padding: var(--space-3);
+    justify-content: center;
+    padding: var(--space-3) var(--space-2);
+    text-align: center;
+    white-space: normal;
+  }
+
+  .admin-tab:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* Tabela jako lista kart: każdy wiersz to karta z podpisanymi polami (data-label) */
+  .admin-table,
+  .admin-table tbody,
+  .admin-table td {
+    display: block;
+  }
+
+  .admin-table {
+    min-width: 0;
+  }
+
+  .admin-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-table tr {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .admin-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-table td {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .admin-table td::before {
+    content: attr(data-label);
+    color: var(--color-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-wide);
+    text-transform: uppercase;
   }
 
   .admin-role-form {
@@ -1077,10 +1154,6 @@
   .pending-image-lightbox {
     grid-template-columns: var(--size-control) minmax(0, 1fr) var(--size-control);
     gap: var(--space-2);
-  }
-
-  .leaflet-container {
-    isolation: isolate;
   }
 }
 
