@@ -330,7 +330,7 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Błąd po stronie klienta | nieistniejący adres, brak uprawnień, zły identyfikator | Kontroler albo router rzuca `HttpException`, a [DefaultController::error()](src/controllers/DefaultController.php#L54) pokazuje stronę błędu 400–409 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd danych w formularzu | zajęty e-mail, za krótkie hasło, zły plik | Kontroler przechwytuje wyjątek domenowy (`DomainException`, `RuntimeException`) i pokazuje komunikat przy polu |
 | Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L33) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
-| Podrobione ciasteczko sesji | niedozwolone znaki w `PHPSESSID` | [UserSession](src/services/UserSession.php#L45) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
+| Podrobione ciasteczko sesji | niedozwolone znaki w `spotscout_session` | [UserSession](src/services/UserSession.php#L76) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
@@ -579,8 +579,8 @@ Przykłady do sprawdzenia (ciasteczko sesji z przeglądarki, token CSRF z formul
 
 ```bash
 curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread           # 401 jako JSON bez sesji
-curl -i -H "Accept: application/json" -b "PHPSESSID=…" -d "_csrf_token=…" http://localhost:8080/spot/bookmark/4
-curl -i -H "Accept: application/json" -b "PHPSESSID=…" -d "_csrf_token=zly" http://localhost:8080/spot/upvote/4  # 403 jako JSON
+curl -i -H "Accept: application/json" -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/spot/bookmark/4
+curl -i -H "Accept: application/json" -b "spotscout_session=…" -d "_csrf_token=zly" http://localhost:8080/spot/upvote/4  # 403 jako JSON
 ```
 
 ### Weryfikacja Fetch API
@@ -1728,8 +1728,8 @@ sequenceDiagram
 | Ten sam czas odpowiedzi | Dla nieznanego konta `password_hash()` o tym samym koszcie co sprawdzenie hasła, więc po czasie nie da się poznać, czy konto istnieje | [Authenticator::authenticate()](src/services/Authenticator.php#L29) |
 | Aktualne hashe | `password_needs_rehash()` po udanym logowaniu. Gdy PHP zmieni domyślny algorytm albo koszt (np. PHP 8.4 podnosi koszt bcrypt z 10 do 12), hash zapisze się ponownie | [UserCredentials::needsRehash()](src/models/UserCredentials.php#L29) |
 | CSRF | Token w formularzu porównywany przez `hash_equals()`. Zły albo brakujący token daje 403 | [UserSession::isCsrfTokenValid()](src/services/UserSession.php) |
-| Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/services/UserSession.php#L32), [login()](src/services/UserSession.php#L58) |
-| Ciasteczko sesji | `HttpOnly`, `SameSite=Lax`, `Secure` przy HTTPS | [UserSession::start()](src/services/UserSession.php#L32) |
+| Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/services/UserSession.php#L54), [login()](src/services/UserSession.php#L95) |
+| Ciasteczko i czas sesji | `spotscout_session` (przez HTTPS `__Host-spotscout_session`) z `HttpOnly`, `SameSite=Lax`, `Secure` przy HTTPS. Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/services/UserSession.php#L54) |
 | Odtworzenie tożsamości | W sesji jest tylko identyfikator użytkownika. Dane i rola są wczytywane z bazy przy każdym żądaniu, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa. Strony chronione mają `Cache-Control: no-store` | [UserSession](src/services/UserSession.php), [AppController::requireLogin()](src/controllers/AppController.php) |
 | Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera | [UserSession::logout()](src/services/UserSession.php) |
 
@@ -1782,6 +1782,82 @@ Po żądaniu `POST` bez sesji (np. upvote po wylogowaniu w innej karcie) strona 
   Przed zmianą sam czas odpowiedzi pozwalał sprawdzić, czy konto o danym adresie istnieje.
 - **Walidator W3C:** 18 stron HTML, w tym logowanie z `next`, strona 401 i szczegóły spotu oglądane przez gościa: bez błędów.
 - **Testy regresyjne:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń) i test dostępności (37 sprawdzeń), 0 błędów.
+
+## Sesja użytkownika
+
+Sesję obsługuje wyłącznie [UserSession](src/services/UserSession.php): to jedyna klasa, która czyta i zapisuje `$_SESSION`. Sesja trzyma użytkownika zalogowanego między podstronami. Uprawnienia zawsze pochodzą z bazy danych, nigdy od klienta.
+
+### Cykl życia sesji
+
+| Moment | Co się dzieje |
+|---|---|
+| Każde żądanie | [start()](src/services/UserSession.php#L54) ustawia parametry ciasteczka i wznawia sesję. Gdy w sesji jest użytkownik, [expireIfNeeded()](src/services/UserSession.php#L171) sprawdza limity czasu i zapisuje czas żądania, a [refreshFromDatabase()](src/services/UserSession.php#L209) wczytuje z bazy dane i rolę |
+| Logowanie | [login()](src/services/UserSession.php#L95): nowy identyfikator sesji (`session_regenerate_id(true)`, stary jest usuwany), zapis `user_id` oraz czasów zalogowania i ostatniego żądania, nowy token CSRF |
+| 60 minut bez żądań | Zalogowanie wygasa: sesja dostaje nowy identyfikator i traci użytkownika oraz token CSRF. Strona chroniona odpowiada 401 z komunikatem „Sesja wygasła po 60 minutach bezczynności. Zaloguj się ponownie.” (dla Fetch ten sam komunikat w JSON), a formularz logowania pokazuje go raz |
+| 12 godzin od zalogowania | To samo, nawet przy ciągłej aktywności. Komunikat: „Sesja wygasła 12 godzin po zalogowaniu.” |
+| Wylogowanie | [logout()](src/services/UserSession.php#L108), tylko `POST /logout` z tokenem CSRF: czyści dane sesji, wygasza ciasteczko i niszczy sesję na serwerze |
+| Usunięcie konta | Przy następnym żądaniu `refreshFromDatabase()` nie znajduje użytkownika, więc usuwa go z sesji i nadaje nowy identyfikator |
+
+PHP sam usuwa stare pliki sesji tylko losowo (domyślnie przy 1% żądań) i nie sprawdza ich wieku przy odczycie. Dlatego limity czasu liczy aplikacja, a `session.gc_maxlifetime` jest ustawione na 60 minut, żeby PHP nie usunął aktywnej sesji wcześniej.
+
+W pliku sesji (na serwerze) są tylko: `user_id`, `logged_in_at`, `last_activity`, token CSRF i jednorazowe komunikaty. Nie ma tam roli, adresu e-mail ani hasła.
+
+### Ciasteczko i ustawienia PHP
+
+| Ustawienie | Wartość | Po co |
+|---|---|---|
+| Nazwa | `spotscout_session`, a przez HTTPS `__Host-spotscout_session` | Domyślne `PHPSESSID` zdradza technologię. Prefiks `__Host-` sprawia, że przeglądarka przyjmie ciasteczko tylko z `Secure`, `Path=/` i bez `Domain`, więc nie da się go podłożyć z innej subdomeny ani przez HTTP |
+| `HttpOnly` | tak | JavaScript (np. wstrzyknięty skrypt) nie odczyta identyfikatora sesji |
+| `SameSite` | `Lax` | Ciasteczko nie jest wysyłane przy żądaniach POST i Fetch wysyłanych z innych witryn, tylko przy zwykłym przejściu linkiem (GET). Tokeny CSRF dodatkowo chronią formularze |
+| `Secure` | przy HTTPS | Identyfikator nie przejdzie niezaszyfrowanym połączeniem. Lokalnie aplikacja działa przez HTTP, więc tam flagi nie ma |
+| `Path` / `Domain` | `/` / brak | Ciasteczko dla całej aplikacji, tylko dla tego hosta |
+| Czas życia ciasteczka | 0 (sesyjne) | Znika po zamknięciu przeglądarki |
+| `session.use_strict_mode` | 1 | PHP odrzuca identyfikator, którego sam nie utworzył (ochrona przed narzuceniem sesji) |
+| `session.use_only_cookies`, `session.use_trans_sid` | 1, 0 (domyślne) | Identyfikator tylko w ciasteczku, nigdy w adresie URL |
+| Długość identyfikatora | 32 znaki szesnastkowe, 128 bitów losowości (domyślne) | Nie da się go odgadnąć |
+| `session.cache_limiter` | `nocache` (domyślne) | Strony z sesją mają `Cache-Control: no-store`, więc po wylogowaniu przycisk Wstecz nie pokaże danych z pamięci podręcznej |
+
+Za odwrotnym proxy z HTTPS aplikacja musi dostać informację o HTTPS od serwera (`$_SERVER['HTTPS']`). Nagłówek `X-Forwarded-Proto` od klienta jest ignorowany.
+
+### Dane klienta nie są źródłem uprawnień
+
+| Co przysyła klient | Jak traktuje to aplikacja |
+|---|---|
+| Identyfikator sesji | Wskazuje tylko plik sesji. Kto jest zalogowany, wynika z `user_id` zapisanego przez serwer po sprawdzeniu hasła. Wymyślony identyfikator jest zastępowany nowym |
+| Rola, uprawnienia | Nie istnieją po stronie klienta. Rola jest wczytywana z bazy przy każdym żądaniu, a inne ciasteczka (np. `role=admin`, `user_id=1`) aplikacja ignoruje, bo czyta wyłącznie ciasteczko sesji |
+| Identyfikatory w formularzach (`spot_id`, `user_id`, `notification_ids[]`, `photo_key`) | Wskazują obiekt, ale o dostępie decyduje użytkownik z sesji: cudzego spotu nie da się edytować ani usunąć (403), cudze powiadomienia nie zostaną oznaczone, zmianę roli wykona tylko administrator |
+| Nadmiarowe pola (np. `role` w formularzu opisu profilu) | Kontroler czyta tylko pola, których się spodziewa |
+| Adresy powrotu (`return_to`, `next`) | Lista dozwolonych adresów albo tylko lokalne ścieżki (patrz [Przekierowanie po zalogowaniu](#przekierowanie-po-zalogowaniu)) |
+| Nagłówki `X-Forwarded-For`, `X-Forwarded-Proto` | Nie wpływają na sesję ani na ciasteczko |
+| Token CSRF | Musi pasować do tokenu tej sesji (`hash_equals()`). Token z innej sesji daje 403 |
+
+### Weryfikacja sesji
+
+Test sesji (zapytania HTTP i przeglądarka Chrome): 38 sprawdzeń, wszystkie spełnione.
+
+- **Przechodzenie między podstronami:** 12 podstron po zalogowaniu, na każdej ten sam użytkownik w nagłówku, ten sam identyfikator sesji i żadnego nowego ciasteczka. W przeglądarce użytkownik zostaje zalogowany po przejściu ze szczegółów spotu na profil.
+- **Ciasteczko:**
+  - nazwa, `HttpOnly`, `SameSite=Lax`, `Path=/`, bez `Domain` i daty wygaśnięcia, bez `Secure` przez HTTP;
+  - wariant HTTPS sprawdzony w PHP CLI: `__Host-spotscout_session` z `Secure`;
+  - `document.cookie` w przeglądarce nie zawiera sesji;
+  - `X-Forwarded-Proto: https` od klienta niczego nie zmienia.
+- **Regeneracja:** nowy identyfikator po zalogowaniu. Identyfikator sprzed zalogowania i sprzed wylogowania nie daje dostępu, a wymyślony identyfikator zostaje zastąpiony.
+- **Limity czasu** (przez cofnięcie znaczników czasu w pliku sesji):
+  - po 59 minutach bezczynności użytkownik nadal jest zalogowany, a czas aktywności się odświeża;
+  - po 61 minutach: 401 z komunikatem, nowy identyfikator, komunikat raz w formularzu logowania, ponowne logowanie działa;
+  - 12 godzin od zalogowania mimo aktywności: 401;
+  - na stronie publicznej użytkownik widzi ją jako gość, a żądanie Fetch dostaje 401 z komunikatem w JSON.
+- **Zawartość pliku sesji:** tylko `user_id`, znaczniki czasu i token CSRF.
+- **Próby podrobienia uprawnień:**
+  - ciasteczka `role=admin` i `user_id=1`;
+  - zmiana własnej roli przez `POST /admin/role` (403);
+  - pola `role` i `user_id` w formularzu opisu;
+  - edycja i usunięcie cudzego spotu przez podanie jego `spot_id` (403);
+  - oznaczenie cudzych powiadomień (0 oznaczonych);
+  - token CSRF z innej sesji (403);
+  - panel moderatora dla zwykłego użytkownika (403).
+
+Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), test logowania (57) i test dostępności (37), 0 błędów.
 
 ## Pierwsze konto administratora
 
