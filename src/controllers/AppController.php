@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Exception\HttpException;
 use App\Model\SpotCategory;
 use App\Model\User;
+use App\Service\LoginRedirect;
 use App\Service\UserSession;
 use App\View\FormErrors;
 
@@ -171,12 +172,21 @@ abstract class AppController
     }
 
     /**
+     * Link do logowania, po którym użytkownik wróci na bieżącą stronę. Tylko dla żądań GET:
+     * adresu akcji wysłanej formularzem (POST) nie da się po prostu otworzyć ponownie.
+     */
+    protected function loginUrlForCurrentPage(): string
+    {
+        return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' ? LoginRedirect::loginUrl($_SERVER['REQUEST_URI'] ?? null) : '/login';
+    }
+
+    /**
      * Dane wspólnego nagłówka odczytane z bieżącego żądania, żeby widoki nie sięgały do superglobali.
      *
      * Query parametry wyszukiwarki (`?q=...&categories[]=...`) pozwalają udostępnić link do wyników.
      * Fraza jest przycinana do 100 znaków, a nieznane kategorie są pomijane.
      *
-     * @return array{searchQuery: string, selectedSearchCategories: array<int, string>, spotCategories: array<int, string>, currentRequestUri: string}
+     * @return array{searchQuery: string, selectedSearchCategories: array<int, string>, spotCategories: array<int, string>, currentRequestUri: string, loginUrl: string}
      */
     private function layoutViewData(): array
     {
@@ -189,6 +199,7 @@ abstract class AppController
             'selectedSearchCategories' => array_values(array_intersect(SpotCategory::values(), $selectedCategories)),
             'spotCategories' => SpotCategory::values(),
             'currentRequestUri' => is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/explore',
+            'loginUrl' => $this->loginUrlForCurrentPage(),
         ];
     }
 }

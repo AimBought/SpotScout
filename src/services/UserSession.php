@@ -31,6 +31,9 @@ final class UserSession
 
     public function start(bool $isHttps): void
     {
+        // Tryb ścisły: PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył (np. narzuconego
+        // przez atakującego w ciasteczku), tylko nadaje nowy.
+        ini_set('session.use_strict_mode', '1');
         session_set_cookie_params([
             'httponly' => true,
             'samesite' => 'Lax',

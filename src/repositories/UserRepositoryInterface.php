@@ -30,6 +30,9 @@ interface UserRepositoryInterface
 
     public function updateBio(int $userId, ?string $bio): void;
 
+    /** Zapisuje nowy hash hasła (np. przeliczony po zmianie ustawień domyślnych PHP). */
+    public function updatePasswordHash(int $userId, #[\SensitiveParameter] string $passwordHash): void;
+
     /** @throws \InvalidArgumentException Dla roli spoza: user, moderator, admin */
     public function updateRole(int $userId, string $role): void;
 

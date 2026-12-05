@@ -104,6 +104,12 @@ final class UserRepository implements UserRepositoryInterface
         $statement->execute(['id' => $userId, 'bio' => $bio]);
     }
 
+    public function updatePasswordHash(int $userId, #[\SensitiveParameter] string $passwordHash): void
+    {
+        $statement = $this->database->prepare('UPDATE users SET password_hash = :password_hash WHERE id = :id');
+        $statement->execute(['id' => $userId, 'password_hash' => $passwordHash]);
+    }
+
     /**
      * @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje
      * @throws UsernameTakenException Gdy konto o tej nazwie już istnieje

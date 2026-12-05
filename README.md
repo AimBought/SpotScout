@@ -96,7 +96,7 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 | Front Controller | `public/index.php`, `config.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
 | Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
 | Kontrolery | `src/controllers/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów i interfejsów repozytoriów, modeli, widoków |
-| Serwisy | `src/services/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `ImageUploadService` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
+| Serwisy | `src/services/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `Authenticator` (sprawdzanie haseł i ich hashe), `LoginRedirect` (bezpieczny adres powrotu po zalogowaniu), `ImageUploadService` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
 | Repozytoria | `src/repositories/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs (szczegóły: [Baza danych PostgreSQL](#baza-danych-postgresql)). | Modeli, DTO, połączenia PDO (`src/Database.php`) |
 | Modele, DTO i wyjątki | `src/models/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekt wejściowy `SpotInputDTO` (`readonly`) i wyjątki domenowe | Niczego |
 | Widoki | `public/views/`, `src/View/` | Wyłącznie prezentacja: szablony `.html.php` ze wspólnymi fragmentami w `partials/` (patrz [Szablony widoków i HTML](#szablony-widoków-i-html)), każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
@@ -135,7 +135,7 @@ Kontrolery i serwisy współpracują przez interfejsy. Implementację wybiera ty
 | Interfejs | Implementacja | Kto z niego korzysta |
 |---|---|---|
 | `SpotRepositoryInterface` | `SpotRepository` (PDO) | `SpotService`, `ModerationQueue`, kontrolery spotów, profilu, strony głównej, logowania i moderacji |
-| `UserRepositoryInterface` | `UserRepository` (PDO) | `UserSession`, `SecurityController`, `ProfileController`, `AdminController` |
+| `UserRepositoryInterface` | `UserRepository` (PDO) | `UserSession`, `Authenticator`, `SecurityController`, `ProfileController`, `AdminController` |
 | `NotificationRepositoryInterface` | `NotificationRepository` (PDO) | `SpotService`, `NotificationViewDataProvider`, `NotificationController`, `ModerationController` |
 | `ReportRepositoryInterface` | `ReportRepository` (PDO) | `SpotService`, `ModerationQueue`, `ModerationController` |
 | `MailerInterface` | `MailService` (SMTP) | `SecurityController` |
@@ -313,10 +313,10 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
 | Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L626) | Czytelne tworzenie obiektu z wieloma polami |
-| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L51) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L52) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
-| Typ `never` | [AppController::abort()](src/controllers/AppController.php#L36) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
-| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L153) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
+| Typ `never` | [AppController::abort()](src/controllers/AppController.php#L37) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
+| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L157) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
 | Interfejs `JsonSerializable` | [SpotImage](src/models/SpotImage.php#L13) | Jawnie wybrane pola przekazywane do JavaScriptu |
 | Atrybut `#[\SensitiveParameter]` | [Database](src/Database.php#L17) | Hasło do bazy nie trafia do śladu stosu w logu |
 | Funkcje strzałkowe `static fn` | widoki i repozytoria | Krótkie przekształcenia w `array_map` i `array_filter` |
@@ -330,7 +330,7 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Błąd po stronie klienta | nieistniejący adres, brak uprawnień, zły identyfikator | Kontroler albo router rzuca `HttpException`, a [DefaultController::error()](src/controllers/DefaultController.php#L54) pokazuje stronę błędu 400–409 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd danych w formularzu | zajęty e-mail, za krótkie hasło, zły plik | Kontroler przechwytuje wyjątek domenowy (`DomainException`, `RuntimeException`) i pokazuje komunikat przy polu |
 | Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L33) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
-| Podrobione ciasteczko sesji | niedozwolone znaki w `PHPSESSID` | [UserSession](src/services/UserSession.php#L42) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
+| Podrobione ciasteczko sesji | niedozwolone znaki w `PHPSESSID` | [UserSession](src/services/UserSession.php#L45) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
@@ -344,12 +344,12 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 
 | Funkcja | Gdzie | Dlaczego |
 |---|---|---|
-| `password_hash()`, `password_verify()` | [rejestracja](src/controllers/SecurityController.php#L128), [logowanie](src/models/UserCredentials.php#L25) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane jawnie |
+| `password_hash()`, `password_verify()`, `password_needs_rehash()` | [Authenticator](src/services/Authenticator.php#L29) (rejestracja i logowanie), [UserCredentials](src/models/UserCredentials.php#L25) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane ani porównywane jawnie. Hash ze starszymi ustawieniami jest przeliczany po zalogowaniu (patrz [Logowanie i sesja](#logowanie-i-sesja)) |
 | `random_bytes()`, `bin2hex()` | [nazwy plików](src/services/ImageUploadService.php#L130), token CSRF | Kryptograficznie bezpieczne losowanie |
 | `finfo`, `getimagesize()` | [upload](src/services/ImageUploadService.php#L122) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
-| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L115), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
+| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L126), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
 | `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L50) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
 | `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
 
@@ -481,8 +481,8 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 
 | Formularz | Reguły w przeglądarce | Odpowiednik na serwerze |
 |---|---|---|
-| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L85) |
-| Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L34) (dane sprawdza tylko serwer) |
+| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L96) |
+| Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L40) (dane sprawdza tylko serwer) |
 | Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L398), [ImageUploadService](src/services/ImageUploadService.php#L109) |
 | Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L128) |
 | Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L211) |
@@ -531,7 +531,7 @@ Formularze z plikami i dłuższe procesy (dodanie spotu, edycja, moderacja) wysy
 | Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L41)) |
 | Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Saved spots” na profilu ([bookmarks.js](public/js/bookmarks.js#L26)) |
 
-Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json` ([AppController::wantsJson()](src/controllers/AppController.php#L57)). Te same adresy obsługują zwykłe formularze. Bez JavaScriptu akcje działają przez POST z przekierowaniem, a lista powiadomień jest renderowana w nagłówku przez serwer.
+Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json` ([AppController::wantsJson()](src/controllers/AppController.php#L58)). Te same adresy obsługują zwykłe formularze. Bez JavaScriptu akcje działają przez POST z przekierowaniem, a lista powiadomień jest renderowana w nagłówku przez serwer.
 
 ### Statusy HTTP i to, co widzi użytkownik
 
@@ -543,7 +543,7 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 | 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
 | 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
 | 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
-| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L36)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L37)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
 | brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
 | brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
 | 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
@@ -1681,6 +1681,107 @@ Każda zmiana schematu albo danych demo wymaga dwóch kroków:
 2. Kopia `database/demo-data.sql` między znacznikami `DANE DEMONSTRACYJNE` w eksporcie.
 
 Skrypt wykrywa każdą rozbieżność (inny schemat, inne dane, adres spoza domen przykładowych) i kończy się kodem 1.
+
+## Logowanie i sesja
+
+Użytkownik loguje się adresem e-mail albo nazwą użytkownika (bez rozróżniania wielkości liter) i hasłem. Dane pochodzą z tabeli `users`, a hasło jest sprawdzane przez porównanie z hashem, nigdy jako tekst jawny.
+
+### Przebieg logowania
+
+```mermaid
+sequenceDiagram
+    actor U as Użytkownik
+    participant C as SecurityController
+    participant A as Authenticator
+    participant R as UserRepository
+    participant S as UserSession
+    U->>C: POST /login (e-mail lub nazwa, hasło, _csrf_token, next)
+    C->>C: sprawdzenie tokenu CSRF (zły token: 403)
+    C->>A: authenticate(identyfikator, hasło)
+    A->>R: findCredentialsByEmailOrName()
+    R-->>A: id i hash hasła albo null
+    alt konto istnieje
+        A->>A: password_verify(hasło, hash)
+        A->>R: updatePasswordHash(), gdy password_needs_rehash()
+    else brak konta
+        A->>A: password_hash(hasło), wynik pominięty (ten sam czas)
+    end
+    A-->>C: id użytkownika albo null
+    alt błędne dane
+        C-->>U: 401 i wspólny komunikat
+    else poprawne dane
+        C->>S: login(id): nowy identyfikator sesji, user_id w sesji
+        C-->>U: 302 na adres z next albo /explore
+    end
+    U->>C: kolejne żądanie z ciasteczkiem sesji
+    S->>R: findById(user_id), przy każdym żądaniu
+    R-->>S: User (nazwa, rola)
+```
+
+### Zabezpieczenia
+
+| Wymaganie | Rozwiązanie | Kod |
+|---|---|---|
+| Dane z bazy | Zapytanie parametryzowane po e-mailu albo nazwie, `LOWER()` po obu stronach. Do logowania pobierany jest tylko identyfikator i hash | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L26) |
+| Hasło bez tekstu jawnego | Przy rejestracji `password_hash()` (bcrypt z solą), przy logowaniu `password_verify()`. Hash jest w osobnym obiekcie `UserCredentials`, więc nie trafia do widoków ani do sesji. `#[\SensitiveParameter]` ukrywa hasło w śladach stosu | [Authenticator](src/services/Authenticator.php#L29), [UserCredentials](src/models/UserCredentials.php#L25) |
+| Bezpieczny komunikat | „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” ze statusem 401, bez względu na to, czy konto istnieje. Wpisany e-mail lub nazwa wraca do pola, hasło nie | [SecurityController::login()](src/controllers/SecurityController.php#L40) |
+| Ten sam czas odpowiedzi | Dla nieznanego konta `password_hash()` o tym samym koszcie co sprawdzenie hasła, więc po czasie nie da się poznać, czy konto istnieje | [Authenticator::authenticate()](src/services/Authenticator.php#L29) |
+| Aktualne hashe | `password_needs_rehash()` po udanym logowaniu. Gdy PHP zmieni domyślny algorytm albo koszt (np. PHP 8.4 podnosi koszt bcrypt z 10 do 12), hash zapisze się ponownie | [UserCredentials::needsRehash()](src/models/UserCredentials.php#L29) |
+| CSRF | Token w formularzu porównywany przez `hash_equals()`. Zły albo brakujący token daje 403 | [UserSession::isCsrfTokenValid()](src/services/UserSession.php) |
+| Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/services/UserSession.php#L32), [login()](src/services/UserSession.php#L58) |
+| Ciasteczko sesji | `HttpOnly`, `SameSite=Lax`, `Secure` przy HTTPS | [UserSession::start()](src/services/UserSession.php#L32) |
+| Odtworzenie tożsamości | W sesji jest tylko identyfikator użytkownika. Dane i rola są wczytywane z bazy przy każdym żądaniu, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa. Strony chronione mają `Cache-Control: no-store` | [UserSession](src/services/UserSession.php), [AppController::requireLogin()](src/controllers/AppController.php) |
+| Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera | [UserSession::logout()](src/services/UserSession.php) |
+
+Blokady po wielu nieudanych próbach (limitu prób logowania) jeszcze nie ma. Wymaga osobnej tabeli w bazie, więc zostanie dodana razem z pozostałymi zabezpieczeniami aplikacji.
+
+### Przekierowanie po zalogowaniu
+
+- Po udanym logowaniu serwer odpowiada `302` (wzorzec Post/Redirect/Get), więc odświeżenie strony nie wysyła formularza ponownie. Domyślny cel to `/explore`.
+- Użytkownik wraca na stronę, która wymagała logowania. Adres powrotu przekazuje parametr `next`:
+  - link „Zaloguj się” na stronie 401 (np. `/login?next=/profile`);
+  - link „Log in” w nagłówku i w dolnej nawigacji na stronach dostępnych dla gości (np. ze szczegółów spotu);
+  - link w komunikacie „Sesja wygasła” po żądaniu Fetch.
+
+  Formularz przenosi `next` w ukrytym polu, także po błędnej próbie.
+- Zalogowany użytkownik, który otworzy `/login`, trafia od razu na adres z `next` albo do `/explore`.
+- [LoginRedirect](src/services/LoginRedirect.php) przyjmuje tylko ścieżki tej aplikacji, żeby link logowania nie mógł przenieść na obcą stronę (otwarte przekierowanie):
+  - adres zaczyna się od jednego `/` i nie ma schematu ani hosta;
+  - nie zawiera `//` na początku, `\` ani znaków sterujących (np. nowej linii, która mogłaby rozbić nagłówek `Location`);
+  - nie prowadzi do `/`, `/login`, `/logout` ani `/register` (pętla logowania albo strona dla gości).
+
+  W każdym innym przypadku cel to `/explore`.
+
+| `next` | Przekierowanie po zalogowaniu |
+|---|---|
+| `/profile`, `/spot/details/4`, `/explore?q=zamek` | ten adres |
+| `//evil.example`, `https://evil.example/`, `/\evil.example`, `javascript:alert(1)` | `/explore` |
+| `/login`, `/register`, `/`, adres z nową linią, adres dłuższy niż 2000 znaków | `/explore` |
+
+Po żądaniu `POST` bez sesji (np. upvote po wylogowaniu w innej karcie) strona 401 prowadzi do zwykłego `/login`: adresu akcji formularza nie da się otworzyć ponownie.
+
+### Weryfikacja logowania
+
+- **Test logowania** (curl w Pythonie i przeglądarka Chrome): 57 sprawdzeń, wszystkie spełnione:
+  - logowanie e-mailem, nazwą i wielkimi literami;
+  - nowy identyfikator sesji po zalogowaniu, odrzucenie identyfikatora wymyślonego przez klienta;
+  - błędne hasło, nieznane konto, nieznana nazwa i puste pola: ten sam status 401 i ten sam komunikat, a hasło nie wraca w odpowiedzi;
+  - brakujący albo zły token CSRF: 403;
+  - tożsamość: nazwa w nagłówku i dane profilu, zmiana roli w bazie działa bez ponownego logowania, sesja usuniętego konta przestaje działać;
+  - wylogowanie: stare ciasteczko traci ważność, `GET /logout` daje 405;
+  - wszystkie hasła w bazie to hashe bcrypt (`$2y$`), a hash z niskim kosztem (4) jest po zalogowaniu przeliczany na koszt 10;
+  - `next`: 3 poprawne adresy i 13 prób przekierowania na obcą stronę lub do pętli;
+  - pełny scenariusz w przeglądarce: `/profile` → strona 401 → logowanie → powrót na `/profile`; link w komunikacie o wygasłej sesji prowadzi z powrotem na bieżącą stronę.
+- **Czas odpowiedzi przy błędnym logowaniu** (mediana z 25 prób, środowisko Docker na Windowsie):
+
+  | | Istniejące konto, złe hasło | Nieistniejące konto | Stosunek |
+  |---|---|---|---|
+  | Przed zmianą | 1304 ms | 637 ms | 0,49 |
+  | Po zmianie | 1042 ms | 992 ms | 0,95 |
+
+  Przed zmianą sam czas odpowiedzi pozwalał sprawdzić, czy konto o danym adresie istnieje.
+- **Walidator W3C:** 18 stron HTML, w tym logowanie z `next`, strona 401 i szczegóły spotu oglądane przez gościa: bez błędów.
+- **Testy regresyjne:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń) i test dostępności (37 sprawdzeń), 0 błędów.
 
 ## Pierwsze konto administratora
 
