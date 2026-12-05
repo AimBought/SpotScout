@@ -92,7 +92,7 @@ declare(strict_types=1);
                     </li>
                 <?php else: ?>
                     <li><a href="/" class="nav-link">Welcome</a></li>
-                    <li><a href="/login" class="profile-pill">Log in</a></li>
+                    <li><a href="<?= htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') ?>" class="profile-pill">Log in</a></li>
                     <li><a href="/register" class="profile-pill">Sign up</a></li>
                 <?php endif; ?>
             </ul>

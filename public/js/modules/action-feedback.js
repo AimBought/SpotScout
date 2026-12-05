@@ -23,14 +23,15 @@ export function feedbackElement(container) {
 }
 
 /**
- * Wstawia tekst komunikatu, a przy wygasłej sesji (401) także link do logowania.
+ * Wstawia tekst komunikatu, a przy wygasłej sesji (401) także link do logowania, po którym
+ * użytkownik wraca na bieżącą stronę (serwer sprawdza adres powrotu, patrz LoginRedirect).
  * Treść trafia do strony przez textContent, nie jako HTML.
  */
 export function renderMessage(element, text, error = null) {
     element.replaceChildren(document.createTextNode(text));
     if (error instanceof HttpError && error.isUnauthorized) {
         const link = document.createElement('a');
-        link.href = '/login';
+        link.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
         link.textContent = 'Zaloguj się';
         element.append(' ', link);
     }

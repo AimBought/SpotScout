@@ -68,7 +68,8 @@ final class DefaultController extends AppController
 
         http_response_code($statusCode);
         [$primaryLink, $secondaryLink] = match (true) {
-            $statusCode === 401 => [['/login', 'Zaloguj się'], ['/register', 'Utwórz konto']],
+            // Po zalogowaniu użytkownik wraca na stronę, która tego wymagała.
+            $statusCode === 401 => [[$this->loginUrlForCurrentPage(), 'Zaloguj się'], ['/register', 'Utwórz konto']],
             $this->currentUser() !== null => [['/explore', 'Wróć do Explore'], ['/profile', 'Przejdź do profilu']],
             default => [['/', 'Strona główna'], ['/login', 'Zaloguj się']],
         };

@@ -20,7 +20,7 @@ $currentPage = static fn (string $item): string => $activeNav === $item ? ' aria
 </nav>
 <?php else: ?>
 <nav class="mobile-bottom-nav mobile-bottom-nav-guest" aria-label="Logowanie lub rejestracja">
-    <a href="/login" class="mobile-nav-item mobile-nav-auth"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Logowanie</span></a>
+    <a href="<?= htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') ?>" class="mobile-nav-item mobile-nav-auth"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Logowanie</span></a>
     <a href="/register" class="mobile-nav-item mobile-nav-auth mobile-nav-auth-primary"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg><span>Rejestracja</span></a>
 </nav>
 <?php endif; ?>
