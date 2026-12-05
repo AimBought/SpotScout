@@ -23,6 +23,8 @@ $title = htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8');
 $imagePath = $spot->getPreviewImagePath() ?? '/images/featured-spot.svg';
 $hasCoordinates = $spot->getLatitude() !== null && $spot->getLongitude() !== null;
 $showAuthor = in_array($cardVariant, ['explore', 'saved'], true) && $spot->getUserId() !== null;
+// Wariant w klasie kafelka: CSS rezerwuje miejsce na przyciski w rogu zdjęcia (dwa w Explore, jeden na listach profilu).
+$variantClasses = ['explore' => 'spot-card--explore', 'owner' => 'spot-card--owner', 'saved' => 'spot-card--saved', 'public' => 'spot-card--public'];
 $statuses = [
     'pending' => ['status-pending', 'Oczekuje na weryfikację'],
     'rejected' => ['status-rejected', 'Odrzucony'],
@@ -30,7 +32,7 @@ $statuses = [
 ];
 $thumbIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 4-8a3 3 0 0 1 2.8 3.8L13 10h5.2a2 2 0 0 1 2 2.4l-1.5 7a2 2 0 0 1-2 1.6H7"/></svg>';
 ?>
-<article class="spot-card"<?= $cardHidden ? ' hidden' : '' ?> data-spot-id="<?= $spotId ?>" data-title="<?= $title ?>" data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>" data-upvotes="<?= $spot->getUpvoteCount() ?>" data-lat="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') : '' ?>" data-lng="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') : '' ?>">
+<article class="spot-card <?= $variantClasses[$cardVariant] ?>"<?= $cardHidden ? ' hidden' : '' ?> data-spot-id="<?= $spotId ?>" data-title="<?= $title ?>" data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>" data-upvotes="<?= $spot->getUpvoteCount() ?>" data-lat="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') : '' ?>" data-lng="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') : '' ?>">
     <a class="spot-card-link" href="/spot/details/<?= $spotId ?>">
         <div class="spot-card-visual" style="--spot-card-image: url('<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8') ?>')">
             <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>

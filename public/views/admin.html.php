@@ -31,10 +31,11 @@ declare(strict_types=1);
                 <tbody>
                 <?php foreach ($users as $user): ?>
                     <tr>
-                        <td><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></td>
-                        <td><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></td>
-                        <td><?= htmlspecialchars($user->getRole(), ENT_QUOTES, 'UTF-8') ?></td>
-                        <td>
+                        <?php // data-label: podpis pola, gdy na telefonie wiersz tabeli wyświetla się jako karta. ?>
+                        <td data-label="Użytkownik"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td data-label="E-mail"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td data-label="Rola"><?= htmlspecialchars($user->getRole(), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td data-label="Akcja">
                             <form class="admin-role-form" action="/admin/role" method="post">
                                 <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="user_id" value="<?= $user->getId() ?>">
