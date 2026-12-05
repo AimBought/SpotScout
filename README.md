@@ -395,7 +395,7 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 | [admin-moderation.js](public/js/admin-moderation.js) | panele administratora i moderatora | mapy oczekujących spotów i zgłoszeń, galerie z podglądem, walidacja powodów i wiadomości |
 | [upvotes.js](public/js/upvotes.js), [bookmarks.js](public/js/bookmarks.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote, zakładki i powiadomienia przez Fetch API, wysokość nagłówka, przełącznik motywu |
 
-Jedynym zwykłym skryptem jest [theme-init.js](public/js/theme-init.js). Musi ustawić motyw przed pierwszym wyświetleniem strony, a moduły uruchamiają się dopiero po wczytaniu dokumentu. Leaflet ładuje się z `defer`, więc nie blokuje wyświetlania strony. Mimo to wykonuje się przed modułami, które korzystają z obiektu `L`.
+Jedynym zwykłym skryptem jest krótki skrypt motywu wpisany w `<head>` ([head.html.php](public/views/partials/head.html.php#L23)). Musi ustawić motyw przed pierwszym wyświetleniem strony, a moduły uruchamiają się dopiero po wczytaniu dokumentu (szczegóły w sekcji [Motyw jasny i ciemny](#motyw-jasny-i-ciemny)). Leaflet ładuje się z `defer`, więc nie blokuje wyświetlania strony. Mimo to wykonuje się przed modułami, które korzystają z obiektu `L`.
 
 ```mermaid
 flowchart LR
@@ -434,7 +434,8 @@ flowchart LR
 | `keydown` | [panel moderacji](public/js/admin-moderation.js#L77) | otwarcie podglądu zdjęcia klawiszem Enter lub spacją |
 | `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L170) | przeciąganie kadru myszą, palcem lub rysikiem |
 | `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L236) | pozycja panelu pod przyciskiem |
-| `change` na `matchMedia` | [motyw](public/js/theme.js#L53) | motyw systemowy zmieniony przy otwartej stronie |
+| `change` na `matchMedia` | [motyw](public/js/theme.js#L54) | motyw systemowy zmieniony przy otwartej stronie |
+| `storage` | [motyw](public/js/theme.js#L60) | motyw zmieniony w innej karcie tej samej witryny |
 | własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L268) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
 | własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L46), [odbierane](public/js/profile.js#L183) | licznik w nagłówku „Saved spots” na profilu |
 
@@ -621,7 +622,8 @@ Wszystkie wartości wyglądu są tokenami (zmiennymi CSS) w jednym pliku. Pozost
 
 | Token | Jasny motyw | Ciemny motyw | Zastosowanie |
 |---|---|---|---|
-| `--color-brand` | `#2563eb` | `#3b82f6` | przyciski główne, linki, aktywne elementy, fokus |
+| `--color-brand` | `#2563eb` | `#60a5fa` | linki, ikony, obramowania i tekst aktywnych elementów, fokus |
+| `--color-brand-fill` | `#2563eb` | `#2563eb` | tło pod białym tekstem: przyciski główne, zaznaczone pigułki, aktywna strona paginacji, przycisk „Dodaj” |
 | `--color-text` | `#182230` | `#f7f9fc` | tekst |
 | `--color-muted` | `#667085` | `#94a3b8` | tekst pomocniczy, metadane |
 | `--color-surface` | `#ffffff` | `#1e293b` | karty, nagłówek, okna |
@@ -632,7 +634,7 @@ Wszystkie wartości wyglądu są tokenami (zmiennymi CSS) w jednym pliku. Pozost
 | `--color-warning` | `#805b00` | `#fedf89` | status „Oczekuje na weryfikację” |
 | `--color-on-image`, `--color-chip` | biały, jasny chip | bez zmian | tekst i etykiety na zdjęciach |
 
-Każdy kolor statusu ma też tło (`-surface`) i obramowanie (`-border`). W ciemnym motywie są wyliczane przez `color-mix()`, więc pozostają czytelne na ciemnym tle.
+Każdy kolor statusu ma też tło (`-surface`) i obramowanie (`-border`). W ciemnym motywie są wyliczane przez `color-mix()`, więc pozostają czytelne na ciemnym tle. Kolor marki ma dwa tokeny, bo w ciemnym motywie jeden odcień nie wystarcza do tekstu i do tła przycisków (patrz [Kontrast w obu motywach](#kontrast-w-obu-motywach)).
 
 ### Typografia
 
@@ -773,7 +775,7 @@ Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, da
 ### Elastyczne układy
 
 - **Siatki dopasowujące liczbę kolumn do szerokości** (`grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr))`). Liczba kolumn wynika z miejsca, bez media query:
-  - kafelki spotów ([components.css](public/css/components.css#L352));
+  - kafelki spotów ([components.css](public/css/components.css#L354));
   - kafelki informacji o spocie ([pages.css](public/css/pages.css#L324));
   - zdjęcia do moderacji ([pages.css](public/css/pages.css#L1023)).
 
@@ -781,24 +783,24 @@ Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, da
 - **Flexbox z zawijaniem** (`flex-wrap`): nagłówek ([layout.css](public/css/layout.css#L53)), akcje, pigułki kategorii, paginacja, statystyki profilu.
 - **Kontener strony:** `width: calc(100% - 2rem)` i `max-width: 76rem` ([layout.css](public/css/layout.css#L8)), czyli 16 px marginesu na telefonie i ograniczona szerokość tekstu na dużym ekranie.
 - **Płynne rozmiary `clamp()`:**
-  - tytuły ([tokens.css](public/css/tokens.css#L68));
+  - tytuły ([tokens.css](public/css/tokens.css#L77));
   - wewnętrzne marginesy kart i okien;
   - wysokość mapy (`min(52vh, 520px)`) i galerii (`min(62vh, 40rem)`).
 - **Proporcje i kadrowanie:**
   - `aspect-ratio: 1` dla kadrowania awatara ([pages.css](public/css/pages.css#L758));
   - `object-fit: cover`/`contain` dla zdjęć;
   - `minmax(0, 1fr)` w siatkach, żeby długi tekst (np. adres e-mail) nie rozpychał kolumny.
-- **Mapy w osobnym kontekście nakładania** (`isolation: isolate`, [components.css](public/css/components.css#L1040)): pinezki nie przykrywają pływającego przycisku ani nagłówka.
+- **Mapy w osobnym kontekście nakładania** (`isolation: isolate`, [components.css](public/css/components.css#L1042)): pinezki nie przykrywają pływającego przycisku ani nagłówka.
 
 ### Media queries i ich uzasadnienie
 
 | Zapytanie | Gdzie | Co zmienia i dlaczego |
 |---|---|---|
-| `width < 48rem` | [layout.css](public/css/layout.css#L771), [components.css](public/css/components.css#L1062), [pages.css](public/css/pages.css#L1203) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
+| `width < 48rem` | [layout.css](public/css/layout.css#L771), [components.css](public/css/components.css#L1078), [pages.css](public/css/pages.css#L1203) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
 | `width >= 48rem` | [layout.css](public/css/layout.css#L716), [pages.css](public/css/pages.css#L1190) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
 | `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L744) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
-| `width < 30rem` | [layout.css](public/css/layout.css#L1005), [components.css](public/css/components.css#L1160), [pages.css](public/css/pages.css#L1338) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
-| `height < 30rem` | [layout.css](public/css/layout.css#L1046) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
+| `width < 30rem` | [layout.css](public/css/layout.css#L1007), [components.css](public/css/components.css#L1176), [pages.css](public/css/pages.css#L1347) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
+| `height < 30rem` | [layout.css](public/css/layout.css#L1048) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
 
 ### Weryfikacja responsywności
 
@@ -827,6 +829,115 @@ Wynik: 270 kombinacji, 0 problemów. Przed poprawkami było ich 5:
 3. Przy 320 px długa etykieta kategorii nachodziła na przycisk upvote.
 4. Na telefonie nie było dostępu do powiadomień.
 5. Na tablecie pinezki mapy przykrywały przycisk „Dodaj spot”.
+
+## Motyw jasny i ciemny
+
+Motyw to atrybut `data-theme="light"` albo `data-theme="dark"` na elemencie `<html>`. Wybór użytkownika zapisuje się w `localStorage` pod kluczem `theme`. Bez zapisanego wyboru obowiązuje motyw systemu (`prefers-color-scheme`).
+
+### Jak to działa
+
+1. **Skrypt w `<head>`** ([head.html.php](public/views/partials/head.html.php#L23)) stoi przed arkuszami stylów. Czyta zapisany wybór, a gdy go nie ma, pyta system przez `matchMedia('(prefers-color-scheme: dark)')`. Potem ustawia `data-theme`.
+2. **Tokeny CSS.** Blok `[data-theme="dark"]` w [tokens.css](public/css/tokens.css#L147) nadpisuje kolory, cienie i filtr mapy. Arkusze komponentów używają tylko tokenów, więc nie mają osobnych reguł dla motywów. Wyjątek to przełącznik, który w ciemnym motywie przesuwa kółko ([layout.css](public/css/layout.css#L550)). `color-scheme: dark` sprawia, że ciemne są także elementy rysowane przez przeglądarkę: paski przewijania, rozwijane listy i pola wyboru.
+3. **[theme.js](public/js/theme.js)** (moduł, po wczytaniu strony) obsługuje:
+   - przełącznik: zmienia motyw, zapisuje wybór, ustawia `aria-pressed` i opis „Włącz jasny motyw” / „Włącz ciemny motyw”;
+   - zmianę motywu systemu przy otwartej stronie, jeśli użytkownik niczego nie wybrał;
+   - zdarzenie `storage`: zmiana motywu w jednej karcie od razu obowiązuje w pozostałych kartach tej samej witryny.
+
+### Który motyw zostanie wybrany
+
+| Zapisany wybór (`localStorage.theme`) | Motyw systemu | Wynik |
+|---|---|---|
+| `dark` | dowolny | ciemny |
+| `light` | dowolny | jasny |
+| brak albo inna wartość (np. `blue`) | ciemny | ciemny |
+| brak albo inna wartość | jasny | jasny |
+| `localStorage` niedostępny (zablokowane dane witryny) | dowolny | jak system. Przełącznik działa na bieżącej stronie, ale po przejściu na inną wybór się nie zachowuje |
+| wyłączony JavaScript | dowolny | jasny: bez `data-theme` obowiązują tokeny z `:root`, strona działa w pełni |
+
+Bez JavaScriptu motyw jest zawsze jasny i to świadoma decyzja. Ciemny motyw bez skryptu wymagałby powtórzenia wszystkich ciemnych tokenów w bloku `@media (prefers-color-scheme: dark)`, czyli dwóch kopii palety do utrzymania. Po wybraniu motywu przełącznikiem strona przestaje śledzić system. Powrót do motywu systemu wymaga wyczyszczenia danych witryny.
+
+### Dlaczego nie ma mignięcia jasnego tła (FOUC)
+
+- **Skrypt jest synchroniczny i stoi przed `<link rel="stylesheet">`.** Parser wykonuje go, zanim dotrze do arkuszy i do `<body>`. Pierwsza klatka strony ma więc już właściwe kolory.
+- **Skrypt jest wpisany w HTML, a nie ładowany z pliku.** Wcześniej był to osobny plik `theme-init.js`, czyli dodatkowe żądanie, na które przeglądarka czekała przed wyświetleniem strony. Skrypt ma 12 linii, więc w HTML nie przeszkadza.
+- **Moduł by nie wystarczył.** `theme.js` jest modułem ES, a moduły wykonują się po wczytaniu całego dokumentu. Przeglądarka mogłaby wtedy pokazać już jasną stronę i dopiero potem ją przemalować.
+- **Próba kontrolna:** test usuwa skrypt z `<head>` i zostawia samo `theme.js`. Ten sam test łapie wtedy jasne klatki (opis w [Weryfikacji motywu](#weryfikacja-motywu)).
+
+### Kontrast w obu motywach
+
+W ciemnym motywie jeden odcień niebieskiego nie wystarcza na tekst i na tło przycisków. Jasny niebieski jest czytelny na granatowej karcie, ale biały napis na nim już nie. Ciemny niebieski jest odwrotnie. Dlatego kolor marki ma dwa tokeny:
+
+- `--color-brand`: tekst, ikony, obramowania;
+- `--color-brand-fill`: tło pod białym tekstem.
+
+W jasnym motywie oba mają tę samą wartość.
+
+| Para kolorów | Jasny motyw | Ciemny motyw |
+|---|---|---|
+| tekst na karcie | 16,03:1 | 13,87:1 |
+| tekst pomocniczy na karcie / na tle strony | 4,97:1 / 4,63:1 | 5,71:1 / 6,96:1 |
+| link (kolor marki) na karcie / na tle strony | 5,17:1 / 4,81:1 | 5,75:1 / 7,02:1 |
+| link po najechaniu na przycisku obrysowym | 5,96:1 | 5,74:1 |
+| biały tekst na przycisku głównym / po najechaniu | 5,17:1 / 6,70:1 | 5,17:1 / 6,70:1 |
+| komunikat błędu / sukcesu / ostrzeżenia na swoim tle | 5,98 / 5,11 / 5,58:1 | 5,70 / 6,49 / 7,81:1 |
+
+Wymagane minimum to 4,5:1 dla zwykłego tekstu (WCAG 2.1 AA). Przed zmianą w ciemnym motywie nie spełniały go:
+
+- biały napis na przycisku głównym `#3b82f6`: 3,68:1;
+- linki `#3b82f6` na karcie: 3,98:1;
+- tekst po najechaniu na przyciskach obrysowych: 2,82:1;
+- biały napis na czerwonym przycisku „Usuń” po najechaniu: 1,94:1. Teraz w ciemnym motywie ten napis jest granatowy (token `--color-on-danger`), 9,2:1.
+
+Audyt (opis niżej) znalazł też problemy w obu motywach:
+
+- **Karta wyróżnionego spotu na telefonie** leży bezpośrednio na zdjęciu.
+  - Napis „SPOT OF THE DAY” w kolorze marki na różowym niebie miał 1,3:1. Teraz ma jasną etykietę, jak kategorie na zdjęciach kafelków.
+  - W jasnym motywie dolny wiersz tekstu leżał na przejściu zdjęcia w białe tło strony: 2,6:1. Przejście zajmuje teraz tylko dolny margines, więc pod tekstem jest ciemny gradient: 6,6:1.
+- **Aktywny link nawigacji** na jasnoniebieskim tle (`--color-brand-soft`) miał 4,49:1. Teraz używa ciemniejszego `--color-brand-hover`: 5,82:1.
+
+### Mapa w ciemnym motywie
+
+- Kafelki OpenStreetMap są jasne. W ciemnym motywie warstwa kafelków (`.leaflet-tile-pane`) dostaje filtr z tokenu `--map-tile-filter` (`brightness(0.8) contrast(1.1) saturate(0.85)`). Pinezki i dymki nie są filtrowane.
+- Dymki pinezek mają kolory motywu. Poprawiony został też selektor linku w dymku. Wcześniej `leaflet.css`, wczytywany po naszych arkuszach, nadpisywał go swoim kolorem `#0078a8`. Na ciemnym dymku dawałoby to 2,96:1.
+
+### Content Security Policy
+
+Aplikacja nie wysyła jeszcze nagłówka `Content-Security-Policy`. Gdy go dodamy, skrypt z `<head>` trzeba będzie dopuścić skrótem SHA-256 zamiast `'unsafe-inline'`:
+
+```
+Content-Security-Policy: script-src 'self' https://unpkg.com 'sha256-Ze1ngHMXx3DZ7VQHWr7utHbrc4p1H7S51EqQQoQ9gaQ='
+```
+
+Skrót liczy się z dokładnej treści skryptu, łącznie z wcięciami i końcami linii. Powyższy dotyczy pliku z repozytorium (końce linii LF), czyli np. wdrożenia na Linuksie. Na Windowsie z `core.autocrlf=true` plik ma końce CRLF i skrót wynosi `sha256-Lx7xVEPAylZGwMccxzv9dXA0Ldakd05VUwoTv1pVuPU=`. Po każdej zmianie skryptu skrót trzeba policzyć ponownie, z działającej strony (Git Bash albo Linux):
+
+```bash
+curl -s http://localhost:8080/login | docker compose exec -T php php -r 'preg_match("#<script>(.*?)</script>#s", stream_get_contents(STDIN), $m); echo "sha256-", base64_encode(hash("sha256", $m[1], true)), PHP_EOL;'
+```
+
+### Weryfikacja motywu
+
+- **Test motywu w Chrome:** 65 sprawdzeń, wszystkie spełnione.
+  - HTML sześciu stron: jeden skrypt w `<head>` przed pierwszym arkuszem, ten sam skrót SHA-256 na każdej stronie, `theme-init.js` zwraca 404.
+  - 8 scenariuszy z tabeli wyżej, także zła wartość i zablokowany `localStorage`. W każdym właściwy motyw i stan przełącznika. `data-theme` jest ustawiany przed pierwszym malowaniem strony, zanim parser doda pierwszy arkusz i `<body>`.
+  - Nagranie ekranu przez Chrome DevTools Protocol przy spowolnionej sieci: 150 KB/s, 200 ms opóźnienia, bez pamięci podręcznej. 6 przejść między stronami w obu motywach, każda klatka w kolorach właściwego motywu. W próbie kontrolnej bez skryptu w `<head>` ten sam test znajduje jasne klatki (4 z 9).
+  - Przełącznik zapisuje wybór oraz ustawia `aria-pressed` i opis. Motyw zostaje po odświeżeniu, na innej stronie i w nowej karcie.
+  - Synchronizacja kart działa w obie strony i po wyczyszczeniu danych witryny.
+  - Zmiana motywu systemu przy otwartej stronie: strona ją śledzi, gdy nie ma zapisanego wyboru, i ignoruje po wyborze przełącznikiem.
+  - Bez JavaScriptu wyświetla się jasna strona z pełnymi stylami.
+  - Sprawdzone są też kolory marki, filtr kafelków mapy (pinezki bez filtra) i dymki pinezek w obu motywach.
+- **Audyt kontrastu w Chrome:**
+  - 19 adresów jako gość, użytkownik, moderator i administrator;
+  - oba motywy, na komputerze (1280 px) i na telefonie (390 px);
+  - 4416 tekstów oraz 352 przyciski i linki po najechaniu kursorem (na komputerze);
+  - tło liczone z nałożonych na siebie teł elementów, z uwzględnieniem przezroczystości;
+  - dla tekstu na zdjęciach pomiar pikseli pod tekstem, liczy się najgorsze 5%.
+
+  Wynik: 0 problemów. Z arkuszami sprzed zmiany audyt znajduje 402 problemy (132 różne): 396 w ciemnym motywie i 6 w jasnym, wszystkie w karcie wyróżnionego spotu na telefonie.
+- **Kontrola designu** (25 reguł) i **walidator W3C** dla CSS i 15 stron HTML: bez błędów.
+- **Regresja wizualna:** zrzuty 19 stron w 4 wariantach i 7 stanów interfejsu, przed zmianą i po niej.
+  - W jasnym motywie zmieniły się tylko etykieta roli w nagłówku (białe tło), kolor aktywnego linku nawigacji i karta wyróżnionego spotu na telefonie.
+  - W ciemnym motywie zmieniły się kolory marki zgodnie z tabelą kontrastu.
+- **Testy regresyjne** z poprzednich kryteriów na świeżych środowiskach: 12 zestawów (architektura, routing, obiektowość, PostgreSQL, schemat bazy, opisy spotów, formularze, obsługa błędów PHP, dane demonstracyjne, JavaScript, Fetch API w przeglądarce i na serwerze), 684 sprawdzenia, 0 błędów.
 
 ## Baza danych PostgreSQL
 
