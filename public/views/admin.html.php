@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page">
+<main id="main-content" class="page">
     <header class="feed-header"><div><h1>Admin Panel</h1></div></header>
     <nav class="admin-tabs" aria-label="Zakładki panelu administracyjnego">
         <a class="admin-tab" href="/admin" <?= $activeTab === 'users' ? 'aria-current="page"' : '' ?>>Użytkownicy</a>

@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page">
+<main id="main-content" class="page">
     <section class="public-profile-header" aria-labelledby="public-profile-name">
         <img class="public-profile-avatar" src="<?= htmlspecialchars($user->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
         <div class="public-profile-header-content">

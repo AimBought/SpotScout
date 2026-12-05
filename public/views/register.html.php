@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body class="split-screen-body">
     <?php require __DIR__ . '/partials/header.html.php'; ?>
-    <main class="split-screen">
+    <main id="main-content" class="split-screen">
         <div class="split-content">
             <div class="split-main split-auth-main">
                 <section aria-labelledby="register-heading">

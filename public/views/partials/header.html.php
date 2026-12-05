@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 ?>
+<a class="skip-link" href="#main-content">Przejdź do treści</a>
 <header class="site-header">
     <div class="page header-inner">
         <a href="<?= $currentUser !== null ? '/explore' : '/' ?>" class="brand-logo">
@@ -51,9 +52,11 @@ declare(strict_types=1);
         <?php if ($currentUser !== null): ?>
         <?php // Dzwonek stoi poza menu komputerowym, więc powiadomienia działają także na telefonie. ?>
         <details class="notification-menu" data-unread-url="/notifications/unread">
-            <summary class="notification-trigger" aria-label="Powiadomienia" title="Powiadomienia">
+            <?php // Nazwa z ukrytego tekstu (nie aria-label), żeby obejmowała widoczną liczbę na dzwonku (WCAG 2.5.3). ?>
+            <summary class="notification-trigger" title="Powiadomienia">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-                <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span>
+                <span class="sr-only">Powiadomienia</span>
+                <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span><span class="sr-only" data-notification-count-label <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>> nieprzeczytane</span>
             </summary>
             <div class="notification-popover">
                 <h2>Powiadomienia</h2>

@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page error-page">
+<main id="main-content" class="page error-page">
     <section class="content-card error-card" aria-labelledby="error-heading">
         <p class="error-code"><span class="sr-only">Kod błędu: </span><?= (int) $statusCode ?></p>
         <h1 id="error-heading"><?= htmlspecialchars($errorHeading, ENT_QUOTES, 'UTF-8') ?></h1>

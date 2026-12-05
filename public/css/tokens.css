@@ -24,7 +24,8 @@
   --color-brand-soft: color-mix(in srgb, var(--color-brand) 10%, var(--color-surface));
   --color-brand-border: color-mix(in srgb, var(--color-brand) 35%, var(--color-border));
   --color-on-brand: #ffffff;
-  --color-focus: color-mix(in srgb, var(--color-brand) 55%, #ffffff);
+  /* Obrys fokusu w kolorze marki: co najmniej 3:1 do tła w obu motywach (WCAG 1.4.11). */
+  --color-focus: var(--color-brand);
 
   /* Tekst, powierzchnie i obramowania */
   --color-text: #182230;
@@ -107,6 +108,7 @@
   --size-icon: 1.25rem;
   --size-bottom-nav: 5.25rem;  /* miejsce zajmowane przez dolną nawigację na telefonach */
   --size-bottom-nav-compact: 3.75rem;  /* dolna nawigacja bez podpisów na niskim ekranie */
+  --size-target-min: 1.5rem;  /* najmniejszy cel kliknięcia lub dotyku, 24 px (WCAG 2.5.8) */
   --page-max-width: 76rem;
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);  /* wcięcie ekranu iPhone pod dolną nawigacją */
 
@@ -142,6 +144,7 @@
   --z-header-mobile: 1300;
   --z-header-open: 2000;
   --z-filter-panel: 2100;
+  --z-skip-link: 3000;
 }
 
 [data-theme="dark"] {
@@ -170,4 +173,13 @@
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
 
   --map-tile-filter: brightness(0.8) contrast(1.1) saturate(0.85);
+}
+
+/* System prosi o ograniczenie ruchu: zmiany stanów bez animowanych przejść
+   (wszystkie przejścia w arkuszach korzystają z tych tokenów). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0s;
+    --transition-slow: 0s;
+  }
 }

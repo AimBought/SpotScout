@@ -34,6 +34,12 @@ body {
   overflow-x: clip;
 }
 
+/* Element, do którego przewija fokus lub kotwica, nie chowa się pod przypiętym nagłówkiem (WCAG 2.4.11).
+   Na telefonie layout.css dodaje odstęp od dolnej nawigacji. */
+html {
+  scroll-padding-top: calc(var(--site-header-height, var(--space-20)) + var(--space-2));
+}
+
 body {
   margin: 0;
   padding-top: var(--site-header-height, var(--space-20));
@@ -86,12 +92,14 @@ textarea {
   line-height: var(--line-height-tight);
 }
 
+/* Także elementy z tabindex: mapy, pinezki, miniatury w panelu moderacji, podgląd kadru awatara. */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+[tabindex]:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
