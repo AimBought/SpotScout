@@ -37,6 +37,24 @@ main.page {
 
 /* ---------- Nagłówek strony ---------- */
 
+/* „Przejdź do treści”: pierwszy element strony, widoczny dopiero po fokusie (WCAG 2.4.1). */
+.skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-skip-link);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-fill);
+  color: var(--color-on-brand);
+  font-weight: var(--font-weight-bold);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 .site-header {
   position: fixed;
   inset: 0 0 auto;
@@ -769,6 +787,11 @@ main.page {
 /* ---------- Telefony (poniżej 48rem) ---------- */
 
 @media (width < 48rem) {
+  /* Przycisk „Dodaj” wystaje ponad dolną nawigację o --space-3, stąd zapas --space-5. */
+  html {
+    scroll-padding-bottom: calc(var(--size-bottom-nav) + var(--safe-area-bottom) + var(--space-5));
+  }
+
   body {
     padding-bottom: calc(var(--size-bottom-nav) + var(--safe-area-bottom));
   }
@@ -1046,6 +1069,11 @@ main.page {
 /* Przypięty nagłówek i dolna nawigacja zajmowałyby tu ponad 40% wysokości:
    nagłówek przewija się razem ze stroną, a dolna nawigacja pokazuje same ikony. */
 @media (height < 30rem) {
+  html {
+    scroll-padding-top: var(--space-2);
+    scroll-padding-bottom: calc(var(--size-bottom-nav-compact) + var(--safe-area-bottom) + var(--space-2));
+  }
+
   .site-header {
     position: absolute;
   }

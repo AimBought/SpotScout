@@ -12,7 +12,7 @@ $pageTitle = 'Błąd serwera | SpotScout';
 <?php require __DIR__ . '/partials/head.html.php'; ?>
 </head>
 <body>
-    <main class="page auth-wrapper">
+    <main id="main-content" class="page auth-wrapper">
         <section class="auth-card auth-header" aria-labelledby="server-error-heading">
             <span class="radar-status">BŁĄD 500</span>
             <h1 id="server-error-heading">Coś poszło nie tak</h1>

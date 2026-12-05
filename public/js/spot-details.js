@@ -59,7 +59,7 @@ function initReportDialog(spot) {
         if (!isLeafletAvailable()) return;
         const currentPosition = spot.latitude !== null && spot.longitude !== null ? [spot.latitude, spot.longitude] : null;
         map = createMap(mapElement, currentPosition ?? DEFAULT_SPOT_CENTER, 13);
-        if (currentPosition) L.marker(currentPosition).addTo(map).bindPopup('Obecna lokalizacja');
+        if (currentPosition) L.marker(currentPosition, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
         createLocationPicker(map, {latitudeInput, longitudeInput});
     }
 
@@ -77,10 +77,9 @@ function initReportDialog(spot) {
         },
         {
             name: 'report-location',
-            field: mapElement,
-            markInvalid: false,
-            inputs: [latitudeInput],
-            // Leaflet ustawia na kontenerze mapy tabindex, więc mapa może dostać fokus.
+            field: latitudeInput,
+            relatedFields: [longitudeInput],
+            after: latitudeInput.closest('.coordinate-fields') ?? longitudeInput,
             validate: () => (typeSelect.value === 'location' && !readCoordinates(latitudeInput, longitudeInput) ? LOCATION_ERROR : null),
         },
         {
@@ -109,7 +108,7 @@ function initLocationMap(spot) {
 
     const position = [spot.latitude, spot.longitude];
     const map = createMap(mapElement, position, 15);
-    L.marker(position).addTo(map).bindPopup(spot.title);
+    L.marker(position, {alt: spot.title}).addTo(map).bindPopup(spot.title);
 }
 
 /** Galeria: przewijanie zdjęć, autor zdjęcia, podgląd na pełnym ekranie i usuwanie wybranego zdjęcia. */
@@ -122,8 +121,10 @@ function initGallery(spot) {
     const lightboxImage = document.getElementById('spot-lightbox-image');
     const deleteForm = document.getElementById('delete-gallery-photo-form');
 
+    const describe = index => `Zdjęcie ${index + 1} z ${images.length}: ${spot.title}`;
     const carousel = createCarousel(images, (image, index) => {
         galleryImage.src = image.path;
+        galleryImage.alt = describe(index);
         document.getElementById('gallery-current').textContent = String(index + 1);
         renderContributor(image);
         document.getElementById('gallery-image-status').textContent = image.status === 'pending'
@@ -160,8 +161,10 @@ function initGallery(spot) {
         document.getElementById('gallery-next')?.addEventListener('click', carousel.next);
     }
 
-    galleryImage.addEventListener('click', () => {
+    // Zdjęcie jest w przycisku, więc podgląd otwiera także Enter i spacja.
+    document.getElementById('gallery-zoom').addEventListener('click', () => {
         lightboxImage.src = carousel.current.path;
+        lightboxImage.alt = galleryImage.alt;
         lightbox.showModal();
     });
     bindDialog(lightbox, {closeButtons: [document.getElementById('spot-lightbox-close')], closeOnBackdrop: true});

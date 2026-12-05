@@ -5,7 +5,7 @@
  * wybranego na mapie) ukrywają niepasujące karty i pinezki. Adres strony zapamiętuje frazę
  * i kategorie, więc odświeżenie lub udostępnienie linku zachowuje wyniki.
  */
-import {POLAND_VIEW} from './modules/map.js';
+import {POLAND_VIEW, enableKeyboardPicking, formatPosition} from './modules/map.js';
 
 const FIT_OPTIONS = {padding: [24, 24], maxZoom: 15};
 const NO_POINT_SELECTED = 'Punkt nie został wybrany';
@@ -174,11 +174,17 @@ export function initSpotFilters({map, markers}, spots, pagination) {
         window.history.replaceState({}, '', url);
     }
 
-    function startPickingLocation() {
+    function startPickingLocation(event) {
         isPickingLocation = true;
         map.getContainer().classList.add('is-picking-location');
         pickLocationButton?.setAttribute('aria-pressed', 'true');
-        if (locationPickStatus) locationPickStatus.textContent = 'Kliknij mapę, aby wybrać środek promienia';
+        if (locationPickStatus) locationPickStatus.textContent = 'Kliknij mapę albo przesuń ją strzałkami i naciśnij Enter, aby wybrać środek promienia';
+        // Przycisk naciśnięty z klawiatury (detail = 0): panel się zamyka, a fokus przechodzi na mapę,
+        // gdzie Enter wybiera środek widoku.
+        if (event?.detail === 0) {
+            if (filter) filter.open = false;
+            map.getContainer().focus();
+        }
     }
 
     function stopPickingLocation() {
@@ -191,7 +197,7 @@ export function initSpotFilters({map, markers}, spots, pagination) {
         removeSearchCenter();
         searchCenter = position;
         radiusCircle = L.circle(position, {radius: radiusMeters()}).addTo(map);
-        centerMarker = L.marker(position).addTo(map);
+        centerMarker = L.marker(position, {alt: 'Środek promienia', keyboard: false, interactive: false}).addTo(map);
         if (locationPickStatus) locationPickStatus.textContent = `Wybrano punkt (${position.lat.toFixed(4)}, ${position.lng.toFixed(4)})`;
     }
 
@@ -252,6 +258,13 @@ export function initSpotFilters({map, markers}, spots, pagination) {
     });
 
     pickLocationButton?.addEventListener('click', startPickingLocation);
+    enableKeyboardPicking(map, center => {
+        if (!isPickingLocation) return null;
+        setSearchCenter(center);
+        stopPickingLocation();
+        applyFilters();
+        return `Wybrano środek promienia: ${formatPosition(center)}. Lista spotów została przefiltrowana.`;
+    }, 'Po naciśnięciu w filtrach przycisku „Wybierz punkt na mapie”: przesuń mapę strzałkami i naciśnij Enter, aby wybrać środek promienia.');
     map.on('click', event => {
         if (!isPickingLocation) return;
         setSearchCenter(event.latlng);

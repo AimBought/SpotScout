@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page">
+<main id="main-content" class="page">
     <header class="feed-header">
         <div><h1>Moderator Panel</h1><p class="text-muted">Twoje konto ma uprawnienia moderatora.</p></div>
         <span class="role-badge"><span class="sr-only">Rola konta: </span>Moderator</span>

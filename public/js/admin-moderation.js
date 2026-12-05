@@ -21,7 +21,7 @@ function initPendingSpotMaps() {
     document.querySelectorAll('.pending-spot-map').forEach(element => {
         const position = [Number(element.dataset.latitude), Number(element.dataset.longitude)];
         const map = createMap(element, position, 14);
-        L.marker(position).addTo(map).bindPopup(element.dataset.title);
+        L.marker(position, {alt: element.dataset.title}).addTo(map).bindPopup(element.dataset.title);
     });
 }
 
@@ -30,9 +30,9 @@ function initReportMaps() {
     for (const report of readPageData('report-location-map-data', [])) {
         const map = createMap(`report-location-map-${report.id}`, report.proposed, 13);
         const bounds = [report.proposed];
-        L.marker(report.proposed).addTo(map).bindPopup('Proponowana lokalizacja');
+        L.marker(report.proposed, {alt: 'Proponowana lokalizacja'}).addTo(map).bindPopup('Proponowana lokalizacja');
         if (report.current[0] !== null && report.current[1] !== null) {
-            L.marker(report.current).addTo(map).bindPopup('Obecna lokalizacja');
+            L.marker(report.current, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
             bounds.push(report.current);
         }
         map.fitBounds(bounds, {padding: [28, 28], maxZoom: 15});

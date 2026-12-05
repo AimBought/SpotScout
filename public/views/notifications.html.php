@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page notifications-page">
+<main id="main-content" class="page notifications-page">
     <header class="feed-header">
         <div><h1>Powiadomienia</h1><p class="text-muted">Pełna historia wiadomości dotyczących Twojego konta i spotów.</p></div>
         <div class="notifications-actions">

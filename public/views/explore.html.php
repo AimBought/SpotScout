@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page explore-layout">
+<main id="main-content" class="page explore-layout">
     <section class="feed-column" aria-labelledby="explore-heading">
         <header class="feed-header">
             <div><h1 id="explore-heading">Explore locations</h1><p class="text-muted">Odkrywaj miejsca polecane przez społeczność.</p></div>

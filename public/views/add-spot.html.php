@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page form-container">
+<main id="main-content" class="page form-container">
     <header class="auth-header"><span class="radar-status">● NOWE MIEJSCE</span><h1 id="add-spot-heading">Dodaj spot</h1><p class="text-muted">Podziel się ciekawą lokalizacją ze społecznością SpotScout.</p></header>
     <?php if ($errors !== []): ?><div class="content-card form-error" id="form-errors" role="alert"><ul><?php foreach ($errors as $error): ?><li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul></div><?php endif; ?>
     <form action="/spot/add" method="post" enctype="multipart/form-data" class="form-stack" id="spot-add-form">
@@ -40,10 +40,20 @@ declare(strict_types=1);
         </section>
         <section class="content-card form-stack" aria-labelledby="coordinates-heading">
             <div class="form-row-between"><h2 id="coordinates-heading">Lokalizacja na mapie</h2><span class="badge">Wymagane</span></div>
-            <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę.</p><div id="spot-map" role="region" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help spot-location-error"></div>
-            <?php // Ten sam element pokazuje błąd lokalizacji z serwera i z walidacji w przeglądarce (add-spot.js). ?>
-            <p class="field-error" id="spot-location-error" role="alert" tabindex="-1"<?= $formErrors->has('location') ? '' : ' hidden' ?>><?= htmlspecialchars($formErrors->get('location') ?? '', ENT_QUOTES, 'UTF-8') ?></p>
-            <input type="hidden" id="latitude" name="latitude" value="<?= htmlspecialchars((string) ($submitted['latitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" id="longitude" name="longitude" value="<?= htmlspecialchars((string) ($submitted['longitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+            <p class="text-muted" id="spot-location-help">Kliknij mapę, aby ustawić pinezkę, albo wpisz współrzędne. Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.</p>
+            <div id="spot-map" role="region" aria-label="Mapa wyboru lokalizacji" aria-describedby="spot-location-help"></div>
+            <?php // Pola współrzędnych są widoczne, więc lokalizację można podać także bez mapy i bez myszy. ?>
+            <div class="coordinate-fields">
+                <div class="form-group">
+                    <label for="latitude" class="form-label-row">Szerokość geograficzna</label>
+                    <input class="form-input" type="number" id="latitude" name="latitude" step="any" min="-90" max="90" placeholder="np. 50.06143" required value="<?= htmlspecialchars((string) ($submitted['latitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('location') ?>>
+                </div>
+                <div class="form-group">
+                    <label for="longitude" class="form-label-row">Długość geograficzna</label>
+                    <input class="form-input" type="number" id="longitude" name="longitude" step="any" min="-180" max="180" placeholder="np. 19.93658" required value="<?= htmlspecialchars((string) ($submitted['longitude'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $formErrors->attributes('location') ?>>
+                </div>
+            </div>
+            <?= $formErrors->message('location') ?>
         </section>
         <div class="hero-actions hero-actions-end"><a class="btn btn-outline" href="/explore">Anuluj</a><button class="btn btn-primary" type="submit">Dodaj spot →</button></div>
     </form>

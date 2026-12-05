@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page">
+<main id="main-content" class="page">
     <section class="profile-header-card" aria-labelledby="profile-name">
         <?php if ($errors !== []): ?><div class="profile-alert" role="alert"><?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endforeach; ?></div><?php endif; ?>
         <?php if ($avatarUpdated): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
@@ -61,10 +61,10 @@ declare(strict_types=1);
     <form action="/profile/avatar" method="post" enctype="multipart/form-data" id="avatar-form">
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <h2 id="avatar-dialog-title">Dostosuj awatar</h2>
-        <p class="text-muted">Przeciągnij zdjęcie, aby ustawić kadr, i dostosuj powiększenie.</p>
+        <p class="text-muted" id="avatar-crop-help">Przeciągnij zdjęcie albo kliknij miejsce, które ma być środkiem kadru, i dostosuj powiększenie. Z klawiatury: strzałki na podglądzie przesuwają kadr (z klawiszem Shift szybciej).</p>
         <input type="file" id="avatar-file" name="avatar" accept="image/jpeg,image/png" required hidden aria-label="Plik awatara (JPEG lub PNG)">
         <button type="button" id="choose-avatar-file" class="btn btn-outline">Wybierz zdjęcie</button>
-        <canvas class="avatar-crop-canvas" id="avatar-crop-canvas" width="320" height="320" role="img" aria-label="Podgląd przyciętego awatara"></canvas>
+        <canvas class="avatar-crop-canvas" id="avatar-crop-canvas" width="320" height="320" role="img" aria-label="Podgląd przyciętego awatara" aria-describedby="avatar-crop-help"></canvas>
         <label class="avatar-zoom" for="avatar-zoom">Powiększenie <input type="range" id="avatar-zoom" min="1" max="3" step="0.01" value="1" disabled></label>
         <div class="avatar-dialog-actions"><button type="button" class="btn btn-outline" id="cancel-avatar-edit">Anuluj</button><button type="submit" class="btn btn-primary" id="save-avatar" disabled>Zatwierdź zdjęcie</button></div>
     </form>

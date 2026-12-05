@@ -1,5 +1,6 @@
 /**
- * Nagłówek strony: zmienna CSS z jego wysokością oraz menu powiadomień działające przez Fetch API.
+ * Nagłówek strony: zmienna CSS z jego wysokością, menu powiadomień działające przez Fetch API
+ * oraz zamykanie rozwijanych menu klawiszem Escape.
  */
 import {renderMessage, setBusy} from './modules/action-feedback.js';
 import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
@@ -29,6 +30,7 @@ function initNotificationMenu(menu) {
     const loading = menu.querySelector('[data-notification-loading]');
     const error = menu.querySelector('[data-notification-error]');
     const count = menu.querySelector('[data-notification-count]');
+    const countLabel = menu.querySelector('[data-notification-count-label]');
     const readForm = menu.querySelector('[data-notification-read-form]');
     const readIds = menu.querySelector('[data-notification-read-ids]');
     const readButton = readForm.querySelector('button[type="submit"]');
@@ -81,6 +83,7 @@ function initNotificationMenu(menu) {
     function renderCount(unreadCount) {
         count.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
         count.hidden = unreadCount === 0;
+        if (countLabel) countLabel.hidden = count.hidden;
     }
 
     /** Komunikat błędu z przyciskiem ponowienia (i linkiem do logowania, gdy sesja wygasła). */
@@ -174,11 +177,26 @@ function initNotificationMenu(menu) {
     });
 }
 
+/**
+ * Escape zamyka otwarte menu nagłówka (powiadomienia, panel filtrów) i oddaje fokus jego przyciskowi,
+ * jak w innych rozwijanych menu. Element <details> sam tego nie robi.
+ */
+function closeMenusOnEscape(header) {
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        header.querySelectorAll('details.notification-menu[open], details.search-filter[open]').forEach(menu => {
+            menu.open = false;
+            if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus();
+        });
+    });
+}
+
 function initSiteHeader() {
     const header = document.querySelector('.site-header');
     if (!header) return;
 
     initHeaderHeight(header);
+    closeMenusOnEscape(header);
     const notificationMenu = header.querySelector('.notification-menu[data-unread-url]');
     if (notificationMenu) initNotificationMenu(notificationMenu);
 }
