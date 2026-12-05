@@ -18,6 +18,9 @@ declare(strict_types=1);
                         <p class="text-muted">Sign in to access your saved spots and scouting notes.</p>
                     </header>
 
+                    <?php if ($sessionExpiredNotice !== null): ?>
+                        <p class="form-warning" role="status"><?= htmlspecialchars($sessionExpiredNotice, ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php endif; ?>
                     <?php if ($registrationMailStatus === 'sent'): ?>
                         <p class="form-success" role="status">Your account has been created. A welcome email is on its way.</p>
                     <?php elseif ($registrationMailStatus === 'failed'): ?>

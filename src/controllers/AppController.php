@@ -84,7 +84,8 @@ abstract class AppController
         header('Pragma: no-cache');
         header('Expires: 0');
 
-        return $this->currentUser() ?? $this->abort(401, 'Ta funkcja jest dostępna po zalogowaniu.');
+        // Po wygaśnięciu sesji komunikat mówi, dlaczego trzeba zalogować się ponownie.
+        return $this->currentUser() ?? $this->abort(401, $this->session->expiredMessage() ?? 'Ta funkcja jest dostępna po zalogowaniu.');
     }
 
     /** @param string|array<int, string> $roles */
