@@ -41,25 +41,16 @@ function initSpotForm(form) {
     enableValidation(form, rules);
 }
 
-/** Kliknięcie w mapę wpisuje współrzędne do pól, a współrzędne wpisane ręcznie przesuwają pinezkę. */
+/**
+ * Mapa zsynchronizowana z polami: kliknięcie albo Enter na mapie wpisuje współrzędne do pól,
+ * a współrzędne wpisane ręcznie przesuwają pinezkę (createLocationPicker).
+ */
 function initLocationMap(latitudeInput, longitudeInput) {
     const mapElement = document.getElementById('edit-spot-map');
     if (!mapElement || !isLeafletAvailable()) return;
 
     const initialPosition = readCoordinates(latitudeInput, longitudeInput) ?? DEFAULT_SPOT_CENTER;
-    const map = createMap(mapElement, initialPosition, 14);
-    const picker = createLocationPicker(map, {latitudeInput, longitudeInput, initialPosition});
-
-    const moveMarkerToTypedCoordinates = event => {
-        // Zdarzenie wysłane przez createLocationPicker po kliknięciu w mapę nie przesuwa widoku ponownie.
-        if (!event.isTrusted) return;
-        const position = readCoordinates(latitudeInput, longitudeInput);
-        if (position === null) return;
-        picker.moveMarker(position);
-        map.panTo(position);
-    };
-    latitudeInput.addEventListener('change', moveMarkerToTypedCoordinates);
-    longitudeInput.addEventListener('change', moveMarkerToTypedCoordinates);
+    createLocationPicker(createMap(mapElement, initialPosition, 14), {latitudeInput, longitudeInput, initialPosition});
 }
 
 /** Formularze usuwania zdjęć: powód (dla moderacji usuwającej cudze zdjęcie) i potwierdzenie. */

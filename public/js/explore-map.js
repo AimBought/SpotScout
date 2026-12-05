@@ -17,7 +17,10 @@ export function createExploreMap(element, spots) {
         const popup = document.createElement('a');
         popup.href = `/spot/details/${spot.id}`;
         popup.textContent = spot.title;
-        markers.set(String(spot.id), L.marker([spot.latitude, spot.longitude]).bindPopup(popup));
+        // Pinezka otwiera ten sam spot co karta pod mapą, więc nie dubluje jej w kolejności Tab
+        // (keyboard: false). Pinezki często na siebie nachodzą, a karta jest pełnowymiarowym celem
+        // z tym samym odnośnikiem (wyjątek „równoważna kontrolka” w WCAG 2.5.8). alt to nazwa pinezki.
+        markers.set(String(spot.id), L.marker([spot.latitude, spot.longitude], {alt: spot.title, keyboard: false}).bindPopup(popup));
     });
 
     if (markers.size > 0) {

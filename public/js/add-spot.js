@@ -1,5 +1,6 @@
 /**
- * Strona dodawania spotu: wybór lokalizacji na mapie, licznik znaków opisu i walidacja formularza.
+ * Strona dodawania spotu: wybór lokalizacji (mapa, klawiatura albo wpisane współrzędne),
+ * licznik znaków opisu i walidacja formularza.
  */
 import {initCharCounters} from './modules/char-counter.js';
 import {enableValidation, imageFilesError} from './modules/form-validation.js';
@@ -35,12 +36,11 @@ function initAddSpotPage() {
             validate: () => imageFilesError(imageInput.files),
         },
         {
-            // Element #spot-location-error istnieje w widoku: pokazuje błąd z serwera i z tej reguły.
-            name: 'spot-location',
-            field: mapElement,
-            markInvalid: false,
-            inputs: [latitudeInput],
-            focusTarget: document.getElementById('spot-location-error'),
+            name: 'location',
+            field: latitudeInput,
+            relatedFields: [longitudeInput],
+            // Pod oboma polami współrzędnych, w tym samym miejscu co błąd z serwera.
+            after: latitudeInput.closest('.coordinate-fields') ?? longitudeInput,
             validate: () => (readCoordinates(latitudeInput, longitudeInput) ? null : LOCATION_ERROR),
         },
     ]);
