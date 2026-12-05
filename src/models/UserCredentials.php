@@ -24,4 +24,10 @@ final readonly class UserCredentials
     {
         return password_verify($password, $this->passwordHash);
     }
+
+    /** Czy hash zapisano ze starszymi ustawieniami niż obecne PASSWORD_DEFAULT (np. niższym kosztem bcrypt). */
+    public function needsRehash(): bool
+    {
+        return password_needs_rehash($this->passwordHash, PASSWORD_DEFAULT);
+    }
 }

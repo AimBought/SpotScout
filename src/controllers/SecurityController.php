@@ -8,6 +8,8 @@ use App\Exception\EmailAlreadyRegisteredException;
 use App\Exception\UsernameTakenException;
 use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
+use App\Service\Authenticator;
+use App\Service\LoginRedirect;
 use App\Service\MailerInterface;
 use App\Service\UserSession;
 use RuntimeException;
@@ -20,6 +22,7 @@ final class SecurityController extends AppController
 {
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly Authenticator $authenticator,
         private readonly MailerInterface $mailer,
         private readonly SpotRepositoryInterface $spots,
         UserSession $session,
@@ -29,12 +32,19 @@ final class SecurityController extends AppController
     }
 
     /**
-     * Wyświetla formularz logowania.
+     * Formularz logowania i jego obsługa.
+     *
+     * Po udanym logowaniu przekierowuje na stronę z parametru `next` (np. tę, która wymagała
+     * zalogowania), jeśli jest to bezpieczna ścieżka tej aplikacji, a w pozostałych przypadkach na Explore.
      */
     public function login(): void
     {
+        // Adres powrotu: z linku (GET) albo z ukrytego pola formularza (POST); niebezpieczny jest pomijany.
+        $next = $this->isPost() ? ($_POST['next'] ?? null) : ($_GET['next'] ?? null);
+        $next = LoginRedirect::isSafe($next) ? $next : null;
+
         if ($this->currentUser() !== null) {
-            $this->redirect('/explore');
+            $this->redirect($next ?? LoginRedirect::DEFAULT_TARGET);
         }
 
         $errors = [];
@@ -49,14 +59,14 @@ final class SecurityController extends AppController
                 $csrfError = true;
                 $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
             } else {
-                $credentials = $this->users->findCredentialsByEmailOrName($email);
+                $userId = $this->authenticator->authenticate($email, $password);
 
-                // Wspólny komunikat dla obu pól, żeby nie zdradzać, czy konto o tej nazwie istnieje.
-                if ($credentials === null || !$credentials->verifyPassword($password)) {
-                    $errors['credentials'] = 'Nieprawidłowy adres e-mail lub hasło.';
+                // Wspólny komunikat dla nieznanego konta i złego hasła, żeby nie zdradzać, czy konto istnieje.
+                if ($userId === null) {
+                    $errors['credentials'] = 'Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.';
                 } else {
-                    $this->session->login($credentials->getUserId());
-                    $this->redirect('/explore');
+                    $this->session->login($userId);
+                    $this->redirect($next ?? LoginRedirect::DEFAULT_TARGET);
                 }
             }
         }
@@ -71,6 +81,7 @@ final class SecurityController extends AppController
             'pageLang' => 'en',
             'errors' => $errors,
             'submitted' => ['email' => $email ?? ''],
+            'next' => $next,
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
             'registrationMailStatus' => ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true)
@@ -125,7 +136,7 @@ final class SecurityController extends AppController
 
                 if ($errors === []) {
                     try {
-                        $this->users->create($name, $email, password_hash($password, PASSWORD_DEFAULT));
+                        $this->users->create($name, $email, $this->authenticator->hashPassword($password));
                         try {
                             $this->mailer->sendWelcomeEmail($email, $name);
                             $this->redirect('/login?registered=1&mail=sent');

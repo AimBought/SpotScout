@@ -34,6 +34,8 @@ declare(strict_types=1);
                     <?php $credentialsError = $formErrors->has('credentials') ? ' aria-invalid="true" aria-describedby="form-errors"' : ''; ?>
                     <form action="/login" method="post" class="form-stack" id="login-form">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                        <?php // Adres strony, na którą użytkownik wróci po zalogowaniu (sprawdzony przez LoginRedirect). ?>
+                        <?php if ($next !== null): ?><input type="hidden" name="next" value="<?= htmlspecialchars($next, ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
                         <div class="form-group">
                             <label for="email" class="form-label-row">Username or e-mail</label>
                             <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>

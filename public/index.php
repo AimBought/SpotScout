@@ -20,6 +20,7 @@ use App\Repository\SpotRepository;
 use App\Repository\UserRepository;
 use App\RequestGuard;
 use App\Routing;
+use App\Service\Authenticator;
 use App\Service\ImageUploadService;
 use App\Service\MailService;
 use App\Service\ModerationQueue;
@@ -70,7 +71,7 @@ $moderationQueue = new ModerationQueue($spotRepository, $reportRepository);
 $sharedViewData = (new NotificationViewDataProvider($notificationRepository))->forUser($userSession->currentUser()?->getId());
 
 $defaultController = new DefaultController($spotRepository, $userSession, $sharedViewData);
-$securityController = new SecurityController($userRepository, $mailer, $spotRepository, $userSession, $sharedViewData);
+$securityController = new SecurityController($userRepository, new Authenticator($userRepository), $mailer, $spotRepository, $userSession, $sharedViewData);
 $spotController = new SpotController($spotRepository, $spotService, $imageStorage, $userSession, $sharedViewData);
 $profileController = new ProfileController($userRepository, $spotRepository, $imageStorage, $userSession, $sharedViewData);
 $adminController = new AdminController($userRepository, $moderationQueue, $userSession, $sharedViewData);
