@@ -28,12 +28,12 @@
 }
 
 .btn-primary {
-  background-color: var(--color-brand);
+  background-color: var(--color-brand-fill);
   color: var(--color-on-brand);
 }
 
 .btn-primary:hover {
-  background-color: var(--color-brand-hover);
+  background-color: var(--color-brand-fill-hover);
   color: var(--color-on-brand);
 }
 
@@ -46,6 +46,7 @@
 .btn-outline:hover {
   border-color: var(--color-brand);
   background-color: var(--color-surface-alt);
+  color: var(--color-brand-hover);
 }
 
 .btn-danger {
@@ -57,7 +58,7 @@
 .btn-danger:hover {
   border-color: var(--color-danger);
   background: var(--color-danger);
-  color: var(--color-on-brand);
+  color: var(--color-on-danger);
 }
 
 .btn-block {
@@ -117,7 +118,7 @@
 .spot-bookmark-button:hover,
 .spot-bookmark-button.is-bookmarked {
   transform: translateY(-1px);
-  background: var(--color-brand);
+  background: var(--color-brand-fill);
   color: var(--color-on-brand);
 }
 
@@ -156,7 +157,7 @@
 .spot-gallery-delete:hover {
   transform: translateY(-1px);
   background: var(--color-danger);
-  color: var(--color-on-brand);
+  color: var(--color-on-danger);
 }
 
 .spot-delete-icon:focus-visible,
@@ -257,6 +258,7 @@
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-brand-border);
   border-radius: var(--radius-pill);
+  background: var(--color-surface);
   color: var(--color-brand);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
@@ -748,9 +750,9 @@
 .contribute-form input[type="file"]::file-selector-button {
   margin-right: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-brand);
+  border: 1px solid var(--color-brand-fill);
   border-radius: var(--radius-pill);
-  background: var(--color-brand);
+  background: var(--color-brand-fill);
   color: var(--color-on-brand);
   font: inherit;
   font-size: var(--font-size-sm);
@@ -804,8 +806,8 @@
 
 .category-option:has(input:checked),
 .edit-spot-category:has(input:checked) {
-  border-color: var(--color-brand);
-  background: var(--color-brand);
+  border-color: var(--color-brand-fill);
+  background: var(--color-brand-fill);
   color: var(--color-on-brand);
 }
 
@@ -1047,7 +1049,21 @@
   z-index: var(--z-map-controls);
 }
 
-.leaflet-popup-content a {
+/* Same kafelki podkładu (bez pinezek i dymków) dostają filtr z motywu. */
+.leaflet-tile-pane {
+  filter: var(--map-tile-filter);
+}
+
+/* Dymki pinezek w kolorach motywu: biały dymek Leafleta z jasnoniebieskim linkiem
+   w ciemnym motywie miałby za mały kontrast. */
+.leaflet-container .leaflet-popup-content-wrapper,
+.leaflet-container .leaflet-popup-tip {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Dwie klasy, bo leaflet.css wczytuje się po naszych arkuszach i ma własne .leaflet-container a. */
+.leaflet-container .leaflet-popup-content a {
   color: var(--color-brand);
   font-weight: var(--font-weight-bold);
 }

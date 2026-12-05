@@ -13,9 +13,14 @@
 :root {
   color-scheme: light;
 
-  /* Kolor marki */
+  /* Kolor marki: --color-brand dla tekstu, ikon i obramowań, --color-brand-fill dla tła
+     pod białym tekstem (przyciski, zaznaczone pigułki). W jasnym motywie oba są takie same,
+     w ciemnym tekst jest jaśniejszy, a tło przycisków zostaje ciemniejsze, żeby oba miały
+     kontrast co najmniej 4,5:1. */
   --color-brand: #2563eb;
   --color-brand-hover: #1d4ed8;
+  --color-brand-fill: #2563eb;
+  --color-brand-fill-hover: #1d4ed8;
   --color-brand-soft: color-mix(in srgb, var(--color-brand) 10%, var(--color-surface));
   --color-brand-border: color-mix(in srgb, var(--color-brand) 35%, var(--color-border));
   --color-on-brand: #ffffff;
@@ -33,6 +38,7 @@
   --color-danger: #b42318;
   --color-danger-surface: #fff1f0;
   --color-danger-border: #fda29b;
+  --color-on-danger: #ffffff;
   --color-success: #067647;
   --color-success-surface: #dcfae6;
   --color-success-border: #75e0a7;
@@ -55,6 +61,9 @@
   --color-glass-hover: rgba(255, 255, 255, 0.28);
   --color-overlay: rgba(3, 7, 18, 0.96);
   --color-backdrop: rgba(3, 7, 18, 0.72);
+
+  /* Mapa: filtr kafelków podkładu (w ciemnym motywie przyciemnia jasne kafelki OpenStreetMap) */
+  --map-tile-filter: none;
 
   /* Typografia */
   --font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -118,7 +127,7 @@
   --shadow-bottom-nav: 0 -10px 30px rgba(15, 23, 42, 0.18);
   --shadow-featured: 0 1.5rem 4rem rgba(15, 23, 42, 0.24);
   --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-brand: 0 6px 16px color-mix(in srgb, var(--color-brand) 34%, transparent);
+  --shadow-brand: 0 6px 16px color-mix(in srgb, var(--color-brand-fill) 34%, transparent);
 
   /* Ruch */
   --transition-fast: 0.15s ease;
@@ -138,8 +147,8 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --color-brand: #3b82f6;
-  --color-brand-hover: #60a5fa;
+  --color-brand: #60a5fa;
+  --color-brand-hover: #93c5fd;
   --color-text: #f7f9fc;
   --color-muted: #94a3b8;
   --color-surface: #1e293b;
@@ -150,6 +159,7 @@
   --color-danger: #fda29b;
   --color-danger-surface: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
   --color-danger-border: color-mix(in srgb, var(--color-danger) 45%, var(--color-surface));
+  --color-on-danger: #0f172a;
   --color-success: #75e0a7;
   --color-success-surface: color-mix(in srgb, var(--color-success) 14%, var(--color-surface));
   --color-success-border: color-mix(in srgb, var(--color-success) 45%, var(--color-surface));
@@ -158,4 +168,6 @@
   --color-warning-border: color-mix(in srgb, var(--color-warning) 45%, var(--color-surface));
 
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  --map-tile-filter: brightness(0.8) contrast(1.1) saturate(0.85);
 }

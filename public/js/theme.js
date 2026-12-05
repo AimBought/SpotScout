@@ -2,8 +2,9 @@
  * Przełącznik jasnego i ciemnego motywu.
  *
  * Wybór użytkownika jest zapamiętany w localStorage. Bez zapisanego wyboru obowiązuje motyw
- * systemowy, także gdy zmieni się on przy otwartej stronie. Pierwsze ustawienie motywu, jeszcze
- * przed wyświetleniem strony, wykonuje theme-init.js.
+ * systemowy, także gdy zmieni się on przy otwartej stronie. Zmiana w jednej karcie przeglądarki
+ * od razu obowiązuje w pozostałych. Pierwsze ustawienie motywu, jeszcze przed wyświetleniem strony,
+ * wykonuje krótki skrypt w <head> (partials/head.html.php).
  */
 const STORAGE_KEY = 'theme';
 const DARK = 'dark';
@@ -52,6 +53,12 @@ function initThemeToggle() {
 
     systemDarkMode.addEventListener('change', event => {
         if (readStoredTheme() === null) applyTheme(event.matches ? DARK : LIGHT, {save: false});
+    });
+
+    // Zdarzenie storage przychodzi z innych kart tej samej witryny po zmianie localStorage
+    // (key === null oznacza wyczyszczenie całego magazynu).
+    window.addEventListener('storage', event => {
+        if (event.key === STORAGE_KEY || event.key === null) applyTheme(preferredTheme(), {save: false});
     });
 }
 
