@@ -162,8 +162,8 @@
 
 .explore-page-controls button:hover:not(:disabled),
 .explore-page-controls button[aria-current="page"] {
-  border-color: var(--color-brand);
-  background: var(--color-brand);
+  border-color: var(--color-brand-fill);
+  background: var(--color-brand-fill);
   color: var(--color-on-brand);
 }
 
@@ -189,7 +189,7 @@
   height: 3.75rem;
   border: 1px solid var(--color-brand-border);
   border-radius: var(--radius-round);
-  background: var(--color-brand);
+  background: var(--color-brand-fill);
   color: var(--color-on-brand);
   box-shadow: var(--shadow-floating);
   transition: transform var(--transition-fast), background-color var(--transition-fast);
@@ -197,7 +197,7 @@
 
 .explore-add-spot:hover {
   transform: translateY(-3px);
-  background: var(--color-brand-hover);
+  background: var(--color-brand-fill-hover);
   color: var(--color-on-brand);
 }
 
@@ -1217,6 +1217,15 @@
   .split-image .spot-overlay-card h2,
   .split-image .spot-overlay-card p {
     margin-bottom: var(--space-1);
+  }
+
+  /* Napis nad tytułem leży na jasnym niebie zdjęcia: jasny chip jak etykiety kategorii na kafelkach */
+  .split-image .spot-overlay-eyebrow {
+    display: inline-block;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-chip);
+    color: var(--color-chip-text);
   }
 
   .split-image .spot-overlay-card h2 {
