@@ -9,7 +9,7 @@ declare(strict_types=1);
 </head>
 <body>
 <?php require __DIR__ . '/partials/header.html.php'; ?>
-<main class="page">
+<main id="main-content" class="page">
     <?php if ($reportSubmitted): ?><p class="report-submitted" role="status">Dziękujemy. Zgłoszenie zostało przekazane do moderacji.</p><?php endif; ?>
     <?php if ($moderationFlash !== null): ?><p class="report-submitted" role="status"><?= htmlspecialchars($moderationFlash, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
     <article>
@@ -72,10 +72,18 @@ declare(strict_types=1);
                     <label for="report-type">Powód zgłoszenia</label>
                     <select id="report-type" name="report_type" required><option value="">Wybierz powód</option><option value="category">Kategoria</option><option value="location">Lokalizacja</option><option value="photo">Zdjęcie</option><option value="delete">Usunięcie spotu</option></select>
                     <div id="report-location-picker" hidden>
-                        <p class="text-muted">Kliknij mapę, aby wskazać proponowaną lokalizację.</p>
-                        <div id="report-location-map" role="region" aria-label="Wybierz proponowaną lokalizację"></div>
-                        <input type="hidden" id="report-proposed-latitude" name="proposed_latitude">
-                        <input type="hidden" id="report-proposed-longitude" name="proposed_longitude">
+                        <p class="text-muted" id="report-location-help">Kliknij mapę, aby wskazać proponowaną lokalizację, albo wpisz współrzędne. Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.</p>
+                        <div id="report-location-map" role="region" aria-label="Wybierz proponowaną lokalizację" aria-describedby="report-location-help"></div>
+                        <div class="coordinate-fields">
+                            <div class="form-group">
+                                <label for="report-proposed-latitude">Szerokość geograficzna</label>
+                                <input class="form-input" type="number" id="report-proposed-latitude" name="proposed_latitude" step="any" min="-90" max="90">
+                            </div>
+                            <div class="form-group">
+                                <label for="report-proposed-longitude">Długość geograficzna</label>
+                                <input class="form-input" type="number" id="report-proposed-longitude" name="proposed_longitude" step="any" min="-180" max="180">
+                            </div>
+                        </div>
                     </div>
                     <div id="report-photo-picker" hidden>
                         <p class="text-muted">Zaznacz zdjęcia, które wymagają usunięcia.</p>
@@ -131,7 +139,7 @@ declare(strict_types=1);
                         <?php endif; ?>
                         <div class="spot-gallery">
                             <button type="button" class="btn btn-outline gallery-control" id="gallery-previous" aria-label="Poprzednie zdjęcie">←</button>
-                            <img id="gallery-image" src="<?= htmlspecialchars($images[0]->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie miejsca: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>">
+                            <button type="button" class="spot-gallery-zoom" id="gallery-zoom"><img id="gallery-image" src="<?= htmlspecialchars($images[0]->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie 1 z <?= count($images) ?>: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>"><span class="sr-only">(powiększ)</span></button>
                             <button type="button" class="btn btn-outline gallery-control" id="gallery-next" aria-label="Następne zdjęcie">→</button>
                         </div>
                     </div>

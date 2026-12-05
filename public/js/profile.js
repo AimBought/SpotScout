@@ -51,6 +51,7 @@ function initAvatarEditor() {
     let sourceImage = null;
     const crop = {x: 0, y: 0, side: 0};
     let dragPoint = null;
+    let dragStart = null;
 
     function clampCrop() {
         const maxX = Math.max(0, sourceImage.naturalWidth - crop.side);
@@ -74,6 +75,9 @@ function initAvatarEditor() {
     function setEditingEnabled(enabled) {
         zoomInput.disabled = !enabled;
         saveButton.disabled = !enabled;
+        // Podgląd przyjmuje fokus dopiero z wczytanym zdjęciem: wtedy strzałki przesuwają kadr.
+        if (enabled) canvas.tabIndex = 0;
+        else canvas.removeAttribute('tabindex');
     }
 
     function rejectFile(imageUrl = null) {
@@ -123,6 +127,7 @@ function initAvatarEditor() {
     function startDrag(event) {
         if (!sourceImage) return;
         dragPoint = {x: event.clientX, y: event.clientY};
+        dragStart = dragPoint;
         canvas.setPointerCapture(event.pointerId);
     }
 
@@ -135,8 +140,31 @@ function initAvatarEditor() {
         drawCrop();
     }
 
-    function endDrag() {
+    /**
+     * Kliknięcie bez przeciągania ustawia środek kadru w klikniętym miejscu: zastępuje przeciąganie
+     * dla osób, które nie mogą przesuwać wskaźnika z wciśniętym przyciskiem (WCAG 2.5.7).
+     */
+    function endDrag(event) {
+        const start = dragStart;
         dragPoint = null;
+        dragStart = null;
+        if (!sourceImage || !start || event.type !== 'pointerup') return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
+        const bounds = canvas.getBoundingClientRect();
+        crop.x += ((event.clientX - bounds.left) / bounds.width - 0.5) * crop.side;
+        crop.y += ((event.clientY - bounds.top) / bounds.height - 0.5) * crop.side;
+        drawCrop();
+    }
+
+    /** Strzałki przesuwają kadr o 5% jego boku, z Shift o 20% (obsługa bez myszy, WCAG 2.1.1). */
+    function moveWithKeyboard(event) {
+        const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+        if (!sourceImage || !directions[event.key]) return;
+        event.preventDefault();
+        const step = crop.side * (event.shiftKey ? 0.2 : 0.05);
+        crop.x += directions[event.key][0] * step;
+        crop.y += directions[event.key][1] * step;
+        drawCrop();
     }
 
     /** Zamienia wybrany plik na wycinek z canvas (JPEG) i dopiero wtedy wysyła formularz. */
@@ -171,6 +199,7 @@ function initAvatarEditor() {
     canvas.addEventListener('pointermove', drag);
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('keydown', moveWithKeyboard);
     form.addEventListener('submit', submitCroppedAvatar);
 }
 
