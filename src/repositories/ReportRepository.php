@@ -87,13 +87,14 @@ final class ReportRepository implements ReportRepositoryInterface
     /** @return array<int, Report> */
     private function findByStatus(?string $status, ?int $id = null): array
     {
+        // Dane spotu (tytuł, autor, kategorie) z widoku spot_overview, tak jak w SpotRepository.
         $sql = 'SELECT r.id, r.spot_id, r.reporter_id, r.report_type, r.description, r.status, r.created_at,
-                s.title AS spot_title, s.user_id AS owner_id, owner.name AS owner_name, reporter.name AS reporter_name,
-                (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category,
+                s.title AS spot_title, s.user_id AS owner_id, s.author_name AS owner_name, reporter.name AS reporter_name,
+                s.categories AS category,
                 s.latitude, s.longitude, s.image_path, r.proposed_latitude, r.proposed_longitude,
                 (SELECT COALESCE(json_agg(COALESCE(rp.spot_image_id::text, \'cover\') ORDER BY rp.id), \'[]\'::json)::text FROM report_photos rp WHERE rp.report_id = r.id) AS proposed_photo_keys
-                FROM reports r JOIN spots s ON s.id = r.spot_id
-                LEFT JOIN users owner ON owner.id = s.user_id LEFT JOIN users reporter ON reporter.id = r.reporter_id';
+                FROM reports r JOIN spot_overview s ON s.id = r.spot_id
+                LEFT JOIN users reporter ON reporter.id = r.reporter_id';
         $conditions = [];
         $params = [];
         if ($status !== null) { $conditions[] = 'r.status = :status'; $params['status'] = $status; }

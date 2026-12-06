@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sprawdza, czy database-export.sql jest aktualny i bezpieczny. W tymczasowym kontenerze
 # PostgreSQL (ten sam obraz co usługa db) buduje dwie bazy:
-#   from_migrations: migracje database/01–22 i database/demo-data.sql (tak jak Docker),
+#   from_migrations: migracje database/01–23 i database/demo-data.sql (tak jak Docker),
 #   from_export:     pusta baza z zaimportowanym database-export.sql,
 # a potem porównuje ich schemat i dane. Nie dotyka bazy z docker compose.
 #
@@ -58,14 +58,16 @@ else
     exit 1
 fi
 
-# 3. Sekcja danych eksportu to dokładna kopia demo-data.sql.
-if sed -n '/^-- ===== DANE DEMONSTRACYJNE: początek/,/^-- ===== DANE DEMONSTRACYJNE: koniec/p' "$EXPORT" | sed '1d;$d' | diff -q - "$DEMO" >/dev/null; then
+# 3. Sekcja danych eksportu to dokładna kopia demo-data.sql. --strip-trailing-cr: na Windowsie
+#    (core.autocrlf) pliki mają końce linii CRLF, a sed w Git Bash usuwa znak CR.
+if sed -n '/^-- ===== DANE DEMONSTRACYJNE: początek/,/^-- ===== DANE DEMONSTRACYJNE: koniec/p' "$EXPORT" | sed '1d;$d' | diff -q --strip-trailing-cr - "$DEMO" >/dev/null; then
     ok "sekcja danych eksportu jest identyczna z $DEMO"
 else
     fail "sekcja danych eksportu różni się od $DEMO (skopiuj plik między znaczniki DANE DEMONSTRACYJNE)"
 fi
 
-# 4. Schemat: kolumny, typy, wartości domyślne, IDENTITY, ograniczenia, indeksy i komentarze.
+# 4. Schemat: kolumny, typy, wartości domyślne, IDENTITY, ograniczenia, indeksy, komentarze,
+#    definicje widoków i funkcji oraz wyzwalacze (białe znaki w definicjach są ujednolicane).
 describe() {
     query "$1" <<'SQL'
 SELECT 'COL ' || table_name || '.' || column_name || ' ' || data_type
@@ -85,11 +87,30 @@ FROM pg_description d
 JOIN pg_class c ON c.oid = d.objoid
 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid
 WHERE c.relnamespace = 'public'::regnamespace
+UNION ALL
+SELECT 'CMT ' || c.relname || ' ' || d.description
+FROM pg_description d
+JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass AND d.objsubid = 0
+WHERE c.relnamespace = 'public'::regnamespace
+UNION ALL
+SELECT 'VIEW ' || c.relname || ' ' || regexp_replace(pg_get_viewdef(c.oid), '\s+', ' ', 'g')
+FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('v', 'm')
+UNION ALL
+SELECT 'FUN ' || p.oid::regprocedure || ' ' || regexp_replace(pg_get_functiondef(p.oid), '\s+', ' ', 'g')
+       || coalesce(' COMMENT ' || obj_description(p.oid, 'pg_proc'), '')
+FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+UNION ALL
+SELECT 'TRG ' || t.tgrelid::regclass || ' ' || pg_get_triggerdef(t.oid) || ' enabled=' || t.tgenabled::text
+FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace
 ORDER BY 1;
 SQL
 }
-if schema_diff=$(diff <(describe from_migrations) <(describe from_export)); then
-    ok "schemat eksportu jest identyczny ze schematem z migracji ($(describe from_export | wc -l | tr -d ' ') elementów)"
+if ! schema_from_export=$(describe from_export) || [ -z "$schema_from_export" ]; then
+    # Błąd zapytania w obu bazach dałby dwa puste wyniki, które diff uznałby za zgodne.
+    fail "nie udało się odczytać schematu z bazy from_export"
+elif schema_diff=$(diff <(describe from_migrations) <(printf '%s\n' "$schema_from_export")); then
+    ok "schemat eksportu jest identyczny ze schematem z migracji ($(printf '%s\n' "$schema_from_export" | wc -l | tr -d ' ') elementów)"
 else
     fail "schemat eksportu różni się od schematu z migracji:"
     echo "$schema_diff" | head -20
