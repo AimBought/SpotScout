@@ -349,7 +349,7 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 | `finfo`, `getimagesize()` | [upload](src/services/ImageUploadService.php#L122) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
-| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L126), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
+| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L118), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
 | `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L50) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
 | `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
 
@@ -393,7 +393,7 @@ Kod jest podzielony na moduły ES (`<script type="module">`), które przeglądar
 | [spot-details.js](public/js/spot-details.js) | szczegóły spotu | galeria i podgląd, zgłoszenie z mapą proponowanej lokalizacji, usuwanie zdjęć, dodawanie zdjęć z limitem 5 własnych |
 | [profile.js](public/js/profile.js) | profil | edycja opisu, kadrowanie awatara na `<canvas>` (przeciąganie i powiększenie), potwierdzenie usunięcia spotu |
 | [admin-moderation.js](public/js/admin-moderation.js) | panele administratora i moderatora | mapy oczekujących spotów i zgłoszeń, galerie z podglądem, walidacja powodów i wiadomości |
-| [upvotes.js](public/js/upvotes.js), [bookmarks.js](public/js/bookmarks.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote, zakładki i powiadomienia przez Fetch API, wysokość nagłówka, przełącznik motywu |
+| [upvotes.js](public/js/upvotes.js), [bookmarks.js](public/js/bookmarks.js), [site-header.js](public/js/site-header.js), [theme.js](public/js/theme.js) | wiele stron | upvote, zakładki i powiadomienia przez Fetch API, wysokość nagłówka, ponowne wczytanie strony przywróconej przyciskiem Wstecz, przełącznik motywu |
 
 Jedynym zwykłym skryptem jest krótki skrypt motywu wpisany w `<head>` ([head.html.php](public/views/partials/head.html.php#L23)). Musi ustawić motyw przed pierwszym wyświetleniem strony, a moduły uruchamiają się dopiero po wczytaniu dokumentu (szczegóły w sekcji [Motyw jasny i ciemny](#motyw-jasny-i-ciemny)). Leaflet ładuje się z `defer`, więc nie blokuje wyświetlania strony. Mimo to wykonuje się przed modułami, które korzystają z obiektu `L`.
 
@@ -426,17 +426,18 @@ flowchart LR
 
 | Zdarzenie | Gdzie | Do czego |
 |---|---|---|
-| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L41), [zakładki](public/js/bookmarks.js#L26), [oznaczanie powiadomień](public/js/site-header.js#L142), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `submit` | [walidacja](public/js/modules/form-validation.js#L115), [upvote](public/js/upvotes.js#L41), [zakładki](public/js/bookmarks.js#L26), [oznaczanie powiadomień](public/js/site-header.js#L143), [potwierdzenia](public/js/modules/dialog.js#L31) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
 | `input`, `change` | [walidacja](public/js/modules/form-validation.js#L123), [filtry Explore](public/js/explore-filters.js#L251), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
 | `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
-| `toggle` | [powiadomienia](public/js/site-header.js#L168), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
-| `visibilitychange` | [powiadomienia](public/js/site-header.js#L174) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
-| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77), [mapy](public/js/modules/map.js#L73), [kadr awatara](public/js/profile.js#L202), [menu nagłówka](public/js/site-header.js#L185) | podgląd zdjęcia klawiszem Enter lub spacją, wybór punktu na mapie klawiszem Enter, przesuwanie kadru strzałkami, zamknięcie menu klawiszem Escape |
+| `toggle` | [powiadomienia](public/js/site-header.js#L169), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
+| `visibilitychange` | [powiadomienia](public/js/site-header.js#L175) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
+| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77), [mapy](public/js/modules/map.js#L73), [kadr awatara](public/js/profile.js#L202), [menu nagłówka](public/js/site-header.js#L186) | podgląd zdjęcia klawiszem Enter lub spacją, wybór punktu na mapie klawiszem Enter, przesuwanie kadru strzałkami, zamknięcie menu klawiszem Escape |
 | `focusin`, `focusout` | [pinezki](public/js/modules/map.js#L47) | pinezka z fokusem wysuwa się nad sąsiednie |
 | `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L198) | przeciąganie kadru myszą, palcem lub rysikiem |
 | `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L242) | pozycja panelu pod przyciskiem |
 | `change` na `matchMedia` | [motyw](public/js/theme.js#L54) | motyw systemowy zmieniony przy otwartej stronie |
 | `storage` | [motyw](public/js/theme.js#L60) | motyw zmieniony w innej karcie tej samej witryny |
+| `pageshow` (`persisted`) | [nagłówek](public/js/site-header.js#L204) | strona zalogowanego użytkownika przywrócona przyciskiem Wstecz z bfcache wczytuje się ponownie (patrz [Wylogowanie](#wylogowanie)) |
 | własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L281) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
 | własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L46), [odbierane](public/js/profile.js#L212) | licznik w nagłówku „Saved spots” na profilu |
 
@@ -444,7 +445,7 @@ flowchart LR
 
 - Treść od użytkowników trafia do strony wyłącznie przez `textContent` i `document.createElement()`. W kodzie nie ma `innerHTML`, więc tytuł spotu ani treść powiadomienia nie mogą wstrzyknąć HTML.
 - Skrypty budują z elementów DOM:
-  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L67));
+  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L68));
   - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L37));
   - komunikaty błędów pól;
   - podpis autora zdjęcia z linkiem do profilu;
@@ -481,7 +482,7 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 
 | Formularz | Reguły w przeglądarce | Odpowiednik na serwerze |
 |---|---|---|
-| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L96) |
+| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L98) |
 | Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L40) (dane sprawdza tylko serwer) |
 | Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L416), [ImageUploadService](src/services/ImageUploadService.php#L109) |
 | Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L130) |
@@ -526,8 +527,8 @@ Formularze z plikami i dłuższe procesy (dodanie spotu, edycja, moderacja) wysy
 
 | Akcja | Żądanie | Dane wysyłane | Odpowiedź 200 (JSON) | Co się zmienia w interfejsie |
 |---|---|---|---|---|
-| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L117)) |
-| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L142)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
+| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L118)) |
+| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L143)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
 | Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L41)) |
 | Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Saved spots” na profilu ([bookmarks.js](public/js/bookmarks.js#L26)) |
 
@@ -1424,7 +1425,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 | GET | `/` | `DefaultController::index` | Publiczny (zalogowany trafia do `/explore`) |
 | GET, POST | `/login` | `SecurityController::login` | Publiczny |
 | GET, POST | `/register` | `SecurityController::register` | Publiczny |
-| POST | `/logout` | `SecurityController::logout` | Zalogowany |
+| POST | `/logout` | `SecurityController::logout` | Zalogowany, z tokenem CSRF (gość trafia do logowania) |
 | GET | `/explore` | `SpotController::explore` | Zalogowany |
 | GET | `/explore/category/{category:[a-z-]+}` | `SpotController::exploreCategory` | Publiczny (przekierowanie do `/explore`) |
 | GET, POST | `/spot/add` | `SpotController::add` | Zalogowany |
@@ -1731,7 +1732,7 @@ sequenceDiagram
 | Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/services/UserSession.php#L54), [login()](src/services/UserSession.php#L95) |
 | Ciasteczko i czas sesji | `spotscout_session` (przez HTTPS `__Host-spotscout_session`) z `HttpOnly`, `SameSite=Lax`, `Secure` przy HTTPS. Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/services/UserSession.php#L54) |
 | Odtworzenie tożsamości | W sesji jest tylko identyfikator użytkownika. Dane i rola są wczytywane z bazy przy każdym żądaniu, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa. Strony chronione mają `Cache-Control: no-store` | [UserSession](src/services/UserSession.php), [AppController::requireLogin()](src/controllers/AppController.php) |
-| Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera | [UserSession::logout()](src/services/UserSession.php) |
+| Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/services/UserSession.php#L108) |
 
 Blokady po wielu nieudanych próbach (limitu prób logowania) jeszcze nie ma. Wymaga osobnej tabeli w bazie, więc zostanie dodana razem z pozostałymi zabezpieczeniami aplikacji.
 
@@ -1795,7 +1796,7 @@ Sesję obsługuje wyłącznie [UserSession](src/services/UserSession.php): to je
 | Logowanie | [login()](src/services/UserSession.php#L95): nowy identyfikator sesji (`session_regenerate_id(true)`, stary jest usuwany), zapis `user_id` oraz czasów zalogowania i ostatniego żądania, nowy token CSRF |
 | 60 minut bez żądań | Zalogowanie wygasa: sesja dostaje nowy identyfikator i traci użytkownika oraz token CSRF. Strona chroniona odpowiada 401 z komunikatem „Sesja wygasła po 60 minutach bezczynności. Zaloguj się ponownie.” (dla Fetch ten sam komunikat w JSON), a formularz logowania pokazuje go raz |
 | 12 godzin od zalogowania | To samo, nawet przy ciągłej aktywności. Komunikat: „Sesja wygasła 12 godzin po zalogowaniu.” |
-| Wylogowanie | [logout()](src/services/UserSession.php#L108), tylko `POST /logout` z tokenem CSRF: czyści dane sesji, wygasza ciasteczko i niszczy sesję na serwerze |
+| Wylogowanie | [logout()](src/services/UserSession.php#L108), tylko `POST /logout` z tokenem CSRF: czyści dane sesji, wygasza ciasteczko i niszczy sesję na serwerze (patrz [Wylogowanie](#wylogowanie)) |
 | Usunięcie konta | Przy następnym żądaniu `refreshFromDatabase()` nie znajduje użytkownika, więc usuwa go z sesji i nadaje nowy identyfikator |
 
 PHP sam usuwa stare pliki sesji tylko losowo (domyślnie przy 1% żądań) i nie sprawdza ich wieku przy odczycie. Dlatego limity czasu liczy aplikacja, a `session.gc_maxlifetime` jest ustawione na 60 minut, żeby PHP nie usunął aktywnej sesji wcześniej.
@@ -1858,6 +1859,87 @@ Test sesji (zapytania HTTP i przeglądarka Chrome): 38 sprawdzeń, wszystkie spe
   - panel moderatora dla zwykłego użytkownika (403).
 
 Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), test logowania (57) i test dostępności (37), 0 błędów.
+
+## Wylogowanie
+
+Wylogowanie kończy sesję na serwerze i w przeglądarce. Ani przycisk Wstecz, ani ponowne wysłanie żądania z dawnym ciasteczkiem nie przywraca dostępu.
+
+### Co się dzieje po kliknięciu „Wyloguj”
+
+Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem CSRF. Obsługują to [SecurityController::logout()](src/controllers/SecurityController.php#L180) i [UserSession::logout()](src/services/UserSession.php#L108).
+
+| Co | Jak | Efekt |
+|---|---|---|
+| Dane sesji | `$_SESSION = []` i `session_destroy()` | Plik sesji znika z serwera, a identyfikator nie wskazuje już żadnych danych |
+| Ciasteczko | `setcookie()` z pustą wartością, datą w przeszłości i tymi samymi atrybutami co ciasteczko sesji (`path=/`, `HttpOnly`, `SameSite=Lax`, przez HTTPS także `Secure`) | Przeglądarka usuwa ciasteczko (`Max-Age=0`) |
+| Stary identyfikator | Tryb ścisły sesji (`session.use_strict_mode`) | Wysłany ponownie, np. przez curl, nie zostaje przyjęty: serwer nadaje nowy, pusty identyfikator, a chroniona trasa daje 401 |
+| Token CSRF | Był zapisany w zniszczonej sesji | Nowa sesja dostaje nowy token, a stary daje 403 |
+| Pamięć podręczna | Nagłówek `Clear-Site-Data: "cache"`, a wszystkie strony mają `Cache-Control: no-store` | Przeglądarka nie przechowuje kopii stron z danymi użytkownika |
+| Strona docelowa | Przekierowanie do `/login?logged_out=1` | Komunikat „Wylogowano. Aby wrócić, zaloguj się ponownie.” (`role="status"`). Komunikat jest w adresie, a nie w sesji, więc odpowiedź wylogowania nie ustawia nowego ciasteczka sesji |
+
+- **Kończy się tylko bieżąca sesja.** Logowanie na innym urządzeniu albo w innej przeglądarce to osobna sesja i działa dalej.
+- **`Clear-Site-Data` celowo bez `"cookies"` i `"storage"`.** Te wartości usunęłyby zapisany motyw (`localStorage`) i ciasteczka innych aplikacji na `localhost`, np. pgAdmin. Ciasteczko sesji aplikacja wygasza sama.
+- **Nagłówek nie spowalnia wylogowania.** Pomiar w Chrome (7 prób z nagłówkiem i 7 bez) nie wykazał różnicy w czasie obsługi przekierowania.
+
+### Przycisk Wstecz i ponowione żądania
+
+- **Ponowione żądanie.** Każda chroniona trasa (`GET` i `POST`, także przez Fetch) z ciasteczkiem i tokenem sprzed wylogowania daje 401 i nie zmienia danych. Strony publiczne pokazują widok gościa.
+- **Wstecz z pamięci podręcznej HTTP.** Nie działa, bo strony mają `Cache-Control: no-store`: chronione strony z [requireLogin()](src/controllers/AppController.php#L81), a pozostałe z domyślnych nagłówków sesji PHP. Przycisk Wstecz pobiera więc stronę z serwera, który widzi już gościa: `/profile` daje 401 „Zaloguj się, aby kontynuować”, a szczegóły spotu wyświetlają się bez menu konta.
+- **Wstecz z bfcache.** Przeglądarka może przywrócić całą stronę z pamięci (bfcache) w stanie z chwili jej opuszczenia.
+  - Chrome 158 wpuszcza do bfcache także strony z `no-store`. Po wylogowaniu nie przywraca ich tylko dlatego, że zmieniło się ciasteczko `HttpOnly` (w CDP powód `CacheControlNoStoreHTTPOnlyCookieModified`).
+  - To heurystyka jednej przeglądarki, więc aplikacja ma własne zabezpieczenie. [site-header.js](public/js/site-header.js#L201) wczytuje ponownie stronę zalogowanego użytkownika, którą przeglądarka przywróciła z bfcache (zdarzenie `pageshow` z `persisted`). O dostępie decyduje wtedy serwer. Strony gościa nie są przeładowywane.
+
+### Przypadki brzegowe
+
+| Sytuacja | Wynik |
+|---|---|
+| „Wyloguj” po wygaśnięciu sesji (60 minut bezczynności albo 12 godzin od zalogowania) | Przekierowanie do logowania z komunikatem o wygaśnięciu, bez strony błędu |
+| Drugie kliknięcie „Wyloguj” albo stara karta po wylogowaniu w innej | Przekierowanie do logowania, bez strony błędu |
+| Zalogowany użytkownik bez tokenu albo ze złym tokenem, np. formularz z obcej strony | 403, użytkownik pozostaje zalogowany (ochrona przed CSRF) |
+| `GET /logout` | 405 z nagłówkiem `Allow: POST` |
+| Inna otwarta karta | Traci dostęp przy pierwszym żądaniu: akcja przez Fetch pokazuje komunikat z linkiem do logowania, a odświeżenie daje 401 |
+
+Poprawione przy tym kryterium: w dwóch pierwszych sytuacjach użytkownik, który i tak był już wylogowany, widział stronę błędu 403 („Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy” albo „Brak dostępu”).
+
+### Ręczne sprawdzenie
+
+W przeglądarce: zaloguj się, otwórz profil, a potem szczegóły dowolnego spotu. Kliknij „Wyloguj” i dwa razy Wstecz. Szczegóły spotu wyświetlą się bez menu konta, a profil pokaże 401.
+
+Przez curl, z wartością ciasteczka `spotscout_session` i polem `_csrf_token` skopiowanymi z przeglądarki po zalogowaniu:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/profile   # 200
+curl -s -D - -o /dev/null -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/logout \
+  | grep -iE "^(location|set-cookie|clear-site-data)"                                                 # przekierowanie, wygaszone ciasteczko
+curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/profile   # 401
+```
+
+### Weryfikacja wylogowania
+
+Test wylogowania (zapytania HTTP i Chrome z włączonym bfcache): 43 sprawdzenia, wszystkie spełnione.
+
+- **Odpowiedź wylogowania:**
+  - 302 do `/login?logged_out=1`;
+  - jeden nagłówek `Set-Cookie`, który wygasza ciasteczko z tymi samymi atrybutami;
+  - `Clear-Site-Data` i `no-store`;
+  - plik sesji usunięty z serwera;
+  - nowa sesja ma nowy identyfikator i token, a stary token daje 403.
+- **Każda trasa z `public/index.php` z ciasteczkiem i tokenem sprzed wylogowania:**
+  - 13 chronionych tras `GET` i 22 `POST` daje 401, a 6 publicznych pokazuje widok gościa; baza się nie zmienia;
+  - żądania Fetch dostają 401 w JSON;
+  - stary identyfikator nie jest przyjmowany ponownie.
+- **Przypadki brzegowe** z tabeli wyżej. Do tego:
+  - wylogowanie moderatora i administratora: ich panele i zmiana roli ze starą sesją dają 401;
+  - dwie sesje tego samego konta: wylogowanie w jednej nie kończy drugiej.
+- **Chrome:**
+  - Wstecz, odświeżenie i Dalej po wylogowaniu: szczegóły spotu jako gość, profil z 401;
+  - druga karta traci dostęp przy pierwszym żądaniu.
+- **Zabezpieczenie bfcache:**
+  - serwer kończy sesję, gdy strona profilu czeka w bfcache, a ciasteczko w przeglądarce się nie zmienia. Chrome przywraca wtedy stronę z bfcache;
+  - bez zabezpieczenia (próba kontrolna) widać stary profil z nazwą użytkownika. Z zabezpieczeniem strona wczytuje się ponownie i pokazuje 401;
+  - test wyłącza w Chrome monitor presji pamięci (`--memory-pressure-off`). Przy małej ilości wolnej pamięci Chrome czyści bfcache i próba kontrolna nie miałaby czego przywrócić.
+
+Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (58), macierzy uprawnień (154), sesji (38), dostępności (37) i ról (54), 0 błędów. Walidator W3C nie zgłasza błędów na stronie logowania z komunikatem o wylogowaniu.
 
 ## Role użytkowników
 
