@@ -125,7 +125,7 @@ final class UserRepository implements UserRepositoryInterface
                 'name' => $name,
                 'email' => $email,
                 'password_hash' => $passwordHash,
-                'role' => 'user',
+                'role' => User::ROLE_USER,
             ]);
         } catch (PDOException $exception) {
             if ($exception->getCode() === self::UNIQUE_VIOLATION) {
@@ -156,13 +156,43 @@ final class UserRepository implements UserRepositoryInterface
         ), $rows);
     }
 
-    public function updateRole(int $userId, string $role): void
+    public function changeRoleAsAdmin(int $adminId, int $userId, string $role): bool
     {
-        if (!in_array($role, ['user', 'moderator', 'admin'], true)) {
+        if (!User::isValidRole($role)) {
             throw new \InvalidArgumentException('Invalid user role.');
         }
+        if ($adminId === $userId) {
+            throw new \InvalidArgumentException('An administrator cannot change their own role.');
+        }
 
-        $statement = $this->database->prepare('UPDATE users SET role = :role WHERE id = :id');
-        $statement->execute(['id' => $userId, 'role' => $role]);
+        $this->database->beginTransaction();
+
+        try {
+            // Blokada obu wierszy w stałej kolejności (ORDER BY id), więc dwie równoległe zmiany się nie zakleszczą.
+            // Druga transakcja czeka na zakończenie pierwszej i widzi już jej wynik.
+            $statement = $this->database->prepare(
+                'SELECT id, role FROM users WHERE id IN (:admin_id, :user_id) ORDER BY id FOR UPDATE'
+            );
+            $statement->execute(['admin_id' => $adminId, 'user_id' => $userId]);
+            $roles = array_column($statement->fetchAll(), 'role', 'id');
+
+            if (($roles[$adminId] ?? null) !== User::ROLE_ADMIN || !isset($roles[$userId])) {
+                $this->database->rollBack();
+
+                return false;
+            }
+
+            $update = $this->database->prepare('UPDATE users SET role = :role WHERE id = :id');
+            $update->execute(['id' => $userId, 'role' => $role]);
+            $this->database->commit();
+
+            return true;
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+
+            throw $exception;
+        }
     }
 }
