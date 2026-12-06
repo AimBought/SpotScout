@@ -312,7 +312,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Enum z wartościami (`enum … : string`) | [SpotCategory](src/models/SpotCategory.php#L11) | Zamknięta lista kategorii z metodą [values()](src/models/SpotCategory.php#L30) do walidacji formularzy |
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
-| Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L626) | Czytelne tworzenie obiektu z wieloma polami |
+| Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L634) | Czytelne tworzenie obiektu z wieloma polami |
 | Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L52) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/controllers/AppController.php#L37) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
@@ -483,12 +483,12 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 |---|---|---|
 | Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L96) |
 | Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L40) (dane sprawdza tylko serwer) |
-| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L398), [ImageUploadService](src/services/ImageUploadService.php#L109) |
-| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L128) |
-| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L211) |
-| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/controllers/SpotController.php#L254) |
+| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L415), [ImageUploadService](src/services/ImageUploadService.php#L109) |
+| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L129) |
+| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L212) |
+| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/controllers/SpotController.php#L255) |
 | Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/controllers/ProfileController.php#L52) |
-| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/controllers/SpotController.php#L186), [ModerationController](src/controllers/ModerationController.php#L50) |
+| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/controllers/SpotController.php#L187), [ModerationController](src/controllers/ModerationController.php#L50) |
 
 Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem, sprawdza serwer (`finfo`, `getimagesize()`). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
 
@@ -1858,6 +1858,82 @@ Test sesji (zapytania HTTP i przeglądarka Chrome): 38 sprawdzeń, wszystkie spe
   - panel moderatora dla zwykłego użytkownika (403).
 
 Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), test logowania (57) i test dostępności (37), 0 błędów.
+
+## Uprawnienia użytkowników
+
+O dostępie zawsze decyduje serwer, przed wykonaniem operacji. Widoki ukrywają przyciski, których użytkownik nie może użyć, ale to tylko wygoda: ręczne wywołanie takiej trasy (formularzem, curl albo Fetch) kończy się odpowiedzią 401 lub 403 i nie zmienia danych.
+
+### Macierz uprawnień
+
+✓ oznacza dostęp. „Właściciel” to autor spotu albo zdjęcia.
+
+| Operacja | Trasy | Gość | Użytkownik | Właściciel | Moderator | Administrator |
+|---|---|---|---|---|---|---|
+| Strona główna, logowanie, rejestracja | `GET /`, `/login`, `/register` | ✓ | przekierowanie do Explore | przekierowanie | przekierowanie | przekierowanie |
+| Szczegóły zatwierdzonego spotu, profil publiczny | `GET /spot/details/{id}`, `/users/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Szczegóły spotu oczekującego lub odrzuconego | `GET /spot/details/{id}` | 404 | 404 | ✓ | ✓ | ✓ |
+| Explore, dodanie spotu, profil, powiadomienia | `GET /explore`, `/spot/add`, `/profile`, `/notifications…` i ich `POST` | 401 | ✓ | ✓ | ✓ | ✓ |
+| Zakładka, upvote, dodanie zdjęć do zatwierdzonego spotu | `POST /spot/bookmark/{id}`, `/spot/upvote/{id}`, `/spot/contribute/{id}` | 401 | ✓ | ✓ | ✓ | ✓ |
+| Edycja spotu | `GET` i `POST /spot/edit` | 401 | 403 (autor zdjęć w spocie zarządza tylko nimi) | ✓ | ✓ z powodem | ✓ z powodem |
+| Usunięcie spotu | `POST /spot/delete/{id}` | 401 | 403 | ✓ | przekazanie administratorowi, z powodem | ✓ z powodem |
+| Usunięcie zdjęcia z galerii | `POST /spot/photo/delete` | 401 | 403 (własne zdjęcie: ✓) | ✓ | ✓ z powodem | ✓ z powodem |
+| Usunięcie własnego zdjęcia lub zdjęcia głównego | `POST /spot/image/delete/{id}`, `/spot/cover/delete/{id}` | 401 | 403 dla cudzego | ✓ | 403 dla cudzego | 403 dla cudzego |
+| Zgłoszenie spotu | `POST /spot/report` | 401 | ✓ | ✓ | 403 | 403 |
+| Panel moderatora | `GET /moderator`, `/moderator/photos`, `/moderator/reports` | 401 | 403 | 403 | ✓ | 403 (ma własny panel) |
+| Akceptacja i odrzucenie spotów oraz zdjęć | `POST /moderate/approve`, `/moderate/reject`, `/moderate/image/…` | 401 | 403 | 403 | ✓, ale nie własnych (403) | ✓ |
+| Rozpatrzenie i odrzucenie zgłoszenia | `POST /reports/resolve`, `/reports/reject` | 401 | 403 | 403 | ✓, ale nie eskalowanych (403) | ✓ |
+| Eskalacja zgłoszenia do administratora | `POST /reports/escalate` | 401 | 403 | 403 | ✓ | 403 |
+| Usunięcie spotu na podstawie zgłoszenia | `POST /reports/delete-spot` | 401 | 403 | 403 | 403 | ✓ |
+| Panel administratora, zmiana roli | `GET /admin…`, `POST /admin/role` | 401 | 403 | 403 | 403 | ✓ |
+
+Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tras).
+
+### Jak serwer sprawdza uprawnienia
+
+1. **Najpierw tożsamość i rola.** Każda chroniona akcja zaczyna się od [requireLogin()](src/controllers/AppController.php#L81) albo [requireRole()](src/controllers/AppController.php#L102), jeszcze przed sprawdzeniem tokenu CSRF i odczytem danych. Rola pochodzi z bazy (patrz [Sesja użytkownika](#sesja-użytkownika)).
+2. **Potem konkretny obiekt.** Akcja wczytuje spot, zdjęcie albo zgłoszenie i sprawdza, czy użytkownik jest właścicielem lub członkiem zespołu moderacji. Przykłady:
+   - [SpotController::edit()](src/controllers/SpotController.php#L129) i [canView()](src/controllers/SpotController.php#L392);
+   - [deleteImage()](src/controllers/SpotController.php#L285);
+   - [ModerationController::validatedPendingSpot()](src/controllers/ModerationController.php#L163) (moderator nie zatwierdzi własnego spotu);
+   - [validatedReport()](src/controllers/ModerationController.php#L204).
+3. **Dopiero potem operacja.** Gdy operacja sama sprawdza autora w bazie (np. `DELETE … WHERE contributor_user_id = :user_id`), przy braku zmian serwer rozróżnia, czy obiektu nie ma (404), czy należy do kogoś innego (403).
+
+| Odpowiedź | Kiedy |
+|---|---|
+| 401 | Brak sesji albo sesja wygasła. Strona z linkiem do logowania z powrotem na bieżący adres |
+| 403 | Zalogowany użytkownik bez uprawnień: zła rola, cudzy obiekt, moderacja własnego spotu, zły token CSRF |
+| 404 | Obiekt nie istnieje albo jest niewidoczny dla użytkownika. Spot oczekujący lub odrzucony widzą tylko autor i zespół moderacji; dla innych jest 404, a nie 403, żeby nie zdradzać, że taki spot istnieje (zalecenie OWASP) |
+| 405 | Zła metoda HTTP, np. `GET` na trasie, która przyjmuje tylko `POST` |
+
+Żądania Fetch dostają ten sam status z treścią JSON `{"error": "…"}`.
+
+Poprawione przy tym kryterium: usunięcie cudzego zdjęcia (`POST /spot/image/delete/{id}`) i zdjęcia głównego cudzego spotu (`POST /spot/cover/delete/{id}`) dawało 404, tak samo jak dla nieistniejącego zdjęcia. Te zdjęcia są publicznie widoczne w galerii, więc teraz odpowiedzią jest 403 „Możesz usuwać tylko własne zdjęcia.”, a 404 zostaje dla zdjęć, których nie ma.
+
+### Ręczne sprawdzenie
+
+```bash
+# Gość: 401
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/admin
+# Użytkownik (ciasteczko sesji ze strony po zalogowaniu jako ola): 403
+curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/admin
+curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" -d "_csrf_token=…" -d user_id=3 -d role=admin http://localhost:8080/admin/role
+curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/spot/delete/2
+```
+
+### Weryfikacja uprawnień
+
+Test macierzy uprawnień wywołuje ręcznie każdą trasę z `public/index.php` jako gość, użytkownik (ola), właściciel (marek), moderator i administrator.
+
+- **Kompletność:** test odczytuje listę tras z `index.php` i nie przejdzie, jeśli któraś trasa nie ma oczekiwań w macierzy. Nowa trasa bez sprawdzonych uprawnień od razu wyjdzie w teście.
+- **Zabronione wywołania** mają poprawne pola i token CSRF, więc zatrzymać je może tylko sprawdzenie uprawnień. Po każdym test porównuje stan bazy (spot marka, spot oczekujący, rola oli, zdjęcie, zgłoszenia, liczba spotów).
+- **Dozwolone wywołania** mają celowo błędne dane (np. nieznany identyfikator), więc pokazują, że sprawdzenie uprawnień je przepuściło, bez zmiany danych. Dodatkowo właściciel naprawdę usuwa własny spot, a użytkownik dodaje i usuwa zakładkę.
+- **Wynik:** 153 sprawdzenia, wszystkie spełnione: 142 wywołania na 44 trasach, z czego 73 odrzucone kodem 401 lub 403 bez zmiany danych.
+- **Także sprawdzone:**
+  - 401 i 403 w JSON dla Fetch;
+  - 405 dla złej metody;
+  - ola nie widzi przycisków edycji i usunięcia przy spocie marka ani linków do paneli, a ręczne wywołanie tych tras daje 403.
+
+Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (57), sesji (38) i dostępności (37), 0 błędów.
 
 ## Pierwsze konto administratora
 

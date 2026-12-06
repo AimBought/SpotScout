@@ -480,6 +480,14 @@ final class SpotRepository implements SpotRepositoryInterface
         return $row === false ? null : $this->mapRowToRemovedImage($row);
     }
 
+    public function imageExists(int $imageId): bool
+    {
+        $statement = $this->database->prepare('SELECT 1 FROM spot_images WHERE id = :image_id');
+        $statement->execute(['image_id' => $imageId]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
     public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage
     {
         // RETURNING zwraca wartości po UPDATE (tu NULL), więc starą ścieżkę pliku bierzemy ze złączenia "old".
