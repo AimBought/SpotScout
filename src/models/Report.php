@@ -11,7 +11,8 @@ final class Report
     public function __construct(
         private int $id,
         private int $spotId,
-        private int $reporterId,
+        /** null, gdy konto zgłaszającego usunięto (reports.reporter_id ma ON DELETE SET NULL) */
+        private ?int $reporterId,
         private string $reportType,
         private string $description,
         private string $status,
@@ -34,7 +35,7 @@ final class Report
 
     public function getId(): int { return $this->id; }
     public function getSpotId(): int { return $this->spotId; }
-    public function getReporterId(): int { return $this->reporterId; }
+    public function getReporterId(): ?int { return $this->reporterId; }
     public function getReportType(): string { return $this->reportType; }
     public function getDescription(): string { return $this->description; }
     public function getStatus(): string { return $this->status; }
