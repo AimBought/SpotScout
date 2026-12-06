@@ -1031,6 +1031,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Nazwa roli w jednym wierszu, żeby „Administrator” nie łamał się w środku wyrazu */
+.admin-table .admin-table-role {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .admin-table tbody tr {
   transition: background-color var(--transition-fast);
 }
@@ -1181,6 +1187,12 @@
     font-weight: var(--font-weight-bold);
     letter-spacing: var(--letter-spacing-wide);
     text-transform: uppercase;
+  }
+
+  /* Formularz roli na całą szerokość karty, z podpisem nad polem, żeby nazwy ról mieściły się w liście wyboru */
+  .admin-table .admin-table-action {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
 
   .admin-role-form {

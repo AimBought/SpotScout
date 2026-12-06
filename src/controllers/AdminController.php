@@ -19,6 +19,8 @@ final class AdminController extends AppController
         'reports' => 'Zgłoszenia',
     ];
 
+    private const FLASH_ROLE_CHANGED = 'admin_role_changed';
+
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly ModerationQueue $moderationQueue,
@@ -50,20 +52,32 @@ final class AdminController extends AppController
 
     public function changeRole(): void
     {
-        $this->requireRole(User::ROLE_ADMIN);
+        $admin = $this->requireRole(User::ROLE_ADMIN);
         $this->requireCsrfToken();
 
         $userId = filter_var($_POST['user_id'] ?? null, FILTER_VALIDATE_INT);
         $role = is_string($_POST['role'] ?? null) ? $_POST['role'] : '';
-        if ($userId === false || $userId < 1 || !in_array($role, [User::ROLE_USER, User::ROLE_MODERATOR, User::ROLE_ADMIN], true)) {
-            $this->abort(400, 'Nieprawidłowy użytkownik lub rola. Dozwolone role: user, moderator, admin.');
+        if ($userId === false || $userId < 1 || !User::isValidRole($role)) {
+            $this->abort(400, 'Nieprawidłowy użytkownik lub rola. Dozwolone role: ' . implode(', ', array_keys(User::ROLES)) . '.');
         }
-        if ($this->users->findById($userId) === null) {
-            $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
+        // Bez tej reguły jedyny administrator mógłby odebrać sobie dostęp do panelu.
+        if ($userId === $admin->getId()) {
+            $this->abort(403, 'Nie możesz zmienić własnej roli. Może to zrobić inny administrator.');
+        }
+        $target = $this->users->findById($userId) ?? $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
+
+        if ($target->getRole() === $role) {
+            $this->session->flash(self::FLASH_ROLE_CHANGED, sprintf('Użytkownik %s ma już rolę: %s.', $target->getName(), User::ROLES[$role]));
+            $this->redirect('/admin');
+        }
+        // Repozytorium w transakcji sprawdza w bazie, czy wykonujący nadal jest administratorem
+        // (rolę mógł mu w tej chwili odebrać inny administrator).
+        if (!$this->users->changeRoleAsAdmin($admin->getId(), $userId, $role)) {
+            $this->abort(403, 'Twoja rola nie pozwala na wykonanie tej operacji.');
         }
 
-        // Nowa rola obowiązuje od następnego żądania, bo UserSession wczytuje ją z bazy.
-        $this->users->updateRole($userId, $role);
+        // Nowa rola obowiązuje od następnego żądania tego użytkownika, bo UserSession wczytuje ją z bazy.
+        $this->session->flash(self::FLASH_ROLE_CHANGED, sprintf('Zmieniono rolę użytkownika %s na: %s.', $target->getName(), User::ROLES[$role]));
         $this->redirect('/admin');
     }
 
@@ -76,6 +90,8 @@ final class AdminController extends AppController
             'pageTitle' => self::TAB_TITLES[$activeTab] . ' | SpotScout',
             'activeTab' => $activeTab,
             'users' => $activeTab === 'users' ? $this->users->findAll() : [],
+            'roles' => User::ROLES,
+            'roleChangeMessage' => $activeTab === 'users' ? $this->pullFlashMessage(self::FLASH_ROLE_CHANGED) : null,
             'reportCount' => count($queue['pendingReports']) + count($queue['escalatedReports']),
             ...$queue,
         ]);

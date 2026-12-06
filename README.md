@@ -30,7 +30,7 @@ Projekt indywidualny.
 | Moderator | Panel moderatora: zatwierdzanie i odrzucanie spotów oraz zdjęć (odrzucenie wymaga podania powodu), rozpatrywanie zgłoszeń, edycja i usuwanie zdjęć w cudzych spotach z podaniem powodu, przekazywanie wniosków o usunięcie spotu administratorowi. Nie może zatwierdzać własnych treści. |
 | Administrator | Wszystko, co moderator, a także zarządzanie rolami użytkowników, usuwanie spotów z powodem przekazywanym autorowi i decyzje w zgłoszeniach eskalowanych. Spoty i zdjęcia administratora są publikowane od razu. |
 
-Każda decyzja moderacji trafia do autora jako powiadomienie w aplikacji, razem z powodem.
+Każda decyzja moderacji trafia do autora jako powiadomienie w aplikacji, razem z powodem. Jak role są zapisane i jak pokazać je na osobnych kontach, opisuje sekcja [Role użytkowników](#role-użytkowników).
 
 ### Główny proces: cykl życia spotu
 
@@ -176,7 +176,7 @@ Jak backend realizuje zasady obiektowości:
   - Formularz edycji z błędami dostaje kopię spotu z `Spot::withMetadata()`, oryginał się nie zmienia.
   - `SpotInputDTO` to `final readonly class`.
   - Stan sesji ukrywa `UserSession`.
-- **Zachowanie w obiektach.** Logika należy do obiektów, których dotyczy: `Spot::isApproved()` i `isOwnedBy()`, `User::hasRole()`, `isAdmin()` i `isStaff()`, enum `SpotCategory` z `values()` i `fromSlug()`.
+- **Zachowanie w obiektach.** Logika należy do obiektów, których dotyczy: `Spot::isApproved()` i `isOwnedBy()`, `User::hasRole()`, `isAdmin()`, `isModerator()` i `isStaff()`, enum `SpotCategory` z `values()` i `fromSlug()`.
 - **Typy.**
   - `declare(strict_types=1)` w każdym pliku.
   - Typowane właściwości, parametry i wartości zwracane.
@@ -316,7 +316,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L52) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/controllers/AppController.php#L37) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
-| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L157) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
+| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L158) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
 | Interfejs `JsonSerializable` | [SpotImage](src/models/SpotImage.php#L13) | Jawnie wybrane pola przekazywane do JavaScriptu |
 | Atrybut `#[\SensitiveParameter]` | [Database](src/Database.php#L17) | Hasło do bazy nie trafia do śladu stosu w logu |
 | Funkcje strzałkowe `static fn` | widoki i repozytoria | Krótkie przekształcenia w `array_map` i `array_filter` |
@@ -483,12 +483,12 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 |---|---|---|
 | Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L96) |
 | Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L40) (dane sprawdza tylko serwer) |
-| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L415), [ImageUploadService](src/services/ImageUploadService.php#L109) |
-| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L129) |
-| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L212) |
-| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/controllers/SpotController.php#L255) |
+| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L416), [ImageUploadService](src/services/ImageUploadService.php#L109) |
+| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L130) |
+| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L213) |
+| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/controllers/SpotController.php#L256) |
 | Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/controllers/ProfileController.php#L52) |
-| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/controllers/SpotController.php#L187), [ModerationController](src/controllers/ModerationController.php#L50) |
+| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/controllers/SpotController.php#L188), [ModerationController](src/controllers/ModerationController.php#L50) |
 
 Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem, sprawdza serwer (`finfo`, `getimagesize()`). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
 
@@ -1859,6 +1859,94 @@ Test sesji (zapytania HTTP i przeglądarka Chrome): 38 sprawdzeń, wszystkie spe
 
 Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), test logowania (57) i test dostępności (37), 0 błędów.
 
+## Role użytkowników
+
+Aplikacja ma trzy role, a każde konto ma dokładnie jedną. Rola jest zapisana w bazie i backend mapuje ją na uprawnienia. Każdą rolę można pokazać na osobnym koncie demonstracyjnym.
+
+| Rola (kod w bazie) | Skąd konto ją ma | Co daje | Konto demo |
+|---|---|---|---|
+| Użytkownik (`user`) | Każde nowe konto po rejestracji | Explore, dodawanie, edycja i usuwanie własnych spotów, głosy, zakładki, zdjęcia w cudzych spotach, zgłoszenia | `ola`, `marek` |
+| Moderator (`moderator`) | Nadaje administrator | Wszystko, co użytkownik, poza zgłaszaniem spotów, a do tego panel moderatora: akceptacja i odrzucanie spotów i zdjęć (z wyjątkiem własnych), rozpatrywanie zgłoszeń, wnioski o usunięcie spotu do administratora | `moderator` |
+| Administrator (`admin`) | Nadaje inny administrator, a pierwsze konto polecenie CLI (patrz [Pierwsze konto administratora](#pierwsze-konto-administratora)) | Wszystko, co moderator, a do tego zmiana ról, usuwanie spotów i decyzje w zgłoszeniach eskalowanych. Publikuje bez moderacji | `admin` |
+
+Pełna lista operacji jest w [Funkcjach według ról](#funkcje-według-ról) i w [Macierzy uprawnień](#macierz-uprawnień).
+
+### Zapis w bazie
+
+- **Kolumna i ograniczenia.** `users.role` ma typ `VARCHAR(20) NOT NULL DEFAULT 'user'` i ograniczenie `CHECK (role IN ('user', 'moderator', 'admin'))` ([07-user-roles.sql](database/07-user-roles.sql)). Baza odrzuci inną wartość także wtedy, gdy ktoś zapisuje dane z pominięciem aplikacji.
+- **Dlaczego kolumna, a nie osobna tabela ról.** Konto ma jedną rolę, a zbiór ról jest mały i stały, więc kolumna wystarcza. Tabela ról z relacją wiele-do-wielu miałaby sens, gdyby role tworzono w trakcie działania aplikacji albo konto mogło mieć kilka ról naraz.
+
+### Mapowanie w backendzie
+
+- **Jedna lista ról.** [User::ROLES](src/models/User.php#L18) to jedyna lista ról w PHP: kod z bazy i nazwa w interfejsie. Korzystają z niej:
+  - walidacja w [AdminController::changeRole()](src/controllers/AdminController.php#L53) i w repozytorium;
+  - lista wyboru w panelu administratora.
+
+  Konstruktor `User` odrzuca rolę spoza tej listy.
+- **Metody modelu.** Uprawnienia sprawdzają metody `isAdmin()`, `isModerator()`, `isStaff()` (moderator albo administrator) i `hasRole()`. Widoki nie porównują nazw ról jako tekstu. Dostają wynik tych metod od kontrolera, np. `currentUserIsStaff`.
+- **Kontrolery.** Żądanie bez wymaganej roli zatrzymuje [requireRole()](src/controllers/AppController.php#L102): gość dostaje 401, zła rola 403 (patrz [Uprawnienia użytkowników](#uprawnienia-użytkowników)).
+- **Rola zawsze z bazy.** Rola nie jest zapisana w sesji ani w ciasteczku. [UserSession](src/services/UserSession.php#L209) wczytuje ją z bazy przy każdym żądaniu. Dlatego zmiana roli działa od następnego wczytania strony, bez ponownego logowania.
+
+### Nadawanie ról
+
+- **Rejestracja** zawsze tworzy konto z rolą `user`. Pole `role` dopisane do formularza jest ignorowane.
+- **Panel administratora.** Administrator zmienia role w zakładce „Użytkownicy” (`POST /admin/role`). Po zapisie widzi komunikat, np. „Zmieniono rolę użytkownika marek na: Moderator.”
+- **Własna rola.** Administrator nie może zmienić własnej roli. W jego wierszu nie ma formularza, a ręczne wywołanie trasy kończy się kodem 403 i komunikatem „Nie możesz zmienić własnej roli. Może to zrobić inny administrator.” Dzięki temu jedyny administrator nie odbierze sobie dostępu do panelu.
+- **Zmiana w transakcji.** [changeRoleAsAdmin()](src/repositories/UserRepository.php#L159) blokuje wiersze obu kont (`SELECT … FOR UPDATE`) i jeszcze raz sprawdza w bazie, czy osoba zmieniająca rolę nadal jest administratorem. Wiersze są blokowane zawsze w kolejności `id`, więc dwie transakcje nie zakleszczą się. Gdy dwóch administratorów odbiera sobie role w tej samej chwili, druga zmiana czeka na pierwszą i dostaje 403. W bazie zawsze zostaje co najmniej jeden administrator.
+- **Błędne dane:** nieznana rola daje 400 z listą dozwolonych ról, nieistniejące konto 404, a brak tokenu CSRF 403.
+
+### Prezentacja ról na osobnych kontach
+
+Wszystkie konta mają hasło `Demo1234!` (patrz [Konta demonstracyjne](#konta-demonstracyjne)). Żeby mieć dwa konta zalogowane jednocześnie, użyj drugiej przeglądarki albo okna prywatnego.
+
+| Co sprawdzić | `ola` (Użytkownik) | `moderator` | `admin` |
+|---|---|---|---|
+| Odznaka przy nazwie w nagłówku | brak | Moderator | Admin |
+| Przycisk w profilu | brak | Moderator Panel | Admin Panel |
+| `/moderator` | 403 | ✓ kolejka moderacji | 403 (ma własny panel z tymi samymi zakładkami) |
+| `/admin` | 403 | 403 | ✓ użytkownicy i role |
+| Cudzy spot, np. [Przędzalnia przy Księżym Młynie](http://localhost:8080/spot/details/2) (autor: `marek`) | „Zgłoś Spot” | „Oznacz spot do usunięcia” (wniosek do administratora) | „Usuń spot” z powodem |
+| Zgłoszenia eskalowane do usunięcia spotu | brak | brak | sekcja „Eskalowane do administratora” |
+
+Zmiana roli na żywo:
+
+1. Zaloguj się jako `marek` w jednym oknie i jako `admin` w drugim.
+2. Jako `admin` otwórz Profil, potem Admin Panel. W wierszu `marek` wybierz „Moderator” i kliknij Zapisz.
+3. Jako `marek` odśwież stronę. Bez ponownego logowania marek ma odznakę Moderator i dostęp do `/moderator`.
+4. Jako `admin` przywróć rolę „Użytkownik”. Po odświeżeniu marek znowu dostaje 403 na `/moderator`.
+
+### Weryfikacja ról
+
+Test ról (zapytania HTTP, PHP CLI na bazie z danymi demonstracyjnymi i przeglądarka Chrome): 54 sprawdzenia, wszystkie spełnione.
+
+- **Baza:**
+  - typ kolumny i wartość domyślna;
+  - `CHECK` odrzuca nieznaną rolę przy `INSERT` i `UPDATE`, a `NOT NULL` pustą;
+  - lista `User::ROLES` jest zgodna z ograniczeniem w bazie;
+  - jest konto demo w każdej roli;
+  - rejestracja z dopisanym polem `role=admin` tworzy konto z rolą `user`.
+- **Backend:**
+  - konstruktor `User` odrzuca nieznaną rolę;
+  - metody modelu działają poprawnie dla każdej roli;
+  - repozytorium nie zmienia roli, gdy osoba zmieniająca nie jest administratorem;
+  - repozytorium rzuca wyjątek przy próbie zmiany własnej roli.
+- **Osobne konta:** dla gościa, `ola`, `marek`, `moderator` i `admin` odznaka, przycisk w profilu, kody odpowiedzi `/explore`, `/moderator` i `/admin` oraz przyciski przy cudzym spocie są zgodne z tabelą wyżej.
+- **Zmiana roli:**
+  - marek dostaje rolę moderatora, potem administratora, a na koniec wraca do roli użytkownika; każda zmiana działa w tej samej sesji od następnego żądania;
+  - komunikat po zapisie pokazuje się raz;
+  - zmiana własnej roli daje 403, zarówno z formularza, jak i przez Fetch;
+  - nieznana rola daje 400, nieistniejące konto 404, a brak tokenu CSRF 403.
+- **Równoczesne zmiany:**
+  - transakcja, która odbiera rolę markowi, trzyma blokadę przez 4 s. W tym czasie marek próbuje odebrać rolę adminowi. Serwer czeka na blokadę i odpowiada 403, a admin zostaje administratorem;
+  - w 20 próbach admin i marek (obaj administratorzy) odbierają sobie role w tej samej chwili. Za każdym razem udaje się dokładnie jedna zmiana i zostaje jeden administrator.
+- **Próba kontrolna:** test podmienia zmianę roli na zwykły `UPDATE`, bez blokady i bez ponownego sprawdzenia administratora. Oba testy równoczesności wtedy nie przechodzą: we wszystkich 20 próbach aplikacja zostaje bez administratora.
+- **Przeglądarka:**
+  - zmiana roli z listy wyboru działa i pokazuje komunikat;
+  - panel przy 320 i 768 px nie przewija się w bok;
+  - nazwa roli w tabeli mieści się w jednym wierszu, a nazwy ról w liście wyboru nie są ucinane. Polskie nazwy są dłuższe od kodów, dlatego przy tym kryterium komórka z formularzem na telefonie zajmuje całą szerokość karty.
+
+Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (57), macierzy uprawnień (153), sesji (38) i dostępności (37), 0 błędów. Walidator W3C nie zgłasza błędów w HTML 15 stron, w tym panelu administratora, ani w CSS.
+
 ## Uprawnienia użytkowników
 
 O dostępie zawsze decyduje serwer, przed wykonaniem operacji. Widoki ukrywają przyciski, których użytkownik nie może użyć, ale to tylko wygoda: ręczne wywołanie takiej trasy (formularzem, curl albo Fetch) kończy się odpowiedzią 401 lub 403 i nie zmienia danych.
@@ -1884,7 +1972,7 @@ O dostępie zawsze decyduje serwer, przed wykonaniem operacji. Widoki ukrywają 
 | Rozpatrzenie i odrzucenie zgłoszenia | `POST /reports/resolve`, `/reports/reject` | 401 | 403 | 403 | ✓, ale nie eskalowanych (403) | ✓ |
 | Eskalacja zgłoszenia do administratora | `POST /reports/escalate` | 401 | 403 | 403 | ✓ | 403 |
 | Usunięcie spotu na podstawie zgłoszenia | `POST /reports/delete-spot` | 401 | 403 | 403 | 403 | ✓ |
-| Panel administratora, zmiana roli | `GET /admin…`, `POST /admin/role` | 401 | 403 | 403 | 403 | ✓ |
+| Panel administratora, zmiana roli | `GET /admin…`, `POST /admin/role` | 401 | 403 | 403 | 403 | ✓, ale nie własnej roli (403) |
 
 Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tras).
 
@@ -1892,8 +1980,8 @@ Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tr
 
 1. **Najpierw tożsamość i rola.** Każda chroniona akcja zaczyna się od [requireLogin()](src/controllers/AppController.php#L81) albo [requireRole()](src/controllers/AppController.php#L102), jeszcze przed sprawdzeniem tokenu CSRF i odczytem danych. Rola pochodzi z bazy (patrz [Sesja użytkownika](#sesja-użytkownika)).
 2. **Potem konkretny obiekt.** Akcja wczytuje spot, zdjęcie albo zgłoszenie i sprawdza, czy użytkownik jest właścicielem lub członkiem zespołu moderacji. Przykłady:
-   - [SpotController::edit()](src/controllers/SpotController.php#L129) i [canView()](src/controllers/SpotController.php#L392);
-   - [deleteImage()](src/controllers/SpotController.php#L285);
+   - [SpotController::edit()](src/controllers/SpotController.php#L130) i [canView()](src/controllers/SpotController.php#L393);
+   - [deleteImage()](src/controllers/SpotController.php#L286);
    - [ModerationController::validatedPendingSpot()](src/controllers/ModerationController.php#L163) (moderator nie zatwierdzi własnego spotu);
    - [validatedReport()](src/controllers/ModerationController.php#L204).
 3. **Dopiero potem operacja.** Gdy operacja sama sprawdza autora w bazie (np. `DELETE … WHERE contributor_user_id = :user_id`), przy braku zmian serwer rozróżnia, czy obiektu nie ma (404), czy należy do kogoś innego (403).
@@ -1901,7 +1989,7 @@ Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tr
 | Odpowiedź | Kiedy |
 |---|---|
 | 401 | Brak sesji albo sesja wygasła. Strona z linkiem do logowania z powrotem na bieżący adres |
-| 403 | Zalogowany użytkownik bez uprawnień: zła rola, cudzy obiekt, moderacja własnego spotu, zły token CSRF |
+| 403 | Zalogowany użytkownik bez uprawnień: zła rola, cudzy obiekt, moderacja własnego spotu, zmiana własnej roli przez administratora, zły token CSRF |
 | 404 | Obiekt nie istnieje albo jest niewidoczny dla użytkownika. Spot oczekujący lub odrzucony widzą tylko autor i zespół moderacji; dla innych jest 404, a nie 403, żeby nie zdradzać, że taki spot istnieje (zalecenie OWASP) |
 | 405 | Zła metoda HTTP, np. `GET` na trasie, która przyjmuje tylko `POST` |
 
@@ -1949,7 +2037,7 @@ Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
    ```
 
 3. Zaloguj się na to konto. Panel administratora będzie dostępny w profilu.
-4. W panelu administratora możesz nadawać pozostałym kontom role `user`, `moderator` i `admin`.
+4. W panelu administratora możesz nadawać pozostałym kontom role Użytkownik (`user`), Moderator (`moderator`) i Administrator (`admin`). Własnej roli administrator nie zmienia (patrz [Nadawanie ról](#nadawanie-ról)).
 
 Polecenie działa tylko w CLI i tylko wtedy, gdy w bazie nie ma jeszcze administratora. Wymaga istniejącego konta. Nie tworzy użytkownika ani nie ustawia hasła. Jeśli administrator już istnieje, kolejne konta można awansować z panelu administratora.
 

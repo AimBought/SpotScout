@@ -35,23 +35,23 @@ declare(strict_types=1);
                             </button>
                         </form>
                     <?php endif; ?>
-                    <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || in_array($currentUserRole, ['admin', 'moderator'], true))): ?>
+                    <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || $currentUserIsStaff)): ?>
                         <a class="btn btn-outline" href="/spot/edit?id=<?= (int) $spot->getId() ?>">Edytuj Spot</a>
                         <button class="spot-delete-icon" type="button" id="open-delete-spot" aria-label="Usuń spot" title="Usuń spot"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6"/></svg></button>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
             <p class="spot-hero-upvote-count"><span class="spot-hero-upvote-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong data-upvote-count><?= $spot->getUpvoteCount() ?></strong><span>upvotes</span></span></p>
-            <?php if ($currentUserRole === 'user' && $spot->getStatus() === 'approved'): ?>
+            <?php if ($currentUserId !== null && !$currentUserIsStaff && $spot->getStatus() === 'approved'): ?>
                 <button class="btn btn-outline spot-report-trigger" type="button" id="open-report-dialog">Zgłoś Spot</button>
             <?php endif; ?>
         </header>
-        <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || in_array($currentUserRole, ['admin', 'moderator'], true))): ?>
+        <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || $currentUserIsStaff)): ?>
             <dialog class="spot-report-dialog" id="delete-spot-dialog" aria-labelledby="delete-spot-title">
                 <form action="/spot/delete/<?= (int) $spot->getId() ?>" method="post" class="spot-report-form">
                     <button class="spot-report-close" type="button" id="close-delete-spot" aria-label="Zamknij">×</button>
-                    <?php $moderatorEscalation = $currentUserRole === 'moderator' && $spot->getUserId() !== $currentUserId; ?>
-                    <?php $adminDeletion = $currentUserRole === 'admin' && $spot->getUserId() !== $currentUserId; ?>
+                    <?php $moderatorEscalation = $currentUserIsStaff && !$currentUserIsAdmin && $spot->getUserId() !== $currentUserId; ?>
+                    <?php $adminDeletion = $currentUserIsAdmin && $spot->getUserId() !== $currentUserId; ?>
                     <h2 id="delete-spot-title"><?= $moderatorEscalation ? 'Oznacz spot do usunięcia' : 'Usuń spot' ?></h2>
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <?php if ($moderatorEscalation || $adminDeletion): ?>
@@ -62,7 +62,7 @@ declare(strict_types=1);
                 </form>
             </dialog>
         <?php endif; ?>
-        <?php if ($currentUserRole === 'user' && $spot->getStatus() === 'approved'): ?>
+        <?php if ($currentUserId !== null && !$currentUserIsStaff && $spot->getStatus() === 'approved'): ?>
             <dialog class="spot-report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
                 <form action="/spot/report" method="post" class="spot-report-form">
                     <button class="spot-report-close" type="button" id="close-report-dialog" aria-label="Zamknij">×</button>
@@ -121,7 +121,7 @@ declare(strict_types=1);
                                 <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                                 <input type="hidden" name="photo_key" id="gallery-photo-key" value="">
                                 <input type="hidden" name="return_to" value="/spot/details/<?= (int) $spot->getId() ?>">
-                                <?php if (in_array($currentUserRole, ['admin', 'moderator'], true) && $spot->getUserId() !== $currentUserId): ?>
+                                <?php if ($currentUserIsStaff && $spot->getUserId() !== $currentUserId): ?>
                                     <dialog class="gallery-delete-dialog" id="gallery-delete-dialog" aria-labelledby="gallery-delete-heading">
                                         <div class="gallery-delete-dialog-content">
                                             <h3 id="gallery-delete-heading">Usuń zdjęcie</h3>
@@ -134,7 +134,7 @@ declare(strict_types=1);
                                         </div>
                                     </dialog>
                                 <?php endif; ?>
-                                <button class="spot-gallery-delete" id="open-gallery-delete" type="<?= in_array($currentUserRole, ['admin', 'moderator'], true) && $spot->getUserId() !== $currentUserId ? 'button' : 'submit' ?>" aria-label="Usuń wybrane zdjęcie" title="Usuń wybrane zdjęcie"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 2-.9 12H5.9L5 8m4 3v5m6-5v5"/></svg></button>
+                                <button class="spot-gallery-delete" id="open-gallery-delete" type="<?= $currentUserIsStaff && $spot->getUserId() !== $currentUserId ? 'button' : 'submit' ?>" aria-label="Usuń wybrane zdjęcie" title="Usuń wybrane zdjęcie"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 2-.9 12H5.9L5 8m4 3v5m6-5v5"/></svg></button>
                             </form>
                         <?php endif; ?>
                         <div class="spot-gallery">
@@ -188,7 +188,7 @@ declare(strict_types=1);
     'title' => $spot->getTitle(),
     'images' => $images,
     'spotOwner' => $currentUserId !== null && $spot->getUserId() === $currentUserId,
-    'moderator' => in_array($currentUserRole, ['admin', 'moderator'], true),
+    'moderator' => $currentUserIsStaff,
     'userId' => $currentUserId,
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
 <script type="module" src="/js/spot-details.js"></script>

@@ -67,7 +67,7 @@ declare(strict_types=1);
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                             <input type="hidden" name="photo_key" value="<?= $photoKey ?>">
-                            <?php if (in_array($currentUserRole, ['admin', 'moderator'], true) && $spot->getUserId() !== $currentUserId): ?>
+                            <?php if ($currentUserIsStaff && $spot->getUserId() !== $currentUserId): ?>
                                 <label for="photo-reason-<?= $photoKey ?>">Powód usunięcia</label>
                                 <textarea id="photo-reason-<?= $photoKey ?>" name="reason" maxlength="1000" required placeholder="Podaj powód usunięcia zdjęcia"></textarea>
                             <?php endif; ?>

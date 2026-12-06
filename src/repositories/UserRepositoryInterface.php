@@ -33,8 +33,15 @@ interface UserRepositoryInterface
     /** Zapisuje nowy hash hasła (np. przeliczony po zmianie ustawień domyślnych PHP). */
     public function updatePasswordHash(int $userId, #[\SensitiveParameter] string $passwordHash): void;
 
-    /** @throws \InvalidArgumentException Dla roli spoza: user, moderator, admin */
-    public function updateRole(int $userId, string $role): void;
+    /**
+     * Zmienia rolę konta w imieniu administratora. W jednej transakcji blokuje wiersze obu kont
+     * i ponownie sprawdza w bazie, czy wykonujący nadal jest administratorem. Administrator nie zmienia
+     * własnej roli, więc w bazie zawsze zostaje co najmniej jeden administrator, także przy równoległych zmianach.
+     *
+     * @return bool false, gdy wykonujący nie jest już administratorem albo konto docelowe nie istnieje (nic nie zmieniono)
+     * @throws \InvalidArgumentException Dla roli spoza User::ROLES albo próby zmiany własnej roli
+     */
+    public function changeRoleAsAdmin(int $adminId, int $userId, string $role): bool;
 
     /**
      * Nadaje rolę admin pierwszemu kontu (skrypt CLI).

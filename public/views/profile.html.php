@@ -23,8 +23,8 @@ declare(strict_types=1);
                 <div><h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
             </div>
             <div class="profile-panel-links">
-                <?php if ($user->getRole() === 'admin'): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
-                <?php if ($user->getRole() === 'moderator'): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
+                <?php if ($user->isAdmin()): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
+                <?php if ($user->isModerator()): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
                 <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Wyloguj się</span></button></form>
             </div>
         </div>

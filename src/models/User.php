@@ -11,6 +11,17 @@ final class User
     public const ROLE_MODERATOR = 'moderator';
     public const ROLE_ADMIN = 'admin';
 
+    /**
+     * Jedyna lista ról w backendzie: kod zapisany w kolumnie users.role (baza pilnuje go ograniczeniem CHECK)
+     * i nazwa pokazywana w interfejsie. Kolejność odpowiada rosnącym uprawnieniom.
+     */
+    public const ROLES = [
+        self::ROLE_USER => 'Użytkownik',
+        self::ROLE_MODERATOR => 'Moderator',
+        self::ROLE_ADMIN => 'Administrator',
+    ];
+
+    /** @throws \InvalidArgumentException Dla roli spoza User::ROLES */
     public function __construct(
         private readonly int $id,
         private readonly string $name,
@@ -19,6 +30,14 @@ final class User
         private readonly string $role = self::ROLE_USER,
         private readonly ?string $bio = null,
     ) {
+        if (!self::isValidRole($role)) {
+            throw new \InvalidArgumentException('Unknown user role: ' . $role);
+        }
+    }
+
+    public static function isValidRole(string $role): bool
+    {
+        return array_key_exists($role, self::ROLES);
     }
 
     public function getId(): int { return $this->id; }
@@ -27,6 +46,12 @@ final class User
     public function getAvatarPath(): ?string { return $this->avatarPath; }
     public function getRole(): string { return $this->role; }
     public function getBio(): ?string { return $this->bio; }
+
+    /** Nazwa roli w interfejsie, np. „Administrator”. */
+    public function getRoleLabel(): string
+    {
+        return self::ROLES[$this->role];
+    }
 
     /** @param string ...$roles Np. User::ROLE_ADMIN, User::ROLE_MODERATOR */
     public function hasRole(string ...$roles): bool
@@ -37,6 +62,11 @@ final class User
     public function isAdmin(): bool
     {
         return $this->role === self::ROLE_ADMIN;
+    }
+
+    public function isModerator(): bool
+    {
+        return $this->role === self::ROLE_MODERATOR;
     }
 
     /** Moderator albo administrator, czyli konto z dostępem do moderacji treści. */
