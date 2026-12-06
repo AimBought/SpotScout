@@ -4,7 +4,7 @@
 --   psql -v ON_ERROR_STOP=1 -U <użytkownik> -d <pusta_baza> -f database-export.sql
 -- Cały import działa w jednej transakcji: przy błędzie baza zostaje pusta.
 --
--- Schemat jest identyczny z wynikiem migracji database/01–23, a sekcja danych to dokładna
+-- Schemat jest identyczny z wynikiem migracji database/01–24, a sekcja danych to dokładna
 -- kopia database/demo-data.sql. Zgodność obu części sprawdza bin/check-database-export.sh.
 -- Plik nie zawiera danych osobowych ani sekretów (szczegóły w sekcji danych).
 
@@ -108,7 +108,7 @@ CREATE INDEX notifications_user_unread_created_idx
 CREATE TABLE reports (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     spot_id BIGINT NOT NULL REFERENCES spots(id) ON DELETE CASCADE,
-    reporter_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reporter_id BIGINT NULL REFERENCES users(id) ON DELETE SET NULL,
     report_type VARCHAR(50) NOT NULL CHECK (report_type IN ('category', 'location', 'photo', 'delete')),
     description TEXT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'escalated', 'resolved', 'rejected')),
@@ -128,6 +128,10 @@ CREATE TABLE reports (
 CREATE INDEX reports_status_created_at_idx ON reports (status, created_at);
 CREATE INDEX reports_spot_id_idx ON reports (spot_id);
 CREATE INDEX reports_reporter_id_idx ON reports (reporter_id);
+
+-- Zgłoszenie dotyczy spotu i obsługuje je moderacja, więc zostaje po usunięciu konta zgłaszającego.
+COMMENT ON COLUMN reports.reporter_id IS
+    'Autor zgłoszenia; NULL po usunięciu jego konta (zgłoszenie zostaje dla moderacji).';
 
 -- Zdjęcia wskazane w zgłoszeniu typu „photo”: jeden wiersz na zdjęcie.
 CREATE TABLE report_photos (
@@ -151,7 +155,7 @@ CREATE TABLE spot_upvotes (
 
 CREATE INDEX spot_upvotes_spot_id_idx ON spot_upvotes (spot_id);
 
--- ===== WIDOKI, FUNKCJE I WYZWALACZE (migracja 23) =====
+-- ===== WIDOKI, FUNKCJE I WYZWALACZE (migracje 23–24) =====
 
 -- Widok: spot z danymi potrzebnymi do wyświetlenia go w aplikacji (autor, kategorie, liczba
 -- głosów, zdjęcie kafelka). Repozytorium czyta spoty przez ten widok, zamiast powtarzać to samo
@@ -217,6 +221,32 @@ CREATE TRIGGER spots_set_updated_at
     FOR EACH ROW
     WHEN (OLD.* IS DISTINCT FROM NEW.*)
     EXECUTE FUNCTION set_updated_at();
+
+-- Zdjęcie główne nie jest wierszem spot_images, więc w report_photos wskazuje je
+-- spot_image_id = NULL i żaden klucz obcy nie usunie tego wskazania. Wyzwalacz robi dla
+-- zdjęcia głównego to, co ON DELETE CASCADE robi dla zdjęć z galerii: gdy zdjęcie główne
+-- spotu zostaje usunięte albo zmienione, usuwa jego wskazania w zgłoszeniach tego spotu.
+CREATE FUNCTION delete_cover_report_photos() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    DELETE FROM report_photos rp
+    USING reports r
+    WHERE rp.report_id = r.id
+      AND r.spot_id = NEW.id
+      AND rp.spot_image_id IS NULL;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION delete_cover_report_photos() IS
+    'Funkcja wyzwalacza: usuwa wskazania zdjęcia głównego spotu w zgłoszeniach (odpowiednik ON DELETE CASCADE).';
+
+CREATE TRIGGER spots_delete_cover_report_photos
+    AFTER UPDATE OF image_path ON spots
+    FOR EACH ROW
+    WHEN (OLD.image_path IS DISTINCT FROM NEW.image_path)
+    EXECUTE FUNCTION delete_cover_report_photos();
 
 -- ===== DANE DEMONSTRACYJNE: początek kopii database/demo-data.sql =====
 -- Bezpieczne dane demonstracyjne SpotScout.
