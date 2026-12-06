@@ -27,14 +27,14 @@ final class SpotRepository implements SpotRepositoryInterface
     {
     }
 
+    // Metody zwracające modele Spot czytają z widoku spot_overview (migracja 23). Widok zbiera
+    // w jednym miejscu autora, kategorie, liczbę głosów i zdjęcie kafelka, a metody dodają tylko
+    // warunki widoczności (status, autor) i kolejność.
+
     /** @return array<int, Spot> */
     public function findAll(): array
     {
-        $statement = $this->database->prepare(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, COALESCE(vote_counts.upvote_count, 0) AS upvote_count, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path FROM spots s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN (SELECT spot_id, COUNT(*) AS upvote_count FROM spot_upvotes GROUP BY spot_id) vote_counts ON vote_counts.spot_id = s.id WHERE s.status = \'approved\' ORDER BY s.id'
-        );
+        $statement = $this->database->prepare("SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id");
         $statement->execute();
 
         return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
@@ -42,11 +42,7 @@ final class SpotRepository implements SpotRepositoryInterface
 
     public function find(int $id): ?Spot
     {
-        $statement = $this->database->prepare(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, COALESCE(vote_counts.upvote_count, 0) AS upvote_count, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path FROM spots s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN (SELECT spot_id, COUNT(*) AS upvote_count FROM spot_upvotes GROUP BY spot_id) vote_counts ON vote_counts.spot_id = s.id WHERE s.id = :id'
-        );
+        $statement = $this->database->prepare('SELECT s.* FROM spot_overview s WHERE s.id = :id');
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
 
@@ -56,9 +52,7 @@ final class SpotRepository implements SpotRepositoryInterface
     public function findFeaturedSpot(): ?Spot
     {
         $statement = $this->database->query(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, COALESCE(vote_counts.upvote_count, 0) AS upvote_count, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path FROM spots s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN (SELECT spot_id, COUNT(*) AS upvote_count FROM spot_upvotes GROUP BY spot_id) vote_counts ON vote_counts.spot_id = s.id WHERE s.status = \'approved\' ORDER BY COALESCE(vote_counts.upvote_count, 0) DESC, s.created_at DESC, s.id DESC LIMIT 1'
+            "SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.upvote_count DESC, s.created_at DESC, s.id DESC LIMIT 1"
         );
         $row = $statement->fetch();
 
@@ -68,14 +62,7 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @return array<int, Spot> */
     public function findByUserId(int $userId): array
     {
-        $statement = $this->database->prepare(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 'COALESCE(vote_counts.upvote_count, 0) AS upvote_count, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path FROM spots s LEFT JOIN users u ON u.id = s.user_id '
-            . 'LEFT JOIN (SELECT spot_id, COUNT(*) AS upvote_count FROM spot_upvotes GROUP BY spot_id) vote_counts ON vote_counts.spot_id = s.id '
-            . 'WHERE s.user_id = :user_id ORDER BY s.created_at DESC'
-        );
+        $statement = $this->database->prepare('SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id ORDER BY s.created_at DESC');
         $statement->execute(['user_id' => $userId]);
 
         return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
@@ -85,13 +72,7 @@ final class SpotRepository implements SpotRepositoryInterface
     public function findApprovedByUserId(int $userId): array
     {
         $statement = $this->database->prepare(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 'COALESCE(vote_counts.upvote_count, 0) AS upvote_count, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path '
-            . 'FROM spots s LEFT JOIN users u ON u.id = s.user_id '
-            . 'LEFT JOIN (SELECT spot_id, COUNT(*) AS upvote_count FROM spot_upvotes GROUP BY spot_id) vote_counts ON vote_counts.spot_id = s.id '
-            . 'WHERE s.user_id = :user_id AND s.status = \'approved\' ORDER BY s.created_at DESC, s.id DESC'
+            "SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id AND s.status = 'approved' ORDER BY s.created_at DESC, s.id DESC"
         );
         $statement->execute(['user_id' => $userId]);
 
@@ -102,11 +83,8 @@ final class SpotRepository implements SpotRepositoryInterface
     public function findBookmarkedByUserId(int $userId): array
     {
         $statement = $this->database->prepare(
-            'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, '
-            . 'COALESCE(s.image_path, (SELECT si.image_path FROM spot_images si WHERE si.spot_id = s.id AND si.status = \'approved\' ORDER BY si.created_at ASC, si.id ASC LIMIT 1)) AS preview_image_path, '
-            . 's.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path '
-            . 'FROM spot_bookmarks b JOIN spots s ON s.id = b.spot_id LEFT JOIN users u ON u.id = s.user_id '
-            . 'WHERE b.user_id = :user_id AND s.status = \'approved\' ORDER BY b.created_at DESC'
+            'SELECT s.* FROM spot_bookmarks b JOIN spot_overview s ON s.id = b.spot_id '
+            . "WHERE b.user_id = :user_id AND s.status = 'approved' ORDER BY b.created_at DESC"
         );
         $statement->execute(['user_id' => $userId]);
 
@@ -233,7 +211,7 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @return array<int, Spot> */
     public function findPendingSpots(?int $excludeUserId = null): array
     {
-        $query = 'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, s.user_id, u.name AS author_name, u.avatar_path AS author_avatar_path FROM spots s LEFT JOIN users u ON u.id = s.user_id WHERE s.status = \'pending\'';
+        $query = "SELECT s.* FROM spot_overview s WHERE s.status = 'pending'";
         $parameters = [];
         if ($excludeUserId !== null) {
             $query .= ' AND (s.user_id IS NULL OR s.user_id <> :exclude_user_id)';
@@ -267,10 +245,9 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @return array<int, ImageContributionGroup> */
     public function findPendingImageContributionGroups(?int $excludeUserId = null): array
     {
-        $query = 'SELECT s.id, s.title, s.description, s.status, s.rejection_reason, s.created_at, s.updated_at, s.latitude, s.longitude, (SELECT COALESCE(json_agg(c.name ORDER BY c.name), \'[]\'::json)::text FROM spot_categories sc JOIN categories c ON c.id = sc.category_id WHERE sc.spot_id = s.id) AS category, s.image_path, s.user_id, '
-            . 'u.name AS author_name, u.avatar_path AS author_avatar_path, si.id AS contribution_image_id, si.image_path AS contribution_image_path, '
+        $query = 'SELECT s.*, si.id AS contribution_image_id, si.image_path AS contribution_image_path, '
             . 'si.status AS contribution_status, si.contributor_user_id, contributor.name AS contributor_name '
-            . 'FROM spots s JOIN spot_images si ON si.spot_id = s.id LEFT JOIN users u ON u.id = s.user_id '
+            . 'FROM spot_overview s JOIN spot_images si ON si.spot_id = s.id '
             . 'LEFT JOIN users contributor ON contributor.id = si.contributor_user_id '
             . 'WHERE si.status = \'pending\' AND s.status = \'approved\'';
         $parameters = [];
@@ -384,9 +361,11 @@ final class SpotRepository implements SpotRepositoryInterface
         return $row === false ? null : $this->mapRowToImageContribution($row);
     }
 
+    // Kolumnę updated_at w UPDATE spots ustawia wyzwalacz spots_set_updated_at (migracja 23).
+
     public function approve(int $spotId): bool
     {
-        $statement = $this->database->prepare("UPDATE spots SET status = 'approved', rejection_reason = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = :id AND status = 'pending'");
+        $statement = $this->database->prepare("UPDATE spots SET status = 'approved', rejection_reason = NULL WHERE id = :id AND status = 'pending'");
         $statement->execute(['id' => $spotId]);
 
         return $statement->rowCount() === 1;
@@ -394,7 +373,7 @@ final class SpotRepository implements SpotRepositoryInterface
 
     public function reject(int $spotId, string $reason): bool
     {
-        $statement = $this->database->prepare("UPDATE spots SET status = 'rejected', rejection_reason = :reason, updated_at = CURRENT_TIMESTAMP WHERE id = :id AND status = 'pending'");
+        $statement = $this->database->prepare("UPDATE spots SET status = 'rejected', rejection_reason = :reason WHERE id = :id AND status = 'pending'");
         $statement->execute(['id' => $spotId, 'reason' => $reason]);
 
         return $statement->rowCount() === 1;
@@ -518,13 +497,15 @@ final class SpotRepository implements SpotRepositoryInterface
     {
         $this->database->beginTransaction();
         try {
-            $statement = $this->database->prepare('UPDATE spots SET updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+            $statement = $this->database->prepare('SELECT id FROM spots WHERE id = :id FOR UPDATE');
             $statement->execute(['id' => $spotId]);
-            if ($statement->rowCount() !== 1) {
+            if ($statement->fetchColumn() === false) {
                 $this->database->rollBack();
                 return false;
             }
-            $this->replaceSpotCategories($spotId, $categories);
+            if ($this->replaceSpotCategories($spotId, $categories)) {
+                $this->touchSpot($spotId);
+            }
             $this->database->commit();
             return true;
         } catch (\Throwable $exception) {
@@ -535,7 +516,7 @@ final class SpotRepository implements SpotRepositoryInterface
 
     public function updateLocation(int $spotId, float $latitude, float $longitude): bool
     {
-        $statement = $this->database->prepare('UPDATE spots SET latitude = :latitude, longitude = :longitude, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+        $statement = $this->database->prepare('UPDATE spots SET latitude = :latitude, longitude = :longitude WHERE id = :id');
         $statement->execute(['id' => $spotId, 'latitude' => $latitude, 'longitude' => $longitude]);
         return $statement->rowCount() === 1;
     }
@@ -546,7 +527,7 @@ final class SpotRepository implements SpotRepositoryInterface
         $this->database->beginTransaction();
         try {
             $statement = $this->database->prepare(
-                'UPDATE spots SET title = :title, description = :description, latitude = :latitude, longitude = :longitude, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+                'UPDATE spots SET title = :title, description = :description, latitude = :latitude, longitude = :longitude WHERE id = :id'
             );
             $statement->execute([
                 'id' => $spotId,
@@ -559,7 +540,9 @@ final class SpotRepository implements SpotRepositoryInterface
                 $this->database->rollBack();
                 return false;
             }
-            $this->replaceSpotCategories($spotId, $categories);
+            if ($this->replaceSpotCategories($spotId, $categories)) {
+                $this->touchSpot($spotId);
+            }
             $this->database->commit();
             return true;
         } catch (\Throwable $exception) {
@@ -572,7 +555,7 @@ final class SpotRepository implements SpotRepositoryInterface
     {
         if ($photoKey === SpotImage::COVER_KEY) {
             $statement = $this->database->prepare(
-                'UPDATE spots s SET image_path = NULL, updated_at = CURRENT_TIMESTAMP '
+                'UPDATE spots s SET image_path = NULL '
                 . 'FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
                 . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
             );
@@ -597,7 +580,7 @@ final class SpotRepository implements SpotRepositoryInterface
     {
         if ($photoKey === 'cover') {
             $statement = $this->database->prepare(
-                'UPDATE spots s SET image_path = NULL, updated_at = CURRENT_TIMESTAMP '
+                'UPDATE spots s SET image_path = NULL '
                 . 'FROM (SELECT id, image_path FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
                 . 'WHERE s.id = old.id RETURNING old.image_path'
             );
@@ -627,7 +610,7 @@ final class SpotRepository implements SpotRepositoryInterface
         return $statement->rowCount() === 1;
     }
 
-    /** @param array<string, mixed> $row */
+    /** @param array<string, mixed> $row Wiersz widoku spot_overview */
     private function mapRowToSpot(array $row): Spot
     {
         return new Spot(
@@ -635,18 +618,18 @@ final class SpotRepository implements SpotRepositoryInterface
             title: (string) $row['title'],
             description: $row['description'] === null ? null : (string) $row['description'],
             status: (string) $row['status'],
-            rejectionReason: isset($row['rejection_reason']) ? (string) $row['rejection_reason'] : null,
+            rejectionReason: $row['rejection_reason'] === null ? null : (string) $row['rejection_reason'],
             createdAt: new DateTimeImmutable((string) $row['created_at']),
             updatedAt: new DateTimeImmutable((string) $row['updated_at']),
             latitude: $row['latitude'] === null ? null : (float) $row['latitude'],
             longitude: $row['longitude'] === null ? null : (float) $row['longitude'],
-            categories: $this->decodeCategories($row['category'] ?? null),
+            categories: $this->decodeCategories($row['categories']),
             imagePath: $row['image_path'] === null ? null : (string) $row['image_path'],
-            previewImagePath: isset($row['preview_image_path']) ? (string) $row['preview_image_path'] : null,
+            previewImagePath: $row['preview_image_path'] === null ? null : (string) $row['preview_image_path'],
             userId: $row['user_id'] === null ? null : (int) $row['user_id'],
             authorName: $row['author_name'] === null ? null : (string) $row['author_name'],
             authorAvatarPath: $row['author_avatar_path'] === null ? null : (string) $row['author_avatar_path'],
-            upvoteCount: (int) ($row['upvote_count'] ?? 0),
+            upvoteCount: (int) $row['upvote_count'],
         );
     }
 
@@ -674,27 +657,47 @@ final class SpotRepository implements SpotRepositoryInterface
         );
     }
 
-    /** @param array<int, string> $categories */
-    private function replaceSpotCategories(int $spotId, array $categories): void
+    /**
+     * Ustawia kategorie spotu. Usuwa i dodaje tylko różnicę między obecnymi a nowymi kategoriami,
+     * więc zapis tych samych kategorii nie zmienia żadnego wiersza.
+     *
+     * @param array<int, string> $categories
+     * @return bool czy kategorie spotu się zmieniły
+     */
+    private function replaceSpotCategories(int $spotId, array $categories): bool
     {
-        $delete = $this->database->prepare('DELETE FROM spot_categories WHERE spot_id = :spot_id');
-        $delete->execute(['spot_id' => $spotId]);
+        // Lista nazw jako tablica JSON: jeden parametr zamiast osobnego zapytania dla każdej kategorii.
+        $names = json_encode(array_values(array_unique(array_filter($categories, 'is_string'))), JSON_THROW_ON_ERROR);
 
-        $findCategory = $this->database->prepare('INSERT INTO categories (name) VALUES (:name) ON CONFLICT (name) DO NOTHING');
-        $findId = $this->database->prepare('SELECT id FROM categories WHERE name = :name');
-        $link = $this->database->prepare('INSERT INTO spot_categories (spot_id, category_id) VALUES (:spot_id, :category_id) ON CONFLICT DO NOTHING');
-        foreach (array_values(array_unique(array_filter($categories, 'is_string'))) as $categoryName) {
-            $findCategory->execute(['name' => $categoryName]);
-            $findId->execute(['name' => $categoryName]);
-            $categoryId = $findId->fetchColumn();
-            if ($categoryId !== false) {
-                $link->execute(['spot_id' => $spotId, 'category_id' => (int) $categoryId]);
-            }
-        }
+        $this->database
+            ->prepare('INSERT INTO categories (name) SELECT json_array_elements_text(CAST(:names AS json)) ON CONFLICT (name) DO NOTHING')
+            ->execute(['names' => $names]);
+        $delete = $this->database->prepare(
+            'DELETE FROM spot_categories sc USING categories c WHERE sc.spot_id = :spot_id AND c.id = sc.category_id '
+            . 'AND c.name NOT IN (SELECT json_array_elements_text(CAST(:names AS json)))'
+        );
+        $delete->execute(['spot_id' => $spotId, 'names' => $names]);
+        $insert = $this->database->prepare(
+            'INSERT INTO spot_categories (spot_id, category_id) SELECT CAST(:spot_id AS bigint), c.id FROM categories c '
+            . 'WHERE c.name IN (SELECT json_array_elements_text(CAST(:names AS json))) ON CONFLICT DO NOTHING'
+        );
+        $insert->execute(['spot_id' => $spotId, 'names' => $names]);
+
+        return $delete->rowCount() + $insert->rowCount() > 0;
     }
 
     /**
-     * Zamienia listę kategorii zwróconą przez PostgreSQL (json_agg jako tekst) na tablicę nazw.
+     * Kategorie są w osobnej tabeli, więc ich zmiana nie zmienia wiersza spotu i wyzwalacz
+     * spots_set_updated_at by jej nie zauważył. Nowa wartość updated_at zmienia wiersz,
+     * a wyzwalacz ustawia ją na czas bieżącej transakcji.
+     */
+    private function touchSpot(int $spotId): void
+    {
+        $this->database->prepare('UPDATE spots SET updated_at = CURRENT_TIMESTAMP WHERE id = :id')->execute(['id' => $spotId]);
+    }
+
+    /**
+     * Zamienia kolumnę categories z widoku spot_overview (tablica JSON) na tablicę nazw.
      *
      * @return array<int, string>
      */
