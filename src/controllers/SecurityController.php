@@ -83,6 +83,7 @@ final class SecurityController extends AppController
             'submitted' => ['email' => $email ?? ''],
             'next' => $next,
             'sessionExpiredNotice' => $this->session->pullExpiredNotice(),
+            'loggedOut' => ($_GET['logged_out'] ?? null) === '1',
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
             'registrationMailStatus' => ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true)
@@ -169,10 +170,26 @@ final class SecurityController extends AppController
         ]);
     }
 
+    /**
+     * Wylogowanie. Zalogowany użytkownik musi przesłać token CSRF, więc obca strona nie wyloguje go po cichu.
+     *
+     * Gdy nikt nie jest zalogowany (sesja wygasła, drugie kliknięcie, stara karta po wylogowaniu w innej),
+     * nie ma czego wylogować: zamiast błędu 403 serwer przekierowuje do logowania, gdzie widać ewentualny
+     * komunikat o wygaśnięciu sesji.
+     */
     public function logout(): void
     {
+        if ($this->currentUser() === null) {
+            $this->redirect('/login');
+        }
+
         $this->requireCsrfToken();
         $this->session->logout();
-        $this->redirect('/');
+        // Przeglądarka usuwa zapamiętane odpowiedzi tej witryny (jeśli obsługuje nagłówek, także strony
+        // trzymane dla przycisku Wstecz). Bez "cookies" i "storage": ciasteczko sesji wygasza logout(),
+        // a usunięcie wszystkich danych skasowałoby też zapisany motyw i ciasteczka innych aplikacji na tym hoście.
+        header('Clear-Site-Data: "cache"');
+        // Komunikat w adresie, a nie w sesji: odpowiedź wylogowania nie ustawia nowego ciasteczka sesji.
+        $this->redirect('/login?logged_out=1');
     }
 }
