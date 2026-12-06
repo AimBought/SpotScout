@@ -81,7 +81,7 @@ declare(strict_types=1);
             <ul class="nav-list">
                 <?php if ($currentUser !== null): ?>
                     <li><a href="/spot/add" class="btn btn-primary">+ New Spot</a></li>
-                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if (in_array($currentUser->getRole(), ['moderator', 'admin'], true)): ?><span class="role-badge"><?= $currentUser->getRole() === 'admin' ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
+                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if ($currentUser->isStaff()): ?><span class="role-badge"><?= $currentUser->isAdmin() ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
                     <li>
                         <form action="/logout" method="post" class="logout-form">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
