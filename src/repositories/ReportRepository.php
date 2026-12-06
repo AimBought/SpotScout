@@ -104,7 +104,7 @@ final class ReportRepository implements ReportRepositoryInterface
         $statement = $this->database->prepare($sql);
         $statement->execute($params);
         return array_map(static fn (array $row): Report => new Report(
-            (int) $row['id'], (int) $row['spot_id'], (int) $row['reporter_id'], (string) $row['report_type'],
+            (int) $row['id'], (int) $row['spot_id'], $row['reporter_id'] === null ? null : (int) $row['reporter_id'], (string) $row['report_type'],
             (string) $row['description'], (string) $row['status'], new DateTimeImmutable((string) $row['created_at']),
             (string) $row['spot_title'], $row['owner_id'] === null ? null : (int) $row['owner_id'],
             $row['owner_name'] === null ? null : (string) $row['owner_name'],

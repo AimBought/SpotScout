@@ -142,9 +142,10 @@ final class ModerationController extends AppController
         if ($reason === '' || mb_strlen($reason) > 1000) { $this->abort(400, self::MESSAGE_REQUIRED); }
         $spot = $this->spots->find($report->getSpotId()) ?? $this->abort(404, 'Spot o tym identyfikatorze nie istnieje.');
 
-        // reports.spot_id ma ON DELETE CASCADE, więc zgłoszenie zamykamy przed usunięciem spotu.
-        $this->reports->updateStatus($report->getId(), 'resolved');
-        $this->spotService->delete($spot, $this->requireLogin(), $reason);
+        // Zgłoszenie znika razem ze spotem: reports.spot_id ma ON DELETE CASCADE. Wcześniejsze
+        // oznaczenie zgłoszenia jako rozwiązanego niczego by nie zmieniło, a przy nieudanym
+        // usunięciu zostawiłoby „rozwiązane” zgłoszenie przy istniejącym spocie.
+        if (!$this->spotService->delete($spot, $this->requireLogin(), $reason)) { $this->abort(409); }
         $this->redirect('/admin/reports');
     }
 
@@ -155,7 +156,10 @@ final class ModerationController extends AppController
         $message = trim(is_string($_POST['owner_message'] ?? null) ? $_POST['owner_message'] : '');
         if ($message === '' || mb_strlen($message) > 1000) { $this->abort(400, self::MESSAGE_REQUIRED); }
         if (!$this->reports->updateStatus($report->getId(), 'rejected')) { $this->abort(409); }
-        $this->notifications->create($report->getReporterId(), 'Twoje zgłoszenie dotyczące spotu "' . $report->getSpotTitle() . '" zostało odrzucone. Powód: ' . $message);
+        // Po usunięciu konta zgłaszającego (ON DELETE SET NULL) nie ma komu wysłać powiadomienia.
+        if ($report->getReporterId() !== null) {
+            $this->notifications->create($report->getReporterId(), 'Twoje zgłoszenie dotyczące spotu "' . $report->getSpotTitle() . '" zostało odrzucone. Powód: ' . $message);
+        }
         $this->redirect($this->reportsQueuePath());
     }
 
