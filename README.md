@@ -73,7 +73,7 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 7. **Bezpieczeństwo.**
    - `/admin` otwarty jako `ola` zwraca 403, a `/spot/details/0` zwraca 400.
    - Po wylogowaniu przycisk Wstecz nie pokazuje chronionej strony.
-8. **Baza danych.** Widok `spot_overview`, wyzwalacz `spots_set_updated_at` i transakcje pokazuje [Pokaz podczas demo](#pokaz-podczas-demo): log zapytań przy Explore, konsola SQL i edycja spotu.
+8. **Baza danych.** Widok `spot_overview`, wyzwalacz `spots_set_updated_at` i transakcje pokazuje [Pokaz podczas demo](#pokaz-podczas-demo): log zapytań przy Explore, konsola SQL i edycja spotu. Akcje kluczy obcych (`CASCADE`, `SET NULL`, `RESTRICT`) pokazuje [pokaz w sekcji Akcje na referencjach](#pokaz-akcji-na-referencjach).
 
 ## Tech stack
 
@@ -1209,13 +1209,14 @@ Ustaw w `.env` z powrotem `POSTGRES_LOG_STATEMENT=none` i uruchom `docker compos
 
 ## Widoki, wyzwalacze, funkcje i transakcje
 
-Baza ma widok, funkcję PL/pgSQL i wyzwalacz utworzone przez migrację [23-spot-overview-and-updated-at-trigger.sql](database/23-spot-overview-and-updated-at-trigger.sql). Te same obiekty są w [database-export.sql](database-export.sql#L154). Repozytoria używają też transakcji. Każdy mechanizm rozwiązuje konkretny problem aplikacji:
+Baza ma widok, funkcję PL/pgSQL i wyzwalacz utworzone przez migrację [23-spot-overview-and-updated-at-trigger.sql](database/23-spot-overview-and-updated-at-trigger.sql). Te same obiekty są w [database-export.sql](database-export.sql#L158). Repozytoria używają też transakcji. Każdy mechanizm rozwiązuje konkretny problem aplikacji:
 
 | Mechanizm | Obiekt | Problem, który rozwiązuje | Gdzie działa |
 |---|---|---|---|
 | Widok | `spot_overview` | To samo zapytanie o spot (autor, kategorie, liczba głosów, zdjęcie kafelka) było skopiowane w 8 metodach i kopie się rozjechały: zapisane spoty na profilu pokazywały 0 głosów. | Explore, strona spotu, profil, zapisane spoty, profil publiczny, panel wyróżnionego spotu, kolejka moderacji, zgłoszenia |
 | Funkcja PL/pgSQL | `set_updated_at()` | Datę zmiany spotu (`updated_at`) aplikacja wpisywała ręcznie w 7 zapytaniach `UPDATE`. Usunięcie zdjęcia głównego przez moderatora ją zmieniało, a przez autora już nie. | Wywołuje ją wyzwalacz |
 | Wyzwalacz | `spots_set_updated_at` | Uruchamia funkcję przy każdej faktycznej zmianie spotu, także zrobionej poza aplikacją (psql, pgAdmin). | Każdy `UPDATE spots` |
+| Wyzwalacz i funkcja (migracja 24) | `spots_delete_cover_report_photos`, `delete_cover_report_photos()` | Wskazanie zdjęcia głównego w zgłoszeniu nie ma klucza obcego, więc wyzwalacz usuwa je jak `ON DELETE CASCADE` (sekcja [Akcje na referencjach](#akcje-na-referencjach)). | Usunięcie albo zmiana zdjęcia głównego |
 | Transakcje | 8 metod repozytoriów | Operacje złożone z kilku zapytań wykonują się w całości albo wcale. | Głos, dodanie i edycja spotu, dodanie zdjęć, zgłoszenie, role kont |
 
 ### Widok `spot_overview`
@@ -1373,6 +1374,139 @@ Testy uruchomiono na świeżych środowiskach Docker:
 - **Sprawdzenie eksportu:** `bin/check-database-export.sh` przechodzi. Wykrył każdą z 5 celowych zmian w kopii eksportu: kolejność zdjęć w widoku, ciało funkcji, brak warunku `WHEN`, brak wyzwalacza i inny komentarz funkcji.
 - **Testy regresyjne na świeżych środowiskach:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (58), macierzy uprawnień (154), sesji (38), dostępności (37), ról (54) i wylogowania (43), 0 błędów.
 
+## Akcje na referencjach
+
+Baza ma 14 kluczy obcych. Każdy ma wybrane zachowanie przy usuwaniu wiersza, na który wskazuje (`ON DELETE`), i przy zmianie jego klucza (`ON UPDATE`). Zapytania aplikacji łączą powiązane tabele przez `JOIN`.
+
+### Reguła wyboru akcji
+
+Akcję wyznacza odpowiedź na pytanie: kto zarządza wierszem po usunięciu wiersza nadrzędnego?
+
+| Akcja | Kiedy | Klucze |
+|---|---|---|
+| `CASCADE` | Wiersz nie ma sensu bez rodzica albo należy do niego | głosy, zakładki, kategorie spotu, galeria, zgłoszenia spotu, wskazania zdjęć, powiadomienia, spoty autora |
+| `RESTRICT` | Rodzic to słownik, którego używają inne wiersze | kategorie |
+| `SET NULL` | Wiersz dalej jest przydatny, a rodzic był tylko jego podpisem | zdjęcie w galerii cudzego spotu, zgłoszenie |
+| `NO ACTION` (domyślne) | `ON UPDATE` we wszystkich kluczach | identyfikatory się nie zmieniają (opis niżej) |
+
+Spotem zarządza autor: edytuje go, usuwa i dostaje powiadomienia o zgłoszeniach. Dlatego spot znika razem z kontem. Zdjęciem w cudzej galerii zarządza właściciel spotu i moderacja, a zgłoszeniem moderacja. Dlatego zostają, tylko bez podpisu.
+
+### Klucze obce
+
+| Klucz obcy | `ON DELETE` | Uzasadnienie | Kiedy działa w aplikacji |
+|---|---|---|---|
+| `spots.user_id` → `users.id` | `CASCADE` | Spot to treść autora i ma właściciela, który nim zarządza. Kolumna przyjmuje `NULL` dla treści dodanych bez konta (dawne dane przykładowe); aplikacja pokazuje wtedy autora „Użytkownik”. | Tylko przy ręcznym usunięciu konta |
+| `spot_images.spot_id` → `spots.id` | `CASCADE` | Zdjęcie z galerii nie istnieje bez spotu. | Usunięcie spotu |
+| `spot_images.contributor_user_id` → `users.id` | `SET NULL` | Zdjęciem zarządza właściciel spotu i moderacja, a autor jest tylko podpisany. Zdjęcie zostaje w galerii bez podpisu. | Tylko przy ręcznym usunięciu konta |
+| `spot_categories.spot_id` → `spots.id` | `CASCADE` | Przypisanie kategorii jest częścią spotu. | Usunięcie spotu |
+| `spot_categories.category_id` → `categories.id` | `RESTRICT` | Kategoria to słownik. Usunięcie używanej kategorii zmieniłoby opis wielu spotów, więc baza na to nie pozwala. | Aplikacja nie usuwa kategorii; ręczny `DELETE` kończy się błędem |
+| `spot_bookmarks.user_id` → `users.id`, `spot_bookmarks.spot_id` → `spots.id` | `CASCADE` | Zakładka łączy konto i spot, bez jednego z nich nie ma sensu. | Usunięcie spotu albo (ręcznie) konta |
+| `spot_upvotes.user_id` → `users.id`, `spot_upvotes.spot_id` → `spots.id` | `CASCADE` | Głos łączy konto i spot. Głos usuniętego konta nie powinien dalej podbijać spotu. | Usunięcie spotu albo (ręcznie) konta |
+| `notifications.user_id` → `users.id` | `CASCADE` | Powiadomienie ma jednego odbiorcę. | Tylko przy ręcznym usunięciu konta |
+| `reports.spot_id` → `spots.id` | `CASCADE` | Zgłoszenie dotyczy konkretnego spotu. Po jego usunięciu nie ma czego poprawiać. | Usunięcie spotu, także przez administratora po zgłoszeniu |
+| `reports.reporter_id` → `users.id` | `SET NULL` (od migracji 24) | Zgłoszenie obsługuje moderacja, a zgłaszający jest tylko podpisany. Wcześniej `CASCADE` kasował otwarte zgłoszenia razem z kontem, także wnioski moderatora o usunięcie spotu czekające u administratora. | Tylko przy ręcznym usunięciu konta |
+| `report_photos.report_id` → `reports.id` | `CASCADE` | Wskazanie zdjęcia jest częścią zgłoszenia. | Zgłoszenia znikają razem ze spotem (kaskada przez `reports`) |
+| `report_photos.spot_image_id` → `spot_images.id` | `CASCADE` | Usunięte zdjęcie nie może być dalej wskazane w zgłoszeniu. | Usunięcie zdjęcia przez autora, moderację albo przy rozwiązaniu zgłoszenia |
+
+**Zdjęcie główne w zgłoszeniu.** Zdjęcie główne nie jest wierszem `spot_images`, więc w `report_photos` wskazuje je `spot_image_id = NULL`. Żaden klucz obcy nie usunie takiego wskazania. Robi to wyzwalacz [spots_delete_cover_report_photos](database/24-report-reference-actions.sql#L37) z funkcją [delete_cover_report_photos()](database/24-report-reference-actions.sql#L21): gdy zdjęcie główne zostaje usunięte albo zmienione, usuwa jego wskazania w zgłoszeniach tego spotu, tak jak `ON DELETE CASCADE` dla zdjęć z galerii. Wcześniej zgłoszenie zdjęcia głównego i zdjęcia z galerii po usunięciu zdjęcia głównego przez autora kończyło się przy rozwiązaniu błędem 409.
+
+### `ON UPDATE`
+
+Wszystkie klucze mają domyślne `ON UPDATE NO ACTION`. Klucze obce wskazują wyłącznie identyfikatory `BIGINT GENERATED ALWAYS AS IDENTITY`, których PostgreSQL nie pozwala zmienić:
+
+```text
+UPDATE spots SET id = 100 WHERE id = 1;
+ERROR:  column "id" can only be updated to DEFAULT
+DETAIL:  Column "id" is an identity column defined as GENERATED ALWAYS.
+```
+
+Wartość klucza nigdy się więc nie zmienia i `ON UPDATE CASCADE` nie miałby czego przenosić. Klucze naturalne (e-mail, nazwa użytkownika, nazwa kategorii) mogą się zmieniać, ale żaden klucz obcy na nie nie wskazuje. Zmiana nazwy kategorii nie dotyka więc żadnej referencji.
+
+### `RESTRICT` a `NO ACTION`
+
+Obie akcje blokują usunięcie wiersza, na który coś wskazuje. `RESTRICT` sprawdza referencję od razu, a `NO ACTION` dopiero na końcu polecenia. Przy kluczu z `DEFERRABLE` kontrolę można nawet odłożyć do `COMMIT`. Kategorie mają jawne `RESTRICT`, bo nie ma scenariusza, w którym używaną kategorię usuwa się i podmienia w tym samym poleceniu. Przy `ON UPDATE` różnica nie ma znaczenia, bo identyfikatory się nie zmieniają.
+
+### Co aplikacja robi wokół kaskady
+
+- **Pliki zdjęć.** Kaskada usuwa wiersze, ale nie pliki na dysku. [SpotService::delete()](src/services/SpotService.php#L183) najpierw zbiera ścieżki zdjęć spotu ([findImagePaths()](src/repositories/SpotRepository.php#L484)), potem usuwa spot (kaskada w bazie), a na końcu pliki. [ImageUploadService::delete()](src/services/ImageUploadService.php#L72) usuwa tylko pliki z katalogu `/uploads/`.
+- **Usunięcie zgłoszonego spotu.** [deleteReportedSpot()](src/controllers/ModerationController.php#L137) nie zmienia statusu zgłoszenia, bo zgłoszenie znika razem ze spotem. Wcześniejszy kod oznaczał je jako rozwiązane przed usunięciem. Przy nieudanym usunięciu zostawało „rozwiązane” zgłoszenie przy istniejącym spocie.
+- **Zgłoszenie usuniętego konta.** Kolejka moderacji pokazuje je z podpisem „Użytkownik”. [rejectReport()](src/controllers/ModerationController.php#L152) nie wysyła wtedy powiadomienia o odrzuceniu, bo nie ma odbiorcy.
+- **Usuwanie konta.** Aplikacja nie ma tej funkcji. Akcje kluczy wskazujących `users` działają tylko przy ręcznym `DELETE FROM users`, np. przez administratora bazy. Takie usunięcie nie kasuje plików zdjęć z dysku. To ograniczenie do rozwiązania razem z funkcją usuwania konta.
+
+### `JOIN` w zapytaniach
+
+Zasada: `INNER JOIN` tam, gdzie klucz obcy z `NOT NULL` gwarantuje dopasowanie. `LEFT JOIN` tam, gdzie kolumna może być pusta (`SET NULL` albo spot bez autora). `INNER JOIN` w tych miejscach zgubiłby wiersze.
+
+| Zapytanie | Złączenie | Dlaczego taki rodzaj |
+|---|---|---|
+| [Widok `spot_overview`](database/23-spot-overview-and-updated-at-trigger.sql#L8) | `spots LEFT JOIN users`, w podzapytaniu `spot_categories JOIN categories` | Spot może nie mieć autora. Każde przypisanie kategorii ma kategorię (`NOT NULL`). |
+| [findBookmarkedByUserId()](src/repositories/SpotRepository.php#L83) | `spot_bookmarks JOIN spot_overview` | Zakładka zawsze wskazuje istniejący spot |
+| [findPendingImageContributions()](src/repositories/SpotRepository.php#L228), [findPendingImageContribution()](src/repositories/SpotRepository.php#L285), [moderateImageContribution()](src/repositories/SpotRepository.php#L345), [findOwnUnpublishedImages()](src/repositories/SpotRepository.php#L420) | `spot_images JOIN spots LEFT JOIN users` | Zdjęcie zawsze należy do spotu, ale autor zdjęcia może być pusty (`SET NULL`) |
+| [findPendingImageContributionGroups()](src/repositories/SpotRepository.php#L246) | `spot_overview JOIN spot_images LEFT JOIN users` | Jak wyżej, z danymi spotu z widoku |
+| [findGalleryImages()](src/repositories/SpotRepository.php#L395) | `spot_images LEFT JOIN users` | Galeria pokazuje też zdjęcia bez autora |
+| [ReportRepository::findByStatus()](src/repositories/ReportRepository.php#L88) | `reports JOIN spot_overview LEFT JOIN users` | Zgłoszenie zawsze ma spot. Zgłaszający może być pusty: przy `INNER JOIN` zgłoszenie usuniętego konta zniknęłoby z kolejki. |
+| [NotificationRepository::notifyModeratorsAboutPendingSpot()](src/repositories/NotificationRepository.php#L27) | `INSERT … SELECT … FROM users JOIN spots` | Powiadomienie dla moderatorów i administratorów z pominięciem autora spotu |
+
+### Pokaz akcji na referencjach
+
+W konsoli SQL (`docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`) każdą akcję można pokazać w transakcji wycofywanej przez `ROLLBACK`, więc dane demo zostają bez zmian.
+
+1. **`CASCADE`: usunięcie spotu.**
+
+   ```sql
+   BEGIN;
+   SELECT (SELECT count(*) FROM spot_categories WHERE spot_id = 4) AS kategorie,
+          (SELECT count(*) FROM spot_images WHERE spot_id = 4) AS galeria,
+          (SELECT count(*) FROM spot_upvotes WHERE spot_id = 4) AS glosy,
+          (SELECT count(*) FROM spot_bookmarks WHERE spot_id = 4) AS zakladki;
+   DELETE FROM spots WHERE id = 4;
+   -- to samo zapytanie SELECT jeszcze raz
+   ROLLBACK;
+   ```
+
+   Przed usunięciem „Morskiego Oka o świcie” zapytanie zwraca `3 | 1 | 3 | 1`, a po nim `0 | 0 | 0 | 0`.
+
+2. **`SET NULL` i `CASCADE`: usunięcie konta.**
+
+   ```sql
+   BEGIN;
+   DELETE FROM users WHERE name = 'marek';
+   SELECT id, spot_id, contributor_user_id FROM spot_images ORDER BY id;
+   SELECT id, spot_id, reporter_id, report_type FROM reports ORDER BY id;
+   SELECT count(*) FROM spots WHERE user_id = 4;
+   ROLLBACK;
+   ```
+
+   - Trzy zdjęcia marka w galeriach spotów `ola` zostają z pustym `contributor_user_id`.
+   - Jego dwa zgłoszenia (spoty 5 i 10) zostają z pustym `reporter_id`.
+   - Jego 7 spotów znika razem ze zgłoszeniem `ola` dotyczącym jednego z nich (spot 6).
+
+3. **`RESTRICT`.** `DELETE FROM categories WHERE name = 'Nature';` kończy się błędem `violates foreign key constraint "spot_categories_category_id_fkey"`.
+4. **`ON UPDATE`.** `UPDATE spots SET id = 100 WHERE id = 1;` kończy się błędem `column "id" can only be updated to DEFAULT`.
+5. **W aplikacji.** Jako `marek` usuń własny spot. Jego kategorie, głosy, zakładki i zgłoszenia znikają razem z nim, a pliki zdjęć usuwa aplikacja.
+
+### Weryfikacja akcji na referencjach
+
+Testy uruchomiono na świeżych środowiskach Docker:
+
+- **Test akcji na referencjach: 41/41.**
+  - **Katalog bazy:** 14 kluczy z oczekiwanym `ON DELETE`, wszędzie `ON UPDATE NO ACTION`, identyfikatory `GENERATED ALWAYS`.
+  - **Każda akcja w transakcji z `ROLLBACK`:** usunięcie spotu (`CASCADE`), usunięcie konta (`CASCADE` i `SET NULL`), używana i nieużywana kategoria (`RESTRICT`), zmiana `id` w trzech tabelach i wyzwalacz zdjęcia głównego.
+  - **Przepływy w aplikacji:**
+    - właściciel usuwa spot: wiersze znikają, pliki usuwa aplikacja;
+    - wniosek moderatora zostaje po usunięciu jego konta, a administrator usuwa spot z tego wniosku;
+    - nieudane usunięcie spotu zostawia wniosek eskalowany;
+    - zgłoszenie usuniętego konta da się odrzucić;
+    - zgłoszenie zdjęcia głównego i zdjęcia z galerii da się rozwiązać po usunięciu zdjęcia głównego;
+    - usunięcie zgłoszonego zdjęcia z galerii usuwa jego wskazanie.
+- **Próba kontrolna na poprzednim schemacie i kodzie:** 17 sprawdzeń nie przechodzi.
+  - Usunięcie konta kasuje jego zgłoszenia cudzych spotów (2 → 0) i wniosek moderatora.
+  - Nieudane usunięcie spotu zostawia wniosek „rozwiązany”.
+  - Zgłoszenie usuniętego konta znika z kolejki, więc moderator nie ma czego rozpatrzyć.
+  - Rozwiązanie zgłoszenia zdjęć po usunięciu zdjęcia głównego kończy się błędem 409.
+- **Sprawdzenie eksportu:** `bin/check-database-export.sh` przechodzi (150 elementów schematu). Wykrył przywrócenie `CASCADE` dla `reports.reporter_id` i brak nowego wyzwalacza w kopii eksportu.
+- **Testy regresyjne na świeżych środowiskach:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (58), macierzy uprawnień (154), sesji (38), dostępności (37), ról (54), wylogowania (43) oraz widoków i wyzwalaczy (62), 0 błędów.
+
 ## Diagram ERD bazy danych
 
 Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, wartości domyślnych, sposobu nadawania identyfikatorów, kluczy, ograniczeń i indeksów. Diagram pokazuje tabele. Widok `spot_overview` (odczyt danych spotu) i wyzwalacz `spots_set_updated_at` na tabeli `spots` opisuje sekcja [Widoki, wyzwalacze, funkcje i transakcje](#widoki-wyzwalacze-funkcje-i-transakcje).
@@ -1389,7 +1523,7 @@ erDiagram
     users ||--o{ spot_upvotes : "głosuje"
     spots ||--o{ spot_upvotes : "otrzymuje głos"
     users ||--o{ notifications : "otrzymuje"
-    users ||--o{ reports : "zgłasza"
+    users |o--o{ reports : "zgłasza"
     spots ||--o{ reports : "jest zgłoszony"
     reports ||--o{ report_photos : "wskazuje zdjęcia"
     spot_images |o--o{ report_photos : "jest wskazane"
@@ -1453,7 +1587,7 @@ erDiagram
     reports {
         bigint id PK
         bigint spot_id FK
-        bigint reporter_id FK
+        bigint reporter_id FK "NULL po usunięciu konta zgłaszającego"
         varchar(50) report_type "category, location, photo, delete"
         text description
         varchar(20) status "pending, escalated, resolved, rejected"
@@ -1490,19 +1624,7 @@ Działanie każdego ograniczenia sprawdzono w testach: odrzuca błędne dane i p
 
 ### Klucze obce i zachowanie przy usuwaniu
 
-| Klucz obcy | `ON DELETE` | Uzasadnienie |
-|---|---|---|
-| `spots.user_id` → `users.id` | `CASCADE` | Usunięcie konta usuwa spoty autora razem z ich galerią, kategoriami, głosami i zgłoszeniami. Spot może też nie mieć autora (`NULL`, np. dane przykładowe). |
-| `spot_images.spot_id` → `spots.id` | `CASCADE` | Zdjęcie z galerii nie istnieje bez spotu. |
-| `spot_images.contributor_user_id` → `users.id` | `SET NULL` | Zdjęcie dodane do cudzego spotu zostaje w galerii po usunięciu konta jego autora. |
-| `spot_categories.spot_id` → `spots.id` | `CASCADE` | Przypisania kategorii znikają razem ze spotem. |
-| `spot_categories.category_id` → `categories.id` | `RESTRICT` | Nie można usunąć kategorii, której używa jakikolwiek spot. |
-| `spot_bookmarks.*`, `spot_upvotes.*` → `users.id`, `spots.id` | `CASCADE` | Zakładka i głos tracą sens bez użytkownika albo spotu. |
-| `notifications.user_id` → `users.id` | `CASCADE` | Powiadomienia należą do jednego konta. |
-| `reports.spot_id` → `spots.id` | `CASCADE` | Zgłoszenie dotyczy konkretnego spotu. Przed usunięciem zgłoszonego spotu aplikacja oznacza zgłoszenie jako rozwiązane. |
-| `reports.reporter_id` → `users.id` | `CASCADE` | Zgłoszenia znikają razem z kontem zgłaszającego. |
-| `report_photos.report_id` → `reports.id` | `CASCADE` | Wskazanie zdjęcia jest częścią zgłoszenia. |
-| `report_photos.spot_image_id` → `spot_images.id` | `CASCADE` | Usunięte zdjęcie nie może być dalej wskazane w zgłoszeniu. Wcześniej, przy liście w JSON, zostawał po nim nieaktualny identyfikator. |
+Wszystkie 14 kluczy obcych z akcjami `ON DELETE` i `ON UPDATE`, regułą ich wyboru i złączeniami `JOIN` opisuje sekcja [Akcje na referencjach](#akcje-na-referencjach).
 
 ### Model danych i normalizacja
 
@@ -1710,7 +1832,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `23-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje));
+- migracje `01-…` – `24-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), a 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach));
 - `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
@@ -1718,15 +1840,15 @@ Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć baz�
 Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
 
 Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
 
-Pojedynczą migrację uruchomisz tak (przykład dla migracji 23):
+Pojedynczą migrację uruchomisz tak (przykład dla migracji 24):
 
 ```bash
-docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/23-spot-overview-and-updated-at-trigger.sql'
+docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/24-report-reference-actions.sql'
 ```
 
 Migracja 19 sprawdza przed zmianą, czy w bazie nie ma nazw użytkowników różniących się tylko wielkością liter. Jeśli są, zatrzymuje się z komunikatem i zapytaniem, które je wyświetla.
@@ -1780,7 +1902,7 @@ Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tyl
 
 ## Import bazy i dane demonstracyjne
 
-[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–23 (tabele, widok, funkcja i wyzwalacz). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
+[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–24 (tabele, widok, funkcje i wyzwalacze). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
 
 ### Import do pustej bazy
 
@@ -1839,7 +1961,7 @@ bash bin/check-database-export.sh
 OK    migracje i demo-data.sql wykonane na pustej bazie
 OK    import database-export.sql do pustej bazy (bez błędów)
 OK    sekcja danych eksportu jest identyczna z database/demo-data.sql
-OK    schemat eksportu jest identyczny ze schematem z migracji (147 elementów)
+OK    schemat eksportu jest identyczny ze schematem z migracji (150 elementów)
 OK    dane eksportu są identyczne z danymi z migracji (categories 15, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
 OK    adresy e-mail tylko w domenach przykładowych (4 adresy)
 OK    brak kluczy, tokenów i jawnych haseł (w tabeli users są tylko hashe hasła demo)
@@ -2233,8 +2355,8 @@ Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tr
 2. **Potem konkretny obiekt.** Akcja wczytuje spot, zdjęcie albo zgłoszenie i sprawdza, czy użytkownik jest właścicielem lub członkiem zespołu moderacji. Przykłady:
    - [SpotController::edit()](src/controllers/SpotController.php#L130) i [canView()](src/controllers/SpotController.php#L393);
    - [deleteImage()](src/controllers/SpotController.php#L286);
-   - [ModerationController::validatedPendingSpot()](src/controllers/ModerationController.php#L163) (moderator nie zatwierdzi własnego spotu);
-   - [validatedReport()](src/controllers/ModerationController.php#L204).
+   - [ModerationController::validatedPendingSpot()](src/controllers/ModerationController.php#L167) (moderator nie zatwierdzi własnego spotu);
+   - [validatedReport()](src/controllers/ModerationController.php#L208).
 3. **Dopiero potem operacja.** Gdy operacja sama sprawdza autora w bazie (np. `DELETE … WHERE contributor_user_id = :user_id`), przy braku zmian serwer rozróżnia, czy obiektu nie ma (404), czy należy do kogoś innego (403).
 
 | Odpowiedź | Kiedy |
