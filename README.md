@@ -73,6 +73,7 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 7. **Bezpieczeństwo.**
    - `/admin` otwarty jako `ola` zwraca 403, a `/spot/details/0` zwraca 400.
    - Po wylogowaniu przycisk Wstecz nie pokazuje chronionej strony.
+8. **Baza danych.** Widok `spot_overview`, wyzwalacz `spots_set_updated_at` i transakcje pokazuje [Pokaz podczas demo](#pokaz-podczas-demo): log zapytań przy Explore, konsola SQL i edycja spotu.
 
 ## Tech stack
 
@@ -312,7 +313,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Enum z wartościami (`enum … : string`) | [SpotCategory](src/models/SpotCategory.php#L11) | Zamknięta lista kategorii z metodą [values()](src/models/SpotCategory.php#L30) do walidacji formularzy |
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
-| Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L634) | Czytelne tworzenie obiektu z wieloma polami |
+| Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L614) | Czytelne tworzenie obiektu z wieloma polami |
 | Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L52) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/controllers/AppController.php#L37) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
@@ -1083,7 +1084,7 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 
 | Model | Źródło w bazie | Metody repozytorium |
 |---|---|---|
-| `Spot` | `spots` z autorem (`users`), kategoriami (`json_agg`) i liczbą głosów | `findAll()`, `find()`, `findByUserId()`, `findPendingSpots()` i inne |
+| `Spot` | widok `spot_overview`: `spots` z autorem (`users`), kategoriami (`json_agg`), liczbą głosów i zdjęciem kafelka | `findAll()`, `find()`, `findByUserId()`, `findPendingSpots()` i inne |
 | `User` | `users` bez hasła | `findById()`, `findAll()` |
 | `UserCredentials` | `users.id` i `users.password_hash` | `findCredentialsByEmailOrName()`. Służy tylko do logowania; hash nie trafia do widoków ani sesji. |
 | `SpotImage` | zdjęcie główne (`spots.image_path`) i zatwierdzone `spot_images` | `findGalleryImages()` |
@@ -1099,9 +1100,11 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 |---|---|---|
 | `RETURNING` | dodanie spotu, zdjęć i konta; usuwanie zdjęć | Identyfikator nowego wiersza albo dane usuniętego zdjęcia bez dodatkowego zapytania |
 | `WITH … UPDATE … RETURNING` (CTE) | `moderateImageContribution()` | Zmiana statusu zdjęcia i odczyt modelu z tytułem spotu w jednym zapytaniu |
-| `json_agg` | odczyt spotów i zgłoszeń | Kategorie spotu w jednej kolumnie zamiast osobnego zapytania dla każdego spotu |
+| `json_agg` | widok `spot_overview`, zdjęcia wskazane w zgłoszeniu | Kategorie spotu w jednej kolumnie zamiast osobnego zapytania dla każdego spotu |
+| `json_array_elements_text` | zapis kategorii spotu | Cała lista kategorii jako jeden parametr JSON zamiast zapytania dla każdej kategorii |
 | `ON CONFLICT … DO NOTHING` | głosy, zakładki, kategorie | Brak duplikatów przy równoczesnych żądaniach |
-| Transakcje i `SELECT … FOR UPDATE` | dodanie i edycja spotu, głos, dodawanie zdjęć | Kilka zapytań wykonuje się w całości albo wcale; blokada spotu przy sprawdzaniu limitu zdjęć |
+| Transakcje i `SELECT … FOR UPDATE` | dodanie i edycja spotu, głos, dodawanie zdjęć, zgłoszenie, zmiana roli | Kilka zapytań wykonuje się w całości albo wcale; blokada spotu przy sprawdzaniu limitu zdjęć |
+| Widok, funkcja PL/pgSQL i wyzwalacz | `spot_overview`, `set_updated_at()`, `spots_set_updated_at` | Jedno źródło danych spotu i automatyczna data zmiany (sekcja [Widoki, wyzwalacze, funkcje i transakcje](#widoki-wyzwalacze-funkcje-i-transakcje)) |
 | `LOCK TABLE … IN EXCLUSIVE MODE` | `promoteFirstAdminByEmail()` | Pierwszym administratorem może zostać tylko jedno konto |
 | `UNIQUE NULLS NOT DISTINCT` | tabela `report_photos` | Zdjęcie główne (`spot_image_id = NULL`) można wskazać w zgłoszeniu tylko raz |
 | Indeksy na wyrażeniu `LOWER(…)` | `users.email`, `users.name` | Unikalność loginu bez względu na wielkość liter |
@@ -1111,11 +1114,11 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 | Krok demo | Metoda | Zapytanie |
 |---|---|---|
 | Logowanie | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L26) | `SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) …` |
-| Lista spotów w Explore | [SpotRepository::findAll()](src/repositories/SpotRepository.php#L31) | `SELECT s.id, s.title, … (SELECT COALESCE(json_agg(c.name ORDER BY c.name), '[]'::json)::text …) AS category … WHERE s.status = 'approved'` |
-| Dodanie spotu | [SpotRepository::save()](src/repositories/SpotRepository.php#L204) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
-| Upvote | [SpotRepository::toggleUpvote()](src/repositories/SpotRepository.php#L159) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
-| Akceptacja spotu przez moderatora | [SpotRepository::approve()](src/repositories/SpotRepository.php#L387) | `UPDATE spots SET status = 'approved' … WHERE id = :id AND status = 'pending'` |
-| Akceptacja zdjęcia | [SpotRepository::moderateImageContribution()](src/repositories/SpotRepository.php#L368) | `WITH si AS (UPDATE spot_images SET status = :status … RETURNING …) SELECT … FROM si JOIN spots s …` |
+| Lista spotów w Explore | [SpotRepository::findAll()](src/repositories/SpotRepository.php#L35) | `SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id` (widok dodaje autora, kategorie, liczbę głosów i zdjęcie kafelka) |
+| Dodanie spotu | [SpotRepository::save()](src/repositories/SpotRepository.php#L182) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
+| Upvote | [SpotRepository::toggleUpvote()](src/repositories/SpotRepository.php#L137) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
+| Akceptacja spotu przez moderatora | [SpotRepository::approve()](src/repositories/SpotRepository.php#L366) | `UPDATE spots SET status = 'approved', rejection_reason = NULL WHERE id = :id AND status = 'pending'` (datę zmiany ustawia wyzwalacz) |
+| Akceptacja zdjęcia | [SpotRepository::moderateImageContribution()](src/repositories/SpotRepository.php#L345) | `WITH si AS (UPDATE spot_images SET status = :status … RETURNING …) SELECT … FROM si JOIN spots s …` |
 
 ### Podgląd zapytań na żywo
 
@@ -1163,7 +1166,7 @@ Każdy krok to jedna akcja w przeglądarce i fragment, który pojawi się w logu
    DETAIL:  parameters: $1 = 'autor@example.com', $2 = 'autor@example.com', $3 = 'autor@example.com'
    ```
 
-2. **Explore.** Otwórz `/explore`. Pod zapytaniami nagłówka pojawi się `SELECT s.id, s.title, …` z podzapytaniem `json_agg(c.name …)`, które zbiera kategorie każdego spotu w jednej kolumnie.
+2. **Explore.** Otwórz `/explore`. Pod zapytaniami nagłówka pojawi się `SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id`. Autora, kategorie (`json_agg`), liczbę głosów i zdjęcie kafelka dokłada [widok `spot_overview`](#widok-spot_overview).
 3. **Upvote.** Na stronie spotu kliknij przycisk głosu. Cała zmiana to jedna transakcja:
 
    ```text
@@ -1178,16 +1181,16 @@ Każdy krok to jedna akcja w przeglądarce i fragment, który pojawi się w logu
    ```
 
    `FOR UPDATE` blokuje spot do końca transakcji. `DELETE` cofa głos, jeśli już był; w przeciwnym razie `INSERT` go dodaje.
-4. **Dodanie spotu.** Zapisz formularz „+ New Spot”. Między `BEGIN` i `COMMIT` pojawi się `INSERT INTO spots (…) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`. W `DETAIL` widać tytuł, status `pending`, współrzędne i ścieżkę zdjęcia. Potem następuje zapis kategorii (`INSERT … ON CONFLICT … DO NOTHING`), a po transakcji `INSERT INTO notifications …` z powiadomieniem dla moderatorów.
+4. **Dodanie spotu.** Zapisz formularz „+ New Spot”. Między `BEGIN` i `COMMIT` pojawi się `INSERT INTO spots (…) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`. W `DETAIL` widać tytuł, status `pending`, współrzędne i ścieżkę zdjęcia. Potem następuje zapis kategorii (`INSERT … SELECT json_array_elements_text($1) … ON CONFLICT DO NOTHING`), a po transakcji `INSERT INTO notifications …` z powiadomieniem dla moderatorów.
 5. **Akceptacja przez moderatora.** Na koncie moderatora zatwierdź spot w panelu. W logu pojawi się:
 
    ```text
-   LOG:  execute pdo_stmt_00000005: UPDATE spots SET status = 'approved', rejection_reason = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'
+   LOG:  execute pdo_stmt_00000005: UPDATE spots SET status = 'approved', rejection_reason = NULL WHERE id = $1 AND status = 'pending'
    DETAIL:  parameters: $1 = '51'
    LOG:  execute pdo_stmt_00000006: INSERT INTO notifications (user_id, message) VALUES ($1, $2) RETURNING id
    ```
 
-   Warunek `AND status = 'pending'` sprawia, że dwóch moderatorów nie zatwierdzi tego samego spotu dwa razy.
+   Warunek `AND status = 'pending'` sprawia, że dwóch moderatorów nie zatwierdzi tego samego spotu dwa razy. Zapytanie nie ustawia `updated_at`: datę zmiany wpisuje [wyzwalacz `spots_set_updated_at`](#wyzwalacz-spots_set_updated_at-i-funkcja-set_updated_at).
 
 Przy każdym kroku warto otworzyć metodę z tabeli [Zapytania wykonywane podczas demo](#zapytania-wykonywane-podczas-demo) i pokazać trzy rzeczy:
 - nazwane parametry (`:id`) w `prepare()`, które w logu stają się `$1`;
@@ -1204,9 +1207,175 @@ Ustaw w `.env` z powrotem `POSTGRES_LOG_STATEMENT=none` i uruchom `docker compos
 - **Kontener `db` nie startuje po zmianie.** Dozwolone wartości to `none`, `ddl`, `mod` i `all`. Przyczynę pokaże `docker compose logs db`.
 - **Podgląd pokazuje stare wpisy.** Uruchom go z `--tail 0`, wtedy widać tylko zapytania wykonane od tej chwili.
 
+## Widoki, wyzwalacze, funkcje i transakcje
+
+Baza ma widok, funkcję PL/pgSQL i wyzwalacz utworzone przez migrację [23-spot-overview-and-updated-at-trigger.sql](database/23-spot-overview-and-updated-at-trigger.sql). Te same obiekty są w [database-export.sql](database-export.sql#L154). Repozytoria używają też transakcji. Każdy mechanizm rozwiązuje konkretny problem aplikacji:
+
+| Mechanizm | Obiekt | Problem, który rozwiązuje | Gdzie działa |
+|---|---|---|---|
+| Widok | `spot_overview` | To samo zapytanie o spot (autor, kategorie, liczba głosów, zdjęcie kafelka) było skopiowane w 8 metodach i kopie się rozjechały: zapisane spoty na profilu pokazywały 0 głosów. | Explore, strona spotu, profil, zapisane spoty, profil publiczny, panel wyróżnionego spotu, kolejka moderacji, zgłoszenia |
+| Funkcja PL/pgSQL | `set_updated_at()` | Datę zmiany spotu (`updated_at`) aplikacja wpisywała ręcznie w 7 zapytaniach `UPDATE`. Usunięcie zdjęcia głównego przez moderatora ją zmieniało, a przez autora już nie. | Wywołuje ją wyzwalacz |
+| Wyzwalacz | `spots_set_updated_at` | Uruchamia funkcję przy każdej faktycznej zmianie spotu, także zrobionej poza aplikacją (psql, pgAdmin). | Każdy `UPDATE spots` |
+| Transakcje | 8 metod repozytoriów | Operacje złożone z kilku zapytań wykonują się w całości albo wcale. | Głos, dodanie i edycja spotu, dodanie zdjęć, zgłoszenie, role kont |
+
+### Widok `spot_overview`
+
+[Definicja w migracji 23](database/23-spot-overview-and-updated-at-trigger.sql#L8). Widok zwraca kolumny tabeli `spots` i dokłada do nich:
+
+| Kolumna | Skąd |
+|---|---|
+| `author_name`, `author_avatar_path` | `LEFT JOIN users`: spot może nie mieć autora |
+| `categories` | `json_agg` nazw z `spot_categories` i `categories`, alfabetycznie; `[]`, gdy spot nie ma kategorii |
+| `upvote_count` | `COUNT(*)` z `spot_upvotes` |
+| `preview_image_path` | zdjęcie główne, a gdy go nie ma, najstarsze zatwierdzone zdjęcie z galerii |
+
+Widok nie filtruje statusu, bo ten sam spot widzą różne osoby: Explore pokazuje tylko zatwierdzone, autor na profilu widzi wszystkie swoje, a moderator oczekujące. Warunki widoczności zostają w repozytorium:
+
+| Metoda | Warunek dodany do widoku |
+|---|---|
+| [SpotRepository::findAll()](src/repositories/SpotRepository.php#L35) | `status = 'approved'` |
+| [find()](src/repositories/SpotRepository.php#L43) | `id = :id`. O tym, czy oczekujący spot można pokazać, decyduje kontroler. |
+| [findFeaturedSpot()](src/repositories/SpotRepository.php#L52) | `status = 'approved'`, sortowanie po `upvote_count` |
+| [findByUserId()](src/repositories/SpotRepository.php#L63), [findApprovedByUserId()](src/repositories/SpotRepository.php#L72) | autor, w drugiej metodzie tylko zatwierdzone |
+| [findBookmarkedByUserId()](src/repositories/SpotRepository.php#L83) | złączenie z `spot_bookmarks`, tylko zatwierdzone |
+| [findPendingSpots()](src/repositories/SpotRepository.php#L212), [findPendingImageContributionGroups()](src/repositories/SpotRepository.php#L246) | kolejka moderacji: oczekujące spoty albo zdjęcia |
+| [ReportRepository::findByStatus()](src/repositories/ReportRepository.php#L88) | złączenie ze zgłoszeniami (tytuł, autor i kategorie spotu) |
+
+PostgreSQL wkleja definicję widoku do zapytania, więc nie liczy go dla wszystkich spotów. Dla `WHERE s.id = 4` plan zawiera `Index Scan using spots_pkey on spots s` z `Index Cond: (id = 4)`, a spoty autora korzystają z indeksu `spots_user_id_idx`.
+
+### Wyzwalacz `spots_set_updated_at` i funkcja `set_updated_at()`
+
+```sql
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.updated_at := CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER spots_set_updated_at
+    BEFORE UPDATE ON spots
+    FOR EACH ROW
+    WHEN (OLD.* IS DISTINCT FROM NEW.*)
+    EXECUTE FUNCTION set_updated_at();
+```
+
+- Wyzwalacz działa przed zapisem wiersza (`BEFORE UPDATE`), więc funkcja zmienia zapisywaną wartość, a nie robi drugiego `UPDATE`.
+- Warunek `WHEN` uruchamia funkcję tylko wtedy, gdy wiersz się zmienia. Zapis formularza bez poprawek nie przesuwa daty.
+- `CURRENT_TIMESTAMP` to czas rozpoczęcia transakcji, więc wszystkie zmiany w jednej transakcji mają tę samą datę.
+- `INSERT` nie uruchamia wyzwalacza. Nowy spot ma `updated_at` równe `created_at` (wartości domyślne kolumn), a dane demo zachowują stałe daty.
+
+| Operacja | `updated_at` |
+|---|---|
+| Edycja tytułu, opisu albo współrzędnych | nowa data |
+| Zmiana samych kategorii | nowa data (opis pod tabelą) |
+| Formularz edycji zapisany bez zmian | bez zmian |
+| Zatwierdzenie albo odrzucenie przez moderatora | nowa data |
+| Usunięcie zdjęcia głównego przez autora albo moderatora | nowa data (wcześniej tylko przez moderatora) |
+| Głos, zakładka | bez zmian (osobne tabele) |
+| `UPDATE` w psql albo pgAdminie | nowa data, także gdy zapytanie podaje własną wartość `updated_at` |
+| Wycofana transakcja (`ROLLBACK`) | bez zmian |
+
+Kategorie są w osobnej tabeli, więc ich zmiana nie zmienia wiersza spotu. [replaceSpotCategories()](src/repositories/SpotRepository.php#L667) usuwa i dodaje tylko różnicę między starym a nowym zestawem kategorii i zwraca informację, czy coś się zmieniło. Tylko wtedy [touchSpot()](src/repositories/SpotRepository.php#L694) zmienia wiersz spotu, a datę ustawia wyzwalacz.
+
+Aplikacja nie wyświetla jeszcze daty zmiany. Wartość jest w bazie i w modelu `Spot` (`getUpdatedAt()`).
+
+### Transakcje w repozytoriach
+
+| Metoda | Zapytania w jednej transakcji | Co by się stało bez transakcji |
+|---|---|---|
+| [SpotRepository::save()](src/repositories/SpotRepository.php#L182) | `INSERT INTO spots … RETURNING id`, zapis kategorii | Spot bez kategorii, gdy zapis kategorii się nie uda |
+| [updateMetadata()](src/repositories/SpotRepository.php#L525) | `UPDATE spots`, zapis kategorii | Nowy tytuł ze starymi kategoriami |
+| [updateCategory()](src/repositories/SpotRepository.php#L496) | `SELECT … FOR UPDATE`, zapis kategorii | Dwie równoczesne zmiany kategorii tego samego spotu mieszają się |
+| [toggleUpvote()](src/repositories/SpotRepository.php#L137) | `SELECT … FOR UPDATE`, `DELETE` albo `INSERT` w `spot_upvotes` | Podwójne kliknięcie mogłoby dodać i od razu usunąć głos w złej kolejności |
+| [addImageContribution()](src/repositories/SpotRepository.php#L300) | `SELECT … FOR UPDATE`, liczenie zdjęć, `INSERT INTO spot_images` | Dwa równoczesne żądania przekroczyłyby limit 5 własnych zdjęć |
+| [ReportRepository::create()](src/repositories/ReportRepository.php#L19) | `INSERT INTO reports`, `INSERT INTO report_photos` | Zgłoszenie zdjęcia bez wskazanych zdjęć |
+| [UserRepository::promoteFirstAdminByEmail()](src/repositories/UserRepository.php#L62) | `LOCK TABLE users`, liczenie administratorów, `UPDATE users` | Dwa równoczesne wywołania utworzyłyby dwóch „pierwszych” administratorów |
+| [UserRepository::changeRoleAsAdmin()](src/repositories/UserRepository.php#L159) | `SELECT … FOR UPDATE` obu kont, `UPDATE users` | Dwóch administratorów odbierających sobie nawzajem role zostawiłoby system bez administratora |
+
+Każda metoda ma ten sam schemat: `beginTransaction()`, zapytania, `commit()`, a przy wyjątku `rollBack()` i ponowne zgłoszenie wyjątku.
+
+### Pokaz podczas demo
+
+1. **Aplikacja czyta z widoku.** Włącz [podgląd zapytań na żywo](#podgląd-zapytań-na-żywo) i otwórz Explore. W logu pojawi się `SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id`.
+2. **Widok w konsoli SQL.** Otwórz konsolę poleceniem `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` i wpisz:
+
+   ```sql
+   \d+ spot_overview
+   SELECT id, title, upvote_count, categories FROM spot_overview
+   WHERE status = 'approved' ORDER BY upvote_count DESC, id LIMIT 3;
+   ```
+
+   `\d+ spot_overview` pokazuje kolumny widoku z komentarzami i jego definicję. Wynik zapytania na danych demo:
+
+   ```text
+    id |              title              | upvote_count |            categories
+   ----+---------------------------------+--------------+----------------------------------
+     4 | Morskie Oko o świcie            |            3 | ["Mountains", "Nature", "Water"]
+     1 | Zalany kamieniołom Zakrzówek    |            2 | ["Nature", "Water"]
+     2 | Przędzalnia przy Księżym Młynie |            2 | ["Architecture", "Industrial"]
+   ```
+
+3. **Wyzwalacz i transakcja.** W tej samej konsoli zmień tytuł w transakcji, a potem ją wycofaj:
+
+   ```sql
+   SELECT updated_at FROM spots WHERE id = 4;
+   BEGIN;
+   UPDATE spots SET title = title WHERE id = 4 RETURNING updated_at;
+   UPDATE spots SET title = 'Morskie Oko (test)' WHERE id = 4 RETURNING updated_at;
+   ROLLBACK;
+   SELECT title, updated_at FROM spots WHERE id = 4;
+   ```
+
+   Na danych demo kolejne zapytania zwracają:
+
+   | Zapytanie | `updated_at` | Dlaczego |
+   |---|---|---|
+   | `SELECT` przed zmianą | `2026-10-11 04:20:00+00` | Stała data z danych demo |
+   | `SET title = title` | `2026-10-11 04:20:00+00` | Wiersz się nie zmienił, więc warunek `WHEN` nie uruchomił funkcji |
+   | `SET title = 'Morskie Oko (test)'` | czas transakcji, np. `2026-12-06 17:32:27.729625+00` | Wyzwalacz ustawił datę, choć zapytanie jej nie podaje |
+   | `SELECT` po `ROLLBACK` | `2026-10-11 04:20:00+00`, stary tytuł | Transakcja wycofała zmianę tytułu i daty |
+
+4. **Zmiana w aplikacji.** Jako `ola` otwórz edycję spotu „Ruchome wydmy w Łebie” i zapisz formularz bez zmian. `SELECT updated_at FROM spots WHERE id = 11;` pokaże tę samą datę. Po zaznaczeniu dodatkowej kategorii i zapisie data będzie nowa.
+5. **Transakcja w aplikacji.** Oddaj głos na stronie spotu. W logu zapytań cała zmiana jest między `BEGIN` i `COMMIT`.
+
+### Wdrożenie na istniejącej bazie
+
+Docker wykonuje migracje tylko przy pierwszym starcie, na pustym wolumenie. Na bazie utworzonej wcześniej uruchom migrację 23 ręcznie. Bez niej strony ze spotami zwrócą błąd 500, bo aplikacja czyta z widoku `spot_overview`. Migracja jest idempotentna (`CREATE OR REPLACE`), więc ponowne uruchomienie niczego nie psuje. Polecenie działa w PowerShell i w bashu:
+
+```bash
+docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/23-spot-overview-and-updated-at-trigger.sql'
+```
+
+### Weryfikacja widoków, wyzwalaczy i transakcji
+
+Testy uruchomiono na świeżych środowiskach Docker:
+
+- **Wyniki przed zmianą i po niej.** Każdą metodę zwracającą spoty i zgłoszenia wywołano na starym i nowym kodzie, a modele porównano pole po polu.
+  - Na danych testowych (51 spotów) 63 wywołania dały identyczne wyniki.
+  - Na danych demo uzupełnionych o przypadki brzegowe różniły się tylko dwie rzeczy:
+    - liczba głosów zapisanych spotów: 6 kafelków pokazuje teraz prawdziwą wartość zamiast 0 (to naprawiony błąd);
+    - zdjęcie kafelka oczekującego spotu bez zdjęcia głównego. Kolejka moderacji go nie wyświetla, bo pokazuje galerię.
+  
+  Przypadki brzegowe w danych demo: spot bez autora, spot bez współrzędnych i kategorii, oczekujący spot ze zdjęciem tylko w galerii.
+- **Test widoku i wyzwalacza: 62/62.** Obejmuje:
+  - obiekty w katalogu bazy i ponowne uruchomienie migracji;
+  - zawartość widoku policzoną niezależnie z tabel;
+  - plan zapytania i log zapytań aplikacji;
+  - strony aplikacji: Explore, profil, strona spotu, panel wyróżnionego spotu, kolejka moderacji, zgłoszenia;
+  - wyzwalacz w SQL i formularz edycji w aplikacji;
+  - 33 sprawdzenia metod repozytorium.
+- **Próba kontrolna na poprzednim kodzie (bez widoku i wyzwalacza):**
+  - zapisany spot „Przędzalnia przy Księżym Młynie” pokazuje 0 głosów zamiast 2;
+  - 6 sprawdzeń wyzwalacza nie przechodzi: zapis bez zmian przesuwał datę, a usunięcie zdjęcia głównego przez autora jej nie zmieniało.
+- **Sprawdzenie eksportu:** `bin/check-database-export.sh` przechodzi. Wykrył każdą z 5 celowych zmian w kopii eksportu: kolejność zdjęć w widoku, ciało funkcji, brak warunku `WHEN`, brak wyzwalacza i inny komentarz funkcji.
+- **Testy regresyjne na świeżych środowiskach:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (58), macierzy uprawnień (154), sesji (38), dostępności (37), ról (54) i wylogowania (43), 0 błędów.
+
 ## Diagram ERD bazy danych
 
-Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, wartości domyślnych, sposobu nadawania identyfikatorów, kluczy, ograniczeń i indeksów.
+Diagram przedstawia schemat PostgreSQL tworzony przez migracje z katalogu [database/](database). Plik [database-export.sql](database-export.sql) tworzy dokładnie taki sam schemat. Zgodność obu źródeł z diagramem sprawdzono przez porównanie katalogu bazy: tabel, kolumn, typów, wartości domyślnych, sposobu nadawania identyfikatorów, kluczy, ograniczeń i indeksów. Diagram pokazuje tabele. Widok `spot_overview` (odczyt danych spotu) i wyzwalacz `spots_set_updated_at` na tabeli `spots` opisuje sekcja [Widoki, wyzwalacze, funkcje i transakcje](#widoki-wyzwalacze-funkcje-i-transakcje).
 
 ```mermaid
 erDiagram
@@ -1541,7 +1710,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `22-…`, które tworzą schemat;
+- migracje `01-…` – `23-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje));
 - `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
@@ -1549,15 +1718,15 @@ Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć baz�
 Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
 
 Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
 
-Pojedynczą migrację uruchomisz tak (przykład dla migracji 22):
+Pojedynczą migrację uruchomisz tak (przykład dla migracji 23):
 
 ```bash
-docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/22-schema-cleanup.sql'
+docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/23-spot-overview-and-updated-at-trigger.sql'
 ```
 
 Migracja 19 sprawdza przed zmianą, czy w bazie nie ma nazw użytkowników różniących się tylko wielkością liter. Jeśli są, zatrzymuje się z komunikatem i zapytaniem, które je wyświetla.
@@ -1611,7 +1780,7 @@ Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tyl
 
 ## Import bazy i dane demonstracyjne
 
-[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–22. Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
+[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–23 (tabele, widok, funkcja i wyzwalacz). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
 
 ### Import do pustej bazy
 
@@ -1660,7 +1829,7 @@ Daty w danych są stałe, więc każdy import daje identyczny wynik.
 
 ### Sprawdzenie eksportu
 
-Skrypt [bin/check-database-export.sh](bin/check-database-export.sh) uruchamia tymczasowy kontener PostgreSQL z tego samego obrazu co usługa `db` i buduje w nim dwie bazy: z migracji i danych demo oraz z importu eksportu. Następnie porównuje je i sprawdza bezpieczeństwo pliku. Nie dotyka bazy z Docker Compose. Uruchomisz go w Git Bash, WSL, Linuksie albo macOS:
+Skrypt [bin/check-database-export.sh](bin/check-database-export.sh) uruchamia tymczasowy kontener PostgreSQL z tego samego obrazu co usługa `db` i buduje w nim dwie bazy: z migracji i danych demo oraz z importu eksportu. Następnie porównuje je i sprawdza bezpieczeństwo pliku. Porównanie schematu obejmuje kolumny, ograniczenia, indeksy, komentarze oraz definicje widoków, funkcji i wyzwalaczy. Nie dotyka bazy z Docker Compose. Uruchomisz go w Git Bash, WSL, Linuksie albo macOS:
 
 ```bash
 bash bin/check-database-export.sh
@@ -1670,7 +1839,7 @@ bash bin/check-database-export.sh
 OK    migracje i demo-data.sql wykonane na pustej bazie
 OK    import database-export.sql do pustej bazy (bez błędów)
 OK    sekcja danych eksportu jest identyczna z database/demo-data.sql
-OK    schemat eksportu jest identyczny ze schematem z migracji (125 elementów)
+OK    schemat eksportu jest identyczny ze schematem z migracji (147 elementów)
 OK    dane eksportu są identyczne z danymi z migracji (categories 15, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
 OK    adresy e-mail tylko w domenach przykładowych (4 adresy)
 OK    brak kluczy, tokenów i jawnych haseł (w tabeli users są tylko hashe hasła demo)
@@ -1681,7 +1850,7 @@ Każda zmiana schematu albo danych demo wymaga dwóch kroków:
 1. Nowa migracja w `database/` i ta sama zmiana w sekcji schematu eksportu.
 2. Kopia `database/demo-data.sql` między znacznikami `DANE DEMONSTRACYJNE` w eksporcie.
 
-Skrypt wykrywa każdą rozbieżność (inny schemat, inne dane, adres spoza domen przykładowych) i kończy się kodem 1.
+Skrypt wykrywa każdą rozbieżność (inny schemat, inna definicja widoku, funkcji albo wyzwalacza, inne dane, adres spoza domen przykładowych) i kończy się kodem 1. Działa też na kopii z Windows, w której pliki mają końce linii CRLF.
 
 ## Logowanie i sesja
 
