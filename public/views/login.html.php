@@ -18,8 +18,11 @@ declare(strict_types=1);
                         <p class="text-muted">Sign in to access your saved spots and scouting notes.</p>
                     </header>
 
+                    <?php // Komunikaty o końcu sesji są po polsku na stronie w języku angielskim, stąd lang="pl". ?>
                     <?php if ($sessionExpiredNotice !== null): ?>
-                        <p class="form-warning" role="status"><?= htmlspecialchars($sessionExpiredNotice, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p class="form-warning" role="status" lang="pl"><?= htmlspecialchars($sessionExpiredNotice, ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php elseif ($loggedOut): ?>
+                        <p class="form-success" role="status" lang="pl">Wylogowano. Aby wrócić, zaloguj się ponownie.</p>
                     <?php endif; ?>
                     <?php if ($registrationMailStatus === 'sent'): ?>
                         <p class="form-success" role="status">Your account has been created. A welcome email is on its way.</p>
