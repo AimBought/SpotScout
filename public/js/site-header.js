@@ -1,6 +1,7 @@
 /**
- * Nagłówek strony: zmienna CSS z jego wysokością, menu powiadomień działające przez Fetch API
- * oraz zamykanie rozwijanych menu klawiszem Escape.
+ * Nagłówek strony: zmienna CSS z jego wysokością, menu powiadomień działające przez Fetch API,
+ * zamykanie rozwijanych menu klawiszem Escape oraz ponowne wczytanie strony zalogowanego użytkownika
+ * przywróconej przyciskiem Wstecz.
  */
 import {renderMessage, setBusy} from './modules/action-feedback.js';
 import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
@@ -191,10 +192,25 @@ function closeMenusOnEscape(header) {
     });
 }
 
+/**
+ * Przyciski Wstecz i Dalej mogą przywrócić stronę z pamięci przeglądarki (bfcache) w stanie z chwili
+ * jej opuszczenia, np. sprzed wylogowania. Strona zalogowanego użytkownika (w nagłówku jest formularz
+ * wylogowania) wczytuje się wtedy ponownie, żeby o dostępie zdecydował serwer: po wylogowaniu pokaże
+ * 401 albo widok dla gościa. Nie zależy to od tego, czy przeglądarka sama usunie stronę z bfcache.
+ */
+function reloadRestoredSignedInPage(header) {
+    if (!header.querySelector('.logout-form')) return;
+
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+    });
+}
+
 function initSiteHeader() {
     const header = document.querySelector('.site-header');
     if (!header) return;
 
+    reloadRestoredSignedInPage(header);
     initHeaderHeight(header);
     closeMenusOnEscape(header);
     const notificationMenu = header.querySelector('.notification-menu[data-unread-url]');
