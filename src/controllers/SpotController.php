@@ -23,6 +23,7 @@ final class SpotController extends AppController
 {
     private const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
     private const REASON_REQUIRED = 'Podaj powód (od 1 do 1000 znaków).';
+    private const OWN_PHOTOS_ONLY = 'Możesz usuwać tylko własne zdjęcia.';
     private const DESCRIPTION_MAX_LENGTH = 2000;
 
     public function __construct(
@@ -195,7 +196,7 @@ final class SpotController extends AppController
         if ($spot === null || $photo === null) { $this->abort(404, 'Nie znaleziono zdjęcia.'); }
 
         $isSpotOwner = $spot->isOwnedBy($user->getId());
-        if (!$user->isStaff() && !$isSpotOwner && $photo->getContributorUserId() !== $user->getId()) { $this->abort(403, 'Możesz usuwać tylko własne zdjęcia.'); }
+        if (!$user->isStaff() && !$isSpotOwner && $photo->getContributorUserId() !== $user->getId()) { $this->abort(403, self::OWN_PHOTOS_ONLY); }
         $moderationReasonRequired = $user->isStaff() && !$isSpotOwner;
         $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
         if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { $this->abort(400, self::REASON_REQUIRED); }
@@ -286,8 +287,14 @@ final class SpotController extends AppController
         $user = $this->requireLogin();
         $this->requireCsrfToken();
 
-        $spotId = $this->spotService->deleteOwnImage($user, $id)
-            ?? $this->abort(404, 'Nie znaleziono Twojego zdjęcia o tym identyfikatorze.');
+        // Usunięcie i sprawdzenie autora to jedno zapytanie (DELETE … WHERE contributor_user_id = …).
+        // Gdy nic nie usunięto, rozróżniamy brak zdjęcia (404) od cudzego zdjęcia (403).
+        $spotId = $this->spotService->deleteOwnImage($user, $id);
+        if ($spotId === null) {
+            $this->spots->imageExists($id)
+                ? $this->abort(403, self::OWN_PHOTOS_ONLY)
+                : $this->abort(404, 'Zdjęcie o tym identyfikatorze nie istnieje.');
+        }
 
         $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');
         $this->redirect('/spot/details/' . $spotId);
@@ -299,7 +306,11 @@ final class SpotController extends AppController
         $this->requireCsrfToken();
 
         if (!$this->spotService->deleteOwnCoverImage($user, $id)) {
-            $this->abort(404, 'Nie znaleziono Twojego zdjęcia głównego w tym spocie.');
+            $spot = $this->spots->find($id) ?? $this->abort(404, self::SPOT_NOT_FOUND);
+            if (!$spot->isOwnedBy($user->getId())) {
+                $this->abort(403, self::OWN_PHOTOS_ONLY);
+            }
+            $this->abort(404, 'Ten spot nie ma zdjęcia głównego.');
         }
 
         $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');

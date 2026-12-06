@@ -103,6 +103,9 @@ interface SpotRepositoryInterface
     /** @return RemovedImage|null null, gdy zdjęcie nie istnieje albo nie należy do użytkownika */
     public function deleteOwnImage(int $imageId, int $userId): ?RemovedImage;
 
+    /** Czy zdjęcie z galerii (dodatkowe, nie główne) o tym identyfikatorze istnieje, bez względu na autora. */
+    public function imageExists(int $imageId): bool;
+
     /** @return RemovedImage|null null, gdy spot nie należy do użytkownika albo nie ma zdjęcia głównego */
     public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage;
 
