@@ -30,11 +30,15 @@ RUN apk add --no-cache \
 # Limity uploadu są równe client_max_body_size w nginx (32M). Każde żądanie przyjęte
 # przez nginx trafia do aplikacji, która pilnuje właściwego limitu (5 MB na zdjęcie)
 # i pokazuje czytelny komunikat walidacji.
+# expose_php = Off: odpowiedzi nie zdradzają wersji PHP (brak nagłówka X-Powered-By).
+# zend.exception_ignore_args = On: ślady stosu wyjątków nie zawierają wartości argumentów (np. haseł).
 RUN { \
         echo 'memory_limit = 256M'; \
         echo 'upload_max_filesize = 32M'; \
         echo 'post_max_size = 32M'; \
         echo 'max_file_uploads = 20'; \
+        echo 'expose_php = Off'; \
+        echo 'zend.exception_ignore_args = On'; \
         echo 'display_errors = Off'; \
         echo 'display_startup_errors = Off'; \
         echo 'log_errors = On'; \
