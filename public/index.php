@@ -11,9 +11,11 @@ use App\Controller\NotificationController;
 use App\Controller\ProfileController;
 use App\Controller\SecurityController;
 use App\Controller\SpotController;
+use App\ContentSecurityPolicy;
 use App\Database;
 use App\ErrorHandler;
 use App\Exception\HttpException;
+use App\Repository\LoginAttemptRepository;
 use App\Repository\NotificationRepository;
 use App\Repository\ReportRepository;
 use App\Repository\SpotRepository;
@@ -22,6 +24,7 @@ use App\RequestGuard;
 use App\Routing;
 use App\Service\Authenticator;
 use App\Service\ImageUploadService;
+use App\Service\LoginThrottle;
 use App\Service\MailService;
 use App\Service\ModerationQueue;
 use App\Service\NotificationViewDataProvider;
@@ -31,10 +34,16 @@ use App\Service\UserSession;
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 ob_start();
+// Content-Security-Policy z jednorazowym nonce dla skryptu motywu (szczegóły w ContentSecurityPolicy).
+// Nagłówek idzie przed wszystkim innym, więc dotyczy też strony błędu 500.
+$contentSecurityPolicy = ContentSecurityPolicy::withRandomNonce();
+header('Content-Security-Policy: ' . $contentSecurityPolicy->headerValue());
+$cspNonce = $contentSecurityPolicy->nonce();
+
 // Ostrzeżenia PHP, nieprzechwycone wyjątki i błędy krytyczne kończą się wpisem w logu
 // i stroną błędu 500 zamiast niepełnej strony albo pustej odpowiedzi.
 // Żądanie Fetch API dostaje zamiast strony JSON {"error": "..."}, jak przy pozostałych statusach.
-ErrorHandler::register(static function (): void {
+ErrorHandler::register(static function () use ($cspNonce): void {
     if (ob_get_level() > 0) {
         ob_clean();
     }
@@ -69,9 +78,11 @@ $userSession->start($isHttps);
 $spotService = new SpotService($spotRepository, $notificationRepository, $reportRepository, $imageStorage);
 $moderationQueue = new ModerationQueue($spotRepository, $reportRepository);
 $sharedViewData = (new NotificationViewDataProvider($notificationRepository))->forUser($userSession->currentUser()?->getId());
+$sharedViewData['cspNonce'] = $cspNonce;
 
 $defaultController = new DefaultController($spotRepository, $userSession, $sharedViewData);
-$securityController = new SecurityController($userRepository, new Authenticator($userRepository), $mailer, $spotRepository, $userSession, $sharedViewData);
+$loginThrottle = new LoginThrottle(new LoginAttemptRepository($database), ...$config['loginThrottle']);
+$securityController = new SecurityController($userRepository, new Authenticator($userRepository), $loginThrottle, $mailer, $spotRepository, $userSession, $sharedViewData);
 $spotController = new SpotController($spotRepository, $spotService, $imageStorage, $userSession, $sharedViewData);
 $profileController = new ProfileController($userRepository, $spotRepository, $imageStorage, $userSession, $sharedViewData);
 $adminController = new AdminController($userRepository, $moderationQueue, $userSession, $sharedViewData);

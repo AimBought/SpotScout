@@ -78,6 +78,8 @@ final class ProfileController extends AppController
             try {
                 $avatarPath = $this->images->storeAvatar($_FILES['avatar'] ?? null);
             } catch (RuntimeException $exception) {
+                // Nieprawidłowy plik (typ, rozmiar, treść) to błąd danych od klienta.
+                http_response_code(400);
                 $errors[] = $exception->getMessage();
             }
         }

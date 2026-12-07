@@ -24,10 +24,11 @@ declare(strict_types=1);
                     <?php elseif ($loggedOut): ?>
                         <p class="form-success" role="status" lang="pl">Wylogowano. Aby wrócić, zaloguj się ponownie.</p>
                     <?php endif; ?>
+                    <?php // Ten sam komunikat po nowym koncie i po próbie rejestracji na zajęty adres (nie zdradza, czy konto istnieje). ?>
                     <?php if ($registrationMailStatus === 'sent'): ?>
-                        <p class="form-success" role="status">Your account has been created. A welcome email is on its way.</p>
+                        <p class="form-success" role="status">Registration complete. Check your inbox: we have sent you an e-mail.</p>
                     <?php elseif ($registrationMailStatus === 'failed'): ?>
-                        <p class="form-warning" role="status">Your account was created, but the welcome email could not be sent.</p>
+                        <p class="form-warning" role="status">Registration complete, but we could not send you an e-mail.</p>
                     <?php endif; ?>
 
                     <?php if ($errors !== []): ?>
@@ -44,11 +45,11 @@ declare(strict_types=1);
                         <?php if ($next !== null): ?><input type="hidden" name="next" value="<?= htmlspecialchars($next, ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
                         <div class="form-group">
                             <label for="email" class="form-label-row">Username or e-mail</label>
-                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>
+                            <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" maxlength="255" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required<?= $credentialsError ?>>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" maxlength="4096" required<?= $credentialsError ?>>
                         </div>
                         <button type="submit" class="btn btn-primary btn-block">Log In <span aria-hidden="true">→</span></button>
                     </form>

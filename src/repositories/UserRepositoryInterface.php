@@ -20,6 +20,9 @@ interface UserRepositoryInterface
     /** @return array<int, User> */
     public function findAll(): array;
 
+    /** Czy istnieje konto o tej nazwie (bez względu na wielkość liter). Nazwy użytkowników są publiczne. */
+    public function isNameTaken(string $name): bool;
+
     /**
      * @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje
      * @throws UsernameTakenException Gdy konto o tej nazwie (bez względu na wielkość liter) już istnieje

@@ -20,6 +20,19 @@ function emailError(input) {
     return null;
 }
 
+/** bcrypt na serwerze bierze pod uwagę tylko pierwsze 72 bajty hasła (UTF-8), więc dłuższego nie przyjmujemy. */
+const MAX_PASSWORD_BYTES = 72;
+
+function passwordError(value) {
+    // Hasło nie jest przycinane, tak jak na serwerze.
+    if (charLength(value) < 8) return 'Hasło musi mieć co najmniej 8 znaków.';
+    if (new TextEncoder().encode(value).length > MAX_PASSWORD_BYTES) {
+        return 'Hasło może mieć najwyżej 72 bajty (litery spoza alfabetu łacińskiego, np. ą, ł, zajmują po 2).';
+    }
+
+    return null;
+}
+
 function initRegisterForm() {
     const form = document.getElementById('register-form');
     if (!form) return;
@@ -37,12 +50,7 @@ function initRegisterForm() {
             validate: () => textLengthError(username, {max: 100, message: 'Nazwa musi mieć od 1 do 100 znaków.'}),
         },
         {name: 'email', field: email, validate: () => emailError(email)},
-        {
-            name: 'password',
-            field: password,
-            // Hasło nie jest przycinane, tak jak na serwerze.
-            validate: () => (charLength(password.value) < 8 ? 'Hasło musi mieć co najmniej 8 znaków.' : null),
-        },
+        {name: 'password', field: password, validate: () => passwordError(password.value)},
         {
             name: 'password_repeat',
             field: passwordRepeat,

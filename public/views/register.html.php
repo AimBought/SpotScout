@@ -38,12 +38,12 @@ declare(strict_types=1);
                         </div>
                         <div class="form-group">
                             <label for="password" class="form-label-row">Password</label>
-                            <input type="password" id="password" name="password" class="form-input" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password') ?>>
+                            <input type="password" id="password" name="password" class="form-input" placeholder="8 to 72 characters" minlength="8" maxlength="72" autocomplete="new-password" required<?= $formErrors->attributes('password') ?>>
                             <?= $formErrors->message('password') ?>
                         </div>
                         <div class="form-group">
                             <label for="password-repeat" class="form-label-row">Repeat password</label>
-                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" autocomplete="new-password" required<?= $formErrors->attributes('password_repeat') ?>>
+                            <input type="password" id="password-repeat" name="password_repeat" class="form-input" placeholder="Confirm your password" minlength="8" maxlength="72" autocomplete="new-password" required<?= $formErrors->attributes('password_repeat') ?>>
                             <?= $formErrors->message('password_repeat') ?>
                         </div>
                         <div class="form-group">
