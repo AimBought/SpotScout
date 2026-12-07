@@ -14,6 +14,7 @@ declare(strict_types=1);
  * @return array{
  *     database: array{host: string, port: int, name: string, user: string, password: string},
  *     mail: array{host: string, port: int, from: string, fromName: string},
+ *     loginThrottle: array{maxFailuresPerAccount: int, maxFailuresPerIp: int, windowSeconds: int},
  * }
  */
 
@@ -27,6 +28,15 @@ $requireEnv = static function (string $name): string {
     }
 
     return $value;
+};
+
+$requirePositiveInt = static function (string $name) use ($requireEnv): int {
+    $value = $requireEnv($name);
+    if (!ctype_digit($value) || (int) $value < 1) {
+        throw new RuntimeException(sprintf('Zmienna środowiskowa %s musi być dodatnią liczbą całkowitą.', $name));
+    }
+
+    return (int) $value;
 };
 
 $port = $requireEnv('POSTGRES_INTERNAL_PORT');
@@ -47,5 +57,11 @@ return [
         'port' => 1025,
         'from' => 'noreply@spotscout.local',
         'fromName' => 'SpotScout',
+    ],
+    // Limit nieudanych logowań (domyślne wartości w docker-compose.yaml: 5, 20 i 15 minut).
+    'loginThrottle' => [
+        'maxFailuresPerAccount' => $requirePositiveInt('LOGIN_MAX_FAILURES_PER_ACCOUNT'),
+        'maxFailuresPerIp' => $requirePositiveInt('LOGIN_MAX_FAILURES_PER_IP'),
+        'windowSeconds' => $requirePositiveInt('LOGIN_FAILURE_WINDOW_MINUTES') * 60,
     ],
 ];

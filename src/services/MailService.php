@@ -33,6 +33,23 @@ final class MailService implements MailerInterface
         $this->sendEmail($to, $subject, $body);
     }
 
+    public function sendAccountExistsEmail(string $to): void
+    {
+        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
+            throw new RuntimeException('Nieprawidłowy adres odbiorcy wiadomości.');
+        }
+
+        $subject = 'SpotScout: próba rejestracji na Twój adres e-mail';
+        $body = "Cześć,\r\n\r\n"
+            . "ktoś (być może Ty) próbował założyć konto SpotScout na ten adres e-mail. "
+            . "Konto z tym adresem już istnieje, więc nic nie zostało zmienione.\r\n\r\n"
+            . "Jeśli to Ty, zaloguj się adresem e-mail albo nazwą użytkownika. "
+            . "Jeśli to nie Ty, możesz zignorować tę wiadomość.\r\n\r\n"
+            . "Zespół SpotScout";
+
+        $this->sendEmail($to, $subject, $body);
+    }
+
     private function sendEmail(string $to, string $subject, string $body): void
     {
         $errorNumber = 0;

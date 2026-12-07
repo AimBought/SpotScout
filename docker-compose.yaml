@@ -3,11 +3,18 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
+    # HTTP (APP_PORT) przekierowuje na HTTPS (APP_HTTPS_PORT). Certyfikat self-signed powstaje przy
+    # pierwszym starcie i zostaje w wolumenie tls-certs.
     ports:
       - "${APP_PORT:-8080}:80"
+      - "${APP_HTTPS_PORT:-8443}:443"
+    environment:
+      APP_HTTPS_PORT: ${APP_HTTPS_PORT:-8443}
+      APP_FORCE_HTTPS: ${APP_FORCE_HTTPS:-true}
     volumes:
       - .:/app/
       - uploads:/app/public/uploads:ro
+      - tls-certs:/etc/nginx/certs
     depends_on:
       - php
     networks:
@@ -65,6 +72,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-wdpai_db}
       POSTGRES_USER: ${POSTGRES_USER:-wdpai_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wdpai_password}
+      # Limit nieudanych logowań: tyle prób na parę konto i adres IP oraz na sam adres IP
+      # w oknie czasowym, potem odpowiedź 429 do końca okna.
+      LOGIN_MAX_FAILURES_PER_ACCOUNT: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:-5}
+      LOGIN_MAX_FAILURES_PER_IP: ${LOGIN_MAX_FAILURES_PER_IP:-20}
+      LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
     networks:
       - pg-network
     depends_on:
@@ -95,3 +107,4 @@ volumes:
   pg-data:
   php-vendor:
   uploads:
+  tls-certs:

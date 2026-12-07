@@ -10,6 +10,7 @@ use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Service\Authenticator;
 use App\Service\LoginRedirect;
+use App\Service\LoginThrottle;
 use App\Service\MailerInterface;
 use App\Service\UserSession;
 use RuntimeException;
@@ -20,9 +21,19 @@ use RuntimeException;
  */
 final class SecurityController extends AppController
 {
+    /** Najdłuższy identyfikator przy logowaniu: długość kolumny users.email. */
+    private const MAX_IDENTIFIER_LENGTH = 255;
+
+    /** Górny limit hasła przy logowaniu (ochrona przed bardzo długimi danymi). */
+    private const MAX_LOGIN_PASSWORD_LENGTH = 4096;
+
+    /** bcrypt bierze pod uwagę tylko pierwsze 72 bajty hasła, więc dłuższego nie przyjmujemy przy rejestracji. */
+    private const MAX_PASSWORD_BYTES = 72;
+
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly Authenticator $authenticator,
+        private readonly LoginThrottle $loginThrottle,
         private readonly MailerInterface $mailer,
         private readonly SpotRepositoryInterface $spots,
         UserSession $session,
@@ -36,6 +47,9 @@ final class SecurityController extends AppController
      *
      * Po udanym logowaniu przekierowuje na stronę z parametru `next` (np. tę, która wymagała
      * zalogowania), jeśli jest to bezpieczna ścieżka tej aplikacji, a w pozostałych przypadkach na Explore.
+     *
+     * Po kilku nieudanych próbach (LoginThrottle) logowanie jest czasowo blokowane: odpowiedź 429
+     * z nagłówkiem Retry-After, bez sprawdzania hasła.
      */
     public function login(): void
     {
@@ -48,31 +62,42 @@ final class SecurityController extends AppController
         }
 
         $errors = [];
-        $csrfError = false;
+        $status = null;
 
         if ($this->isPost()) {
             $token = $this->submittedCsrfToken();
             $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
             $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            $ipAddress = $this->clientIpAddress();
 
             if (!$this->isCsrfTokenValid($token)) {
-                $csrfError = true;
+                $status = 403;
                 $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
+            } elseif (mb_strlen($email) > self::MAX_IDENTIFIER_LENGTH || mb_strlen($password) > self::MAX_LOGIN_PASSWORD_LENGTH) {
+                $status = 400;
+                $errors['_form'] = 'Nazwa użytkownika lub e-mail może mieć najwyżej 255 znaków, a hasło 4096 znaków.';
+            } elseif (($retryAfter = $this->loginThrottle->secondsUntilAllowed($email, $ipAddress)) !== null) {
+                $status = 429;
+                header('Retry-After: ' . $retryAfter);
+                $errors['_form'] = sprintf('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za %d min.', (int) ceil($retryAfter / 60));
             } else {
                 $userId = $this->authenticator->authenticate($email, $password);
 
                 // Wspólny komunikat dla nieznanego konta i złego hasła, żeby nie zdradzać, czy konto istnieje.
                 if ($userId === null) {
+                    $this->loginThrottle->recordFailure($email, $ipAddress);
+                    $status = 401;
                     $errors['credentials'] = 'Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.';
                 } else {
+                    $this->loginThrottle->recordSuccess($email, $ipAddress);
                     $this->session->login($userId);
                     $this->redirect($next ?? LoginRedirect::DEFAULT_TARGET);
                 }
             }
         }
 
-        if ($errors !== []) {
-            http_response_code($csrfError ? 403 : 401);
+        if ($status !== null) {
+            http_response_code($status);
         }
 
         $mailStatus = $_GET['mail'] ?? null;
@@ -93,7 +118,13 @@ final class SecurityController extends AppController
     }
 
     /**
-     * Wyświetla formularz rejestracji nowego konta.
+     * Formularz rejestracji i jego obsługa.
+     *
+     * Rejestracja nie zdradza, czy konto z podanym adresem e-mail istnieje. Przy zajętym adresie
+     * odpowiedź jest taka sama jak po założeniu konta (to samo przekierowanie i komunikat, podobny czas:
+     * hash hasła, próba zapisu, wysyłka e-maila), a właściciel adresu dostaje wiadomość o próbie
+     * rejestracji. Zajęta nazwa użytkownika jest zgłaszana wprost, bo nazwy są publiczne (profile,
+     * autorzy spotów). Nazwa jest sprawdzana przed zapisem, więc ten komunikat nie zależy od e-maila.
      */
     public function register(): void
     {
@@ -127,6 +158,8 @@ final class SecurityController extends AppController
                 }
                 if (mb_strlen($password) < 8) {
                     $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
+                } elseif (strlen($password) > self::MAX_PASSWORD_BYTES) {
+                    $errors['password'] = 'Hasło może mieć najwyżej 72 bajty (litery spoza alfabetu łacińskiego, np. ą, ł, zajmują po 2).';
                 }
                 if ($password !== $passwordRepeat) {
                     $errors['password_repeat'] = 'Podane hasła nie są zgodne.';
@@ -136,19 +169,23 @@ final class SecurityController extends AppController
                     $errors['terms'] = 'Zaakceptuj zasady społeczności i regulamin.';
                 }
 
+                if ($errors === [] && $this->users->isNameTaken($name)) {
+                    $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
+                }
+
                 if ($errors === []) {
+                    $passwordHash = $this->authenticator->hashPassword($password);
                     try {
-                        $this->users->create($name, $email, $this->authenticator->hashPassword($password));
-                        try {
-                            $this->mailer->sendWelcomeEmail($email, $name);
-                            $this->redirect('/login?registered=1&mail=sent');
-                        } catch (RuntimeException $exception) {
-                            error_log($exception->getMessage());
-                            $this->redirect('/login?registered=1&mail=failed');
-                        }
+                        $this->users->create($name, $email, $passwordHash);
+                        $mailStatus = $this->sendRegistrationMail(fn () => $this->mailer->sendWelcomeEmail($email, $name));
+                        $this->redirect('/login?registered=1&mail=' . $mailStatus);
                     } catch (EmailAlreadyRegisteredException) {
-                        $errors['email'] = 'Konto z tym adresem e-mail już istnieje.';
+                        // Konto z tym adresem już istnieje: ta sama odpowiedź co po rejestracji,
+                        // a informacja o próbie trafia tylko do skrzynki właściciela adresu.
+                        $mailStatus = $this->sendRegistrationMail(fn () => $this->mailer->sendAccountExistsEmail($email));
+                        $this->redirect('/login?registered=1&mail=' . $mailStatus);
                     } catch (UsernameTakenException) {
+                        // Ktoś zajął nazwę między sprawdzeniem a zapisem.
                         $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
                     }
                 }
@@ -168,6 +205,37 @@ final class SecurityController extends AppController
             'csrfToken' => $this->csrfToken(),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
         ]);
+    }
+
+    /**
+     * Wysyła wiadomość po rejestracji. Błąd serwera pocztowego trafia do logu, a użytkownik
+     * dostaje komunikat, że wiadomości nie udało się wysłać.
+     *
+     * @param callable(): void $send
+     * @return 'sent'|'failed'
+     */
+    private function sendRegistrationMail(callable $send): string
+    {
+        try {
+            $send();
+
+            return 'sent';
+        } catch (RuntimeException $exception) {
+            error_log($exception->getMessage());
+
+            return 'failed';
+        }
+    }
+
+    /**
+     * Adres IP klienta do limitu prób logowania. W Dockerze nginx przekazuje adres połączenia
+     * (REMOTE_ADDR). Za dodatkowym serwerem proxy trzeba w nginx ustawić moduł real_ip.
+     */
+    private function clientIpAddress(): string
+    {
+        $address = $_SERVER['REMOTE_ADDR'] ?? '';
+
+        return is_string($address) && filter_var($address, FILTER_VALIDATE_IP) !== false ? $address : '0.0.0.0';
     }
 
     /**

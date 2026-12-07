@@ -110,6 +110,14 @@ final class UserRepository implements UserRepositoryInterface
         $statement->execute(['id' => $userId, 'password_hash' => $passwordHash]);
     }
 
+    public function isNameTaken(string $name): bool
+    {
+        $statement = $this->database->prepare('SELECT 1 FROM users WHERE LOWER(name) = LOWER(:name)');
+        $statement->execute(['name' => $name]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
     /**
      * @throws EmailAlreadyRegisteredException Gdy konto z tym adresem e-mail już istnieje
      * @throws UsernameTakenException Gdy konto o tej nazwie już istnieje
