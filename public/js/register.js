@@ -1,7 +1,7 @@
 /**
  * Formularz rejestracji: walidacja z tymi samymi regułami i komunikatami co SecurityController::register().
  */
-import {charLength, enableValidation, fieldText, textLengthError} from './modules/form-validation.js';
+import {charLength, enableValidation, fieldText, maxLengthRule} from './modules/form-validation.js';
 
 /**
  * Część lokalna z niepustych członów rozdzielonych kropkami i domena z co najmniej jedną kropką.
@@ -44,11 +44,7 @@ function initRegisterForm() {
     const terms = document.getElementById('terms');
 
     enableValidation(form, [
-        {
-            name: 'username',
-            field: username,
-            validate: () => textLengthError(username, {max: 100, message: 'Nazwa musi mieć od 1 do 100 znaków.'}),
-        },
+        maxLengthRule(username, max => `Nazwa musi mieć od 1 do ${max} znaków.`),
         {name: 'email', field: email, validate: () => emailError(email)},
         {name: 'password', field: password, validate: () => passwordError(password.value)},
         {

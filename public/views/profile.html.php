@@ -1,16 +1,13 @@
 <?php
 
 declare(strict_types=1);
+
+use App\View\Icon;
+
+require __DIR__ . '/partials/document-start.html.php';
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page">
-    <section class="profile-header-card" aria-labelledby="profile-name">
+    <section class="content-card profile-header-card" aria-labelledby="profile-name">
         <?php if ($errors !== []): ?><div class="profile-alert" role="alert"><?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endforeach; ?></div><?php endif; ?>
         <?php if ($avatarUpdated): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
         <?php if ($bioUpdated): ?><p class="profile-alert" role="status">Opis profilu został zapisany.</p><?php endif; ?>
@@ -18,23 +15,23 @@ declare(strict_types=1);
         <div class="profile-top">
             <div class="profile-identity">
                 <button class="profile-avatar-trigger" id="open-avatar-editor" type="button" aria-label="Zmień awatar użytkownika">
-                    <img class="profile-avatar" src="<?= htmlspecialchars($user->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
+                    <img class="profile-avatar" src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
                 </button>
                 <div><h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
             </div>
             <div class="profile-panel-links">
                 <?php if ($user->isAdmin()): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
                 <?php if ($user->isModerator()): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
-                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Wyloguj się</span></button></form>
+                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><?= Icon::svg('door', 18) ?><span>Wyloguj się</span></button></form>
             </div>
         </div>
         <p class="text-muted">Kliknij zdjęcie profilowe, aby wybrać i wykadrować nowy awatar.</p>
         <div class="profile-stats" role="group" aria-label="Statystyki profilu">
-            <span class="profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><strong><?= count($spots) ?></strong> dodane spoty</span>
-            <span class="profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
+            <span class="profile-stat"><?= Icon::svg('map-pin') ?><strong><?= count($spots) ?></strong> dodane spoty</span>
+            <span class="profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
         </div>
         <div class="profile-bio-row">
-            <?php if ($user->getBio() !== null && trim($user->getBio()) !== ''): ?><p><?= htmlspecialchars($user->getBio(), ENT_QUOTES, 'UTF-8') ?></p><?php else: ?><p class="text-muted">Nie dodałeś jeszcze opisu.</p><?php endif; ?>
+            <?php if ($user->hasBio()): ?><p><?= htmlspecialchars($user->getBio(), ENT_QUOTES, 'UTF-8') ?></p><?php else: ?><p class="text-muted">Nie dodałeś jeszcze opisu.</p><?php endif; ?>
             <button class="btn btn-outline" id="open-bio-editor" type="button">Edytuj opis</button>
         </div>
     </section>
@@ -79,10 +76,8 @@ declare(strict_types=1);
         <div class="avatar-dialog-actions"><button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button><button class="btn btn-primary" type="submit">Zapisz opis</button></div>
     </form>
 </dialog>
-<?php $activeNav = 'profile'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script type="application/json" id="profile-page-config"><?= json_encode(['hasErrors' => $errors !== []], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script type="module" src="/js/bookmarks.js"></script>
-<script type="module" src="/js/profile.js"></script>
-</body>
-</html>
+<?php
+$activeNav = 'profile';
+$pageData = ['profile-page-config' => ['hasErrors' => $errors !== []]];
+$pageScripts = ['/js/bookmarks.js', '/js/profile.js'];
+require __DIR__ . '/partials/document-end.html.php';

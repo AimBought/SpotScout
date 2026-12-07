@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Model\ImageContribution;
 use App\Model\ImageContributionGroup;
 use App\Model\Report;
 use App\Model\Spot;
@@ -29,31 +28,38 @@ final class ModerationQueue
      * Moderator nie widzi własnych spotów i zdjęć (nie może ich zatwierdzać).
      * Zgłoszenia eskalowane widzi tylko administrator.
      *
+     * queueCounts to liczby na zakładkach panelu: spoty, pojedyncze zdjęcia i otwarte zgłoszenia.
+     *
      * @return array{
      *     pendingSpots: array<int, Spot>,
      *     pendingSpotImages: array<int, array<int, SpotImage>>,
-     *     pendingImageContributions: array<int, ImageContribution>,
      *     pendingImageContributionGroups: array<int, ImageContributionGroup>,
      *     pendingReports: array<int, Report>,
      *     escalatedReports: array<int, Report>,
      *     reportImages: array<int, array<int, SpotImage>>,
+     *     queueCounts: array{spots: int, photos: int, reports: int},
      * }
      */
     public function forViewer(User $viewer): array
     {
         $excludeUserId = $viewer->isAdmin() ? null : $viewer->getId();
         $pendingSpots = $this->spots->findPendingSpots($excludeUserId);
+        $imageGroups = $this->spots->findPendingImageContributionGroups($excludeUserId);
         $pendingReports = $this->reports->findPending();
         $escalatedReports = $viewer->isAdmin() ? $this->reports->findEscalated() : [];
 
         return [
             'pendingSpots' => $pendingSpots,
             'pendingSpotImages' => $this->galleryImagesBySpot($pendingSpots),
-            'pendingImageContributions' => $this->spots->findPendingImageContributions($excludeUserId),
-            'pendingImageContributionGroups' => $this->spots->findPendingImageContributionGroups($excludeUserId),
+            'pendingImageContributionGroups' => $imageGroups,
             'pendingReports' => $pendingReports,
             'escalatedReports' => $escalatedReports,
             'reportImages' => $this->imagesByReport([...$pendingReports, ...$escalatedReports]),
+            'queueCounts' => [
+                'spots' => count($pendingSpots),
+                'photos' => array_sum(array_map(static fn (ImageContributionGroup $group): int => count($group->getContributions()), $imageGroups)),
+                'reports' => count($pendingReports) + count($escalatedReports),
+            ],
         ];
     }
 

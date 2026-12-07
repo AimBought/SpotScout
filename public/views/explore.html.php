@@ -1,14 +1,13 @@
 <?php
 
 declare(strict_types=1);
+
+use App\Model\Spot;
+use App\View\Icon;
+
+$withMap = true;
+require __DIR__ . '/partials/document-start.html.php';
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php $withMap = true; require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page explore-layout">
     <section class="feed-column" aria-labelledby="explore-heading">
         <header class="feed-header">
@@ -42,12 +41,15 @@ declare(strict_types=1);
         </nav>
     </section>
 </main>
-<a class="explore-add-spot" href="/spot/add" aria-label="Dodaj spot" title="Dodaj spot"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></a>
-<?php $activeNav = 'explore'; require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script type="module" src="/js/upvotes.js"></script>
-<script type="module" src="/js/bookmarks.js"></script>
-<script type="application/json" id="explore-map-data"><?= json_encode(array_map(static fn (\App\Model\Spot $spot): array => ['id' => $spot->getId(), 'title' => $spot->getTitle(), 'categories' => $spot->getCategories(), 'latitude' => $spot->getLatitude(), 'longitude' => $spot->getLongitude()], $spots), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script type="module" src="/js/explore.js"></script>
-</body>
-</html>
+<a class="explore-add-spot" href="/spot/add" aria-label="Dodaj spot" title="Dodaj spot"><?= Icon::svg('plus', 26) ?></a>
+<?php
+$activeNav = 'explore';
+$pageData = ['explore-map-data' => array_map(static fn (Spot $spot): array => [
+    'id' => $spot->getId(),
+    'title' => $spot->getTitle(),
+    'categories' => $spot->getCategories(),
+    'latitude' => $spot->getLatitude(),
+    'longitude' => $spot->getLongitude(),
+], $spots)];
+$pageScripts = ['/js/upvotes.js', '/js/bookmarks.js', '/js/explore.js'];
+require __DIR__ . '/partials/document-end.html.php';

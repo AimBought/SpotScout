@@ -1,52 +1,47 @@
 <?php
 
 declare(strict_types=1);
+
+use App\Model\Spot;
+use App\View\Format;
+use App\View\Icon;
+
+$withMap = true;
+require __DIR__ . '/partials/document-start.html.php';
+$coordinates = Format::coordinates($spot->getLatitude(), $spot->getLongitude());
+$canManageSpot = $currentUserId !== null && ($spot->getUserId() === $currentUserId || $currentUserIsStaff);
+$canReportSpot = $currentUserId !== null && !$currentUserIsStaff && $spot->isApproved();
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php $withMap = true; require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page">
     <?php if ($reportSubmitted): ?><p class="report-submitted" role="status">Dziękujemy. Zgłoszenie zostało przekazane do moderacji.</p><?php endif; ?>
     <?php if ($moderationFlash !== null): ?><p class="report-submitted" role="status"><?= htmlspecialchars($moderationFlash, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
     <article>
-        <header class="spot-hero-banner" style="--spot-hero-image: url('<?= htmlspecialchars($spot->getPreviewImagePath() ?? '/images/featured-spot.svg', ENT_QUOTES, 'UTF-8') ?>')">
+        <header class="spot-hero-banner" style="--spot-hero-image: url('<?= htmlspecialchars($spot->getPreviewImageUrl(), ENT_QUOTES, 'UTF-8') ?>')">
             <?php if ($spot->getCategories() !== []): ?><ul class="tag-list"><?php foreach ($spot->getCategories() as $category): ?><li class="badge"><a class="badge-link" href="/explore/category/<?= htmlspecialchars(strtolower($category), ENT_QUOTES, 'UTF-8') ?>" title="Wszystkie spoty w kategorii <?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></a></li><?php endforeach; ?></ul><?php endif; ?>
             <h1><?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?></h1>
-            <p class="spot-hero-meta"><span class="spot-author"><img class="spot-author-avatar" src="<?= htmlspecialchars($spot->getAuthorAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span>Dodano przez <?php if ($spot->getUserId() !== null): ?><a href="/users/<?= (int) $spot->getUserId() ?>"><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></a><?php else: ?><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?><?php endif; ?></span></span><?php if ($spot->getCreatedAt() !== null): ?><time class="spot-created-at" datetime="<?= htmlspecialchars($spot->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>">· <?= htmlspecialchars($spot->getCreatedAt()->format('d.m.Y'), ENT_QUOTES, 'UTF-8') ?></time><?php endif; ?></p>
+            <p class="spot-hero-meta"><span class="spot-author"><img class="spot-author-avatar" src="<?= htmlspecialchars($spot->getAuthorAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span>Dodano przez <?php if ($spot->getUserId() !== null): ?><a href="/users/<?= (int) $spot->getUserId() ?>"><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></a><?php else: ?><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?><?php endif; ?></span></span><?php if ($spot->getCreatedAt() !== null): ?><time class="spot-created-at" datetime="<?= htmlspecialchars($spot->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>">· <?= htmlspecialchars($spot->getCreatedAt()->format('d.m.Y'), ENT_QUOTES, 'UTF-8') ?></time><?php endif; ?></p>
             <?php if ($currentUserId !== null): ?>
                 <div class="spot-hero-actions">
-                    <?php if ($currentUserId !== null && $spot->getStatus() === 'approved'): ?>
-                        <form class="spot-upvote-form" action="/spot/upvote/<?= (int) $spot->getId() ?>" method="post">
-                            <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="hidden" name="return_to" value="/spot/details/<?= (int) $spot->getId() ?>">
-                            <button class="spot-upvote-button<?= $hasUpvoted ? ' is-upvoted' : '' ?>" type="submit" data-spot-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= $hasUpvoted ? 'Usuń swój upvote' : 'Upvote spot' ?>: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-pressed="<?= $hasUpvoted ? 'true' : 'false' ?>" title="<?= $hasUpvoted ? 'Usuń swój upvote' : 'Upvote' ?>">
-                                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 4-8a3 3 0 0 1 2.8 3.8L13 10h5.2a2 2 0 0 1 2 2.4l-1.5 7a2 2 0 0 1-2 1.6H7"/></svg>
-                            </button>
-                        </form>
-                        <form class="spot-bookmark-form" action="/spot/bookmark/<?= (int) $spot->getId() ?>" method="post">
-                            <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="hidden" name="return_to" value="/spot/details/<?= (int) $spot->getId() ?>">
-                            <button class="spot-bookmark-button<?= $isBookmarked ? ' is-bookmarked' : '' ?>" type="submit" data-spot-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= $isBookmarked ? 'Usuń z zapisanych' : 'Zapisz spot' ?>: <?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-pressed="<?= $isBookmarked ? 'true' : 'false' ?>" title="<?= $isBookmarked ? 'Usuń z zapisanych' : 'Zapisz spot' ?>">
-                                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.75h12v16.5l-6-4-6 4z"/></svg>
-                            </button>
-                        </form>
+                    <?php if ($spot->isApproved()): ?>
+                        <?php
+                        $toggle = ['type' => 'upvote', 'spot' => $spot, 'active' => $hasUpvoted, 'returnTo' => '/spot/details/' . $spot->getId()];
+                        require __DIR__ . '/partials/spot-toggle-form.html.php';
+                        $toggle = ['type' => 'bookmark', 'spot' => $spot, 'active' => $isBookmarked, 'returnTo' => '/spot/details/' . $spot->getId()];
+                        require __DIR__ . '/partials/spot-toggle-form.html.php';
+                        ?>
                     <?php endif; ?>
-                    <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || $currentUserIsStaff)): ?>
+                    <?php if ($canManageSpot): ?>
                         <a class="btn btn-outline" href="/spot/edit?id=<?= (int) $spot->getId() ?>">Edytuj Spot</a>
-                        <button class="spot-delete-icon" type="button" id="open-delete-spot" aria-label="Usuń spot" title="Usuń spot"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6"/></svg></button>
+                        <button class="spot-delete-icon" type="button" id="open-delete-spot" aria-label="Usuń spot" title="Usuń spot"><?= Icon::svg('trash', 19) ?></button>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
-            <p class="spot-hero-upvote-count"><span class="spot-hero-upvote-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong data-upvote-count><?= $spot->getUpvoteCount() ?></strong><span>upvotes</span></span></p>
-            <?php if ($currentUserId !== null && !$currentUserIsStaff && $spot->getStatus() === 'approved'): ?>
+            <p class="spot-hero-upvote-count"><span class="spot-hero-upvote-stat"><?= Icon::svg('thumbs-up') ?><strong data-upvote-count><?= $spot->getUpvoteCount() ?></strong><span>upvotes</span></span></p>
+            <?php if ($canReportSpot): ?>
                 <button class="btn btn-outline spot-report-trigger" type="button" id="open-report-dialog">Zgłoś Spot</button>
             <?php endif; ?>
         </header>
-        <?php if ($currentUserId !== null && ($spot->getUserId() === $currentUserId || $currentUserIsStaff)): ?>
+        <?php if ($canManageSpot): ?>
             <dialog class="spot-report-dialog" id="delete-spot-dialog" aria-labelledby="delete-spot-title">
                 <form action="/spot/delete/<?= (int) $spot->getId() ?>" method="post" class="spot-report-form">
                     <button class="spot-report-close" type="button" id="close-delete-spot" aria-label="Zamknij">×</button>
@@ -56,13 +51,13 @@ declare(strict_types=1);
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <?php if ($moderatorEscalation || $adminDeletion): ?>
                         <label for="delete-spot-reason">Powód</label>
-                        <textarea id="delete-spot-reason" name="reason" rows="4" maxlength="1000" required placeholder="Podaj powód usunięcia lub eskalacji"></textarea>
+                        <textarea id="delete-spot-reason" name="reason" rows="4" maxlength="<?= (int) $reasonMaxLength ?>" required placeholder="Podaj powód usunięcia lub eskalacji"></textarea>
                     <?php endif; ?>
                     <button class="btn btn-primary" type="submit"><?= $moderatorEscalation ? 'Eskaluj do Admina' : 'Potwierdź usunięcie' ?></button>
                 </form>
             </dialog>
         <?php endif; ?>
-        <?php if ($currentUserId !== null && !$currentUserIsStaff && $spot->getStatus() === 'approved'): ?>
+        <?php if ($canReportSpot): ?>
             <dialog class="spot-report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
                 <form action="/spot/report" method="post" class="spot-report-form">
                     <button class="spot-report-close" type="button" id="close-report-dialog" aria-label="Zamknij">×</button>
@@ -70,20 +65,17 @@ declare(strict_types=1);
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="spot_id" value="<?= (int) $spot->getId() ?>">
                     <label for="report-type">Powód zgłoszenia</label>
-                    <select id="report-type" name="report_type" required><option value="">Wybierz powód</option><option value="category">Kategoria</option><option value="location">Lokalizacja</option><option value="photo">Zdjęcie</option><option value="delete">Usunięcie spotu</option></select>
+                    <select id="report-type" name="report_type" required><option value="">Wybierz powód</option><?php foreach ($reportTypes as $reportType => $reportTypeLabel): ?><option value="<?= htmlspecialchars($reportType, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($reportTypeLabel, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select>
                     <div id="report-location-picker" hidden>
-                        <p class="text-muted" id="report-location-help">Kliknij mapę, aby wskazać proponowaną lokalizację, albo wpisz współrzędne. Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.</p>
-                        <div id="report-location-map" role="region" aria-label="Wybierz proponowaną lokalizację" aria-describedby="report-location-help"></div>
-                        <div class="coordinate-fields">
-                            <div class="form-group">
-                                <label for="report-proposed-latitude">Szerokość geograficzna</label>
-                                <input class="form-input" type="number" id="report-proposed-latitude" name="proposed_latitude" step="any" min="-90" max="90">
-                            </div>
-                            <div class="form-group">
-                                <label for="report-proposed-longitude">Długość geograficzna</label>
-                                <input class="form-input" type="number" id="report-proposed-longitude" name="proposed_longitude" step="any" min="-180" max="180">
-                            </div>
-                        </div>
+                        <?php
+                        $locationPicker = [
+                            'mapId' => 'report-location-map', 'mapLabel' => 'Wybierz proponowaną lokalizację',
+                            'helpId' => 'report-location-help', 'help' => 'Kliknij mapę, aby wskazać proponowaną lokalizację, albo wpisz współrzędne. Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.',
+                            'idPrefix' => 'report-proposed-', 'namePrefix' => 'proposed_', 'latitude' => null, 'longitude' => null,
+                            'required' => false, 'errorField' => null,
+                        ];
+                        require __DIR__ . '/partials/location-picker.html.php';
+                        ?>
                     </div>
                     <div id="report-photo-picker" hidden>
                         <p class="text-muted">Zaznacz zdjęcia, które wymagają usunięcia.</p>
@@ -92,23 +84,23 @@ declare(strict_types=1);
                         <?php endforeach; ?></div><?php endif; ?>
                     </div>
                     <label for="report-description">Opis</label>
-                    <textarea id="report-description" name="description" rows="5" maxlength="2000" required placeholder="Opisz, co wymaga poprawy"></textarea>
+                    <textarea id="report-description" name="description" rows="5" maxlength="<?= (int) $reportDescriptionMaxLength ?>" required placeholder="Opisz, co wymaga poprawy"></textarea>
                     <button class="btn btn-primary" type="submit">Wyślij zgłoszenie</button>
                 </form>
             </dialog>
         <?php endif; ?>
         <div class="details-layout"><div>
-            <?php if ($spot->getStatus() === 'pending'): ?><p class="spot-status-badge status-pending">Oczekuje na weryfikację</p><?php elseif ($spot->getStatus() === 'rejected'): ?><p class="spot-status-badge status-rejected">Odrzucony</p><?php if ($spot->getRejectionReason() !== null): ?><p class="spot-rejection-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?><?php endif; ?>
+            <?php if ($spot->isPending()): ?><p class="spot-status-badge status-pending">Oczekuje na weryfikację</p><?php elseif ($spot->getStatus() === 'rejected'): ?><p class="spot-status-badge status-rejected">Odrzucony</p><?php if ($spot->getRejectionReason() !== null): ?><p class="spot-rejection-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?><?php endif; ?>
             <section class="content-card" aria-labelledby="spot-info-heading"><h2 id="spot-info-heading">Informacje o miejscu</h2>
                 <p class="spot-description"><?= nl2br(htmlspecialchars($spot->getDescription() ?? 'Autor nie dodał jeszcze opisu tego miejsca.', ENT_QUOTES, 'UTF-8')) ?></p>
                 <dl class="info-grid">
                     <div class="info-tile"><dt>Kategorie</dt><dd><?= htmlspecialchars($spot->getCategory() ?? 'Nie podano', ENT_QUOTES, 'UTF-8') ?></dd></div>
-                    <div class="info-tile"><dt>Współrzędne GPS</dt><dd><?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?><?= htmlspecialchars(number_format($spot->getLatitude(), 6, '.', '') . ', ' . number_format($spot->getLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?><?php else: ?>Nie podano<?php endif; ?></dd></div>
+                    <div class="info-tile"><dt>Współrzędne GPS</dt><dd><?= htmlspecialchars($coordinates ?? 'Nie podano', ENT_QUOTES, 'UTF-8') ?></dd></div>
                     <div class="info-tile"><dt>Dodane przez</dt><dd><?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></dd></div>
                 </dl>
-                <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?><a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=<?= rawurlencode((string) $spot->getLatitude()) ?>&amp;mlon=<?= rawurlencode((string) $spot->getLongitude()) ?>#map=16/<?= rawurlencode((string) $spot->getLatitude()) ?>/<?= rawurlencode((string) $spot->getLongitude()) ?>">Otwórz w OpenStreetMap</a><?php endif; ?>
+                <?php if ($coordinates !== null): ?><a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=<?= rawurlencode((string) $spot->getLatitude()) ?>&amp;mlon=<?= rawurlencode((string) $spot->getLongitude()) ?>#map=16/<?= rawurlencode((string) $spot->getLatitude()) ?>/<?= rawurlencode((string) $spot->getLongitude()) ?>">Otwórz w OpenStreetMap</a><?php endif; ?>
             </section>
-            <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
+            <?php if ($coordinates !== null): ?>
                 <section class="content-card" aria-labelledby="spot-map-heading"><h2 id="spot-map-heading">Lokalizacja</h2><div id="spot-location-map" role="region" aria-label="Mapa lokalizacji spotu"></div></section>
             <?php endif; ?>
             <?php if ($images !== []): ?>
@@ -126,7 +118,7 @@ declare(strict_types=1);
                                         <div class="gallery-delete-dialog-content">
                                             <h3 id="gallery-delete-heading">Usuń zdjęcie</h3>
                                             <label for="gallery-delete-reason">Powód usunięcia zdjęcia</label>
-                                            <textarea class="gallery-delete-reason" id="gallery-delete-reason" name="reason" maxlength="1000" placeholder="Opisz powód usunięcia" required></textarea>
+                                            <textarea class="gallery-delete-reason" id="gallery-delete-reason" name="reason" maxlength="<?= (int) $reasonMaxLength ?>" placeholder="Opisz powód usunięcia" required></textarea>
                                             <div class="gallery-delete-dialog-actions">
                                                 <button class="btn btn-outline" type="button" id="cancel-gallery-delete">Anuluj</button>
                                                 <button class="btn btn-danger" type="submit">Usuń zdjęcie</button>
@@ -134,7 +126,7 @@ declare(strict_types=1);
                                         </div>
                                     </dialog>
                                 <?php endif; ?>
-                                <button class="spot-gallery-delete" id="open-gallery-delete" type="<?= $currentUserIsStaff && $spot->getUserId() !== $currentUserId ? 'button' : 'submit' ?>" aria-label="Usuń wybrane zdjęcie" title="Usuń wybrane zdjęcie"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 2-.9 12H5.9L5 8m4 3v5m6-5v5"/></svg></button>
+                                <button class="spot-gallery-delete" id="open-gallery-delete" type="<?= $currentUserIsStaff && $spot->getUserId() !== $currentUserId ? 'button' : 'submit' ?>" aria-label="Usuń wybrane zdjęcie" title="Usuń wybrane zdjęcie"><?= Icon::svg('trash', 19) ?></button>
                             </form>
                         <?php endif; ?>
                         <div class="spot-gallery">
@@ -145,15 +137,15 @@ declare(strict_types=1);
                     </div>
                     <div class="form-row-between"><p class="gallery-contributor" id="gallery-contributor"></p><span class="badge"><span id="gallery-current">1</span> / <?= count($images) ?></span></div>
                     <p class="text-muted gallery-image-status" id="gallery-image-status"></p>
-                    <?php if ($currentUserId !== null): ?><p class="text-muted">Twoje zdjęcia przy tym spocie: <?= (int) $ownImageCount ?> / 5</p><?php endif; ?>
+                    <?php if ($currentUserId !== null): ?><p class="text-muted">Twoje zdjęcia przy tym spocie: <?= (int) $ownImageCount ?> / <?= (int) $ownImageLimit ?></p><?php endif; ?>
                 </section>
-                <dialog class="spot-lightbox" id="spot-lightbox" aria-label="Powiększone zdjęcie"><button class="btn btn-outline spot-lightbox-close" type="button" id="spot-lightbox-close" aria-label="Zamknij zdjęcie">Zamknij ✕</button><img id="spot-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie spotu"></dialog>
+                <dialog class="spot-lightbox" id="spot-lightbox" aria-label="Powiększone zdjęcie"><button class="btn btn-outline spot-lightbox-close" type="button" id="spot-lightbox-close" aria-label="Zamknij zdjęcie">Zamknij ✕</button><img id="spot-lightbox-image" src="<?= htmlspecialchars(Spot::DEFAULT_IMAGE, ENT_QUOTES, 'UTF-8') ?>" alt="Powiększone zdjęcie spotu"></dialog>
             <?php endif; ?>
 
-            <?php if ($currentUserId !== null && $spot->getStatus() === 'approved'): ?>
+            <?php if ($currentUserId !== null && $spot->isApproved()): ?>
                 <section class="content-card contribute-card" aria-labelledby="contribute-heading">
                     <h2 id="contribute-heading">Contribute photos</h2>
-                    <p class="text-muted">Możesz mieć maksymalnie 5 własnych zdjęć przy tym spocie (pozostało: <?= max(0, 5 - $ownImageCount) ?>). Zdjęcia zostaną opublikowane po akceptacji moderatora; zdjęcia administratora pojawią się od razu.</p>
+                    <p class="text-muted">Możesz mieć maksymalnie <?= (int) $ownImageLimit ?> własnych zdjęć przy tym spocie (pozostało: <?= (int) $remainingOwnImageSlots ?>). Zdjęcia zostaną opublikowane po akceptacji moderatora; zdjęcia administratora pojawią się od razu.</p>
                     <?php if ($contributionSuccess !== null): ?><p class="form-success" role="status"><?= htmlspecialchars($contributionSuccess, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                     <?php if ($contributionError !== null): ?><p class="form-error" role="alert"><?= htmlspecialchars($contributionError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                     <?php if ($ownUnpublishedImages !== []): ?>
@@ -169,7 +161,7 @@ declare(strict_types=1);
                     <form action="/spot/contribute/<?= (int) $spot->getId() ?>" method="post" enctype="multipart/form-data" class="contribute-form">
                         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                         <label for="contribution-images">Zdjęcia (JPEG lub PNG)</label>
-                        <input type="file" id="contribution-images" name="images[]" accept="image/jpeg,image/png" multiple required data-remaining-slots="<?= max(0, 5 - $ownImageCount) ?>" <?= $ownImageCount >= 5 ? 'disabled' : '' ?>>
+                        <input type="file" id="contribution-images" name="images[]" accept="image/jpeg,image/png" multiple required data-remaining-slots="<?= (int) $remainingOwnImageSlots ?>" data-own-image-limit="<?= (int) $ownImageLimit ?>" <?= $remainingOwnImageSlots === 0 ? 'disabled' : '' ?>>
                         <button class="btn btn-primary" type="submit">Contribute</button>
                     </form>
                 </section>
@@ -178,11 +170,8 @@ declare(strict_types=1);
         </div></div>
     </article>
 </main>
-<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-<script type="module" src="/js/upvotes.js"></script>
-<script type="module" src="/js/bookmarks.js"></script>
-<script type="application/json" id="spot-details-config"><?= json_encode([
+<?php
+$pageData = ['spot-details-config' => [
     'latitude' => $spot->getLatitude(),
     'longitude' => $spot->getLongitude(),
     'title' => $spot->getTitle(),
@@ -190,7 +179,6 @@ declare(strict_types=1);
     'spotOwner' => $currentUserId !== null && $spot->getUserId() === $currentUserId,
     'moderator' => $currentUserIsStaff,
     'userId' => $currentUserId,
-], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-<script type="module" src="/js/spot-details.js"></script>
-</body>
-</html>
+]];
+$pageScripts = ['/js/upvotes.js', '/js/bookmarks.js', '/js/spot-details.js'];
+require __DIR__ . '/partials/document-end.html.php';

@@ -1,6 +1,9 @@
 <?php
 
 declare(strict_types=1);
+
+use App\Model\Spot;
+use App\View\Format;
 ?>
 <section class="pending-contribution-section" aria-labelledby="pending-contributions-heading">
     <header class="feed-header">
@@ -23,16 +26,13 @@ declare(strict_types=1);
                             <?php if ($spot->getCategories() !== []): ?>
                                 <ul class="tag-list"><?php foreach ($spot->getCategories() as $category): ?><li class="badge"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></li><?php endforeach; ?></ul>
                             <?php endif; ?>
-                            <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-                                <p class="text-muted">Lokalizacja: <?= htmlspecialchars(number_format($spot->getLatitude(), 6, '.', '') . ', ' . number_format($spot->getLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?></p>
+                            <?php $coordinates = Format::coordinates($spot->getLatitude(), $spot->getLongitude()); ?>
+                            <?php if ($coordinates !== null): ?>
+                                <p class="text-muted">Lokalizacja: <?= htmlspecialchars($coordinates, ENT_QUOTES, 'UTF-8') ?></p>
                             <?php endif; ?>
                             <a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Otwórz stronę spotu</a>
                         </div>
-                        <?php if ($spot->getLatitude() !== null && $spot->getLongitude() !== null): ?>
-                            <div role="region" id="pending-photo-map-<?= (int) $spot->getId() ?>" class="pending-spot-map" data-latitude="<?= htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') ?>" data-longitude="<?= htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($spot->getTitle(), ENT_QUOTES, 'UTF-8') ?>" aria-label="Mapa lokalizacji spotu"></div>
-                        <?php else: ?>
-                            <p class="text-muted">Lokalizacja nie została podana.</p>
-                        <?php endif; ?>
+                        <?php $miniMapId = 'pending-photo-map-' . $spot->getId(); require __DIR__ . '/spot-mini-map.html.php'; ?>
                     </div>
                     <div class="pending-contribution-images">
                         <?php foreach ($group->getContributions() as $contribution): ?>
@@ -61,7 +61,7 @@ declare(strict_types=1);
         </div>
         <dialog class="pending-contribution-lightbox" id="pending-contribution-lightbox" aria-label="Powiększone zdjęcie">
             <button class="btn btn-outline" type="button" id="pending-contribution-lightbox-close">Zamknij ✕</button>
-            <img id="pending-contribution-lightbox-image" src="/images/featured-spot.svg" alt="Powiększone zdjęcie">
+            <img id="pending-contribution-lightbox-image" src="<?= htmlspecialchars(Spot::DEFAULT_IMAGE, ENT_QUOTES, 'UTF-8') ?>" alt="Powiększone zdjęcie">
         </dialog>
     <?php endif; ?>
 </section>

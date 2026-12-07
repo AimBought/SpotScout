@@ -1,24 +1,21 @@
 <?php
 
 declare(strict_types=1);
+
+use App\View\Icon;
+
+require __DIR__ . '/partials/document-start.html.php';
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page">
     <section class="public-profile-header" aria-labelledby="public-profile-name">
-        <img class="public-profile-avatar" src="<?= htmlspecialchars($user->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
+        <img class="public-profile-avatar" src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
         <div class="public-profile-header-content">
             <h1 id="public-profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1>
             <div class="public-profile-stats" role="group" aria-label="Statystyki użytkownika">
-                <span class="public-profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><strong><?= count($spots) ?></strong> opublikowane spoty</span>
-                <span class="public-profile-stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v10H4V10h3Zm3 10h7.2a2 2 0 0 0 1.96-1.61l1.2-6A2 2 0 0 0 18.4 10H14l.65-3.24A2.3 2.3 0 0 0 12.4 4L10 10v10Z"/></svg><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
+                <span class="public-profile-stat"><?= Icon::svg('map-pin') ?><strong><?= count($spots) ?></strong> opublikowane spoty</span>
+                <span class="public-profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
             </div>
-            <?php if ($user->getBio() !== null && trim($user->getBio()) !== ''): ?>
+            <?php if ($user->hasBio()): ?>
                 <p class="public-profile-bio"><?= htmlspecialchars($user->getBio(), ENT_QUOTES, 'UTF-8') ?></p>
             <?php else: ?>
                 <p class="public-profile-bio text-muted">Ten użytkownik nie dodał jeszcze opisu.</p>
@@ -35,7 +32,5 @@ declare(strict_types=1);
         </div>
     </section>
 </main>
-<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-</body>
-</html>
+<?php
+require __DIR__ . '/partials/document-end.html.php';

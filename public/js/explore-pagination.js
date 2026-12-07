@@ -56,6 +56,7 @@ export function createPagination({allCards, container, status, controls, pageSiz
     function pageButton(label, page, {disabled = false, current = false, ariaLabel = label} = {}) {
         const button = document.createElement('button');
         button.type = 'button';
+        button.className = 'pill-control';
         button.textContent = label;
         button.disabled = disabled;
         button.setAttribute('aria-label', ariaLabel);

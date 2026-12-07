@@ -3,7 +3,7 @@
  */
 import {initCharCounters} from './modules/char-counter.js';
 import {bindDialog, confirmBeforeSubmit} from './modules/dialog.js';
-import {clearFieldError, enableValidation, isJpegOrPng, showFieldError, textLengthError} from './modules/form-validation.js';
+import {clearFieldError, enableValidation, isJpegOrPng, maxLengthRule, showFieldError} from './modules/form-validation.js';
 import {readPageData} from './modules/page-data.js';
 
 const AVATAR_TYPE_ERROR = 'Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.';
@@ -22,12 +22,10 @@ function initBioDialog() {
 
     const bio = document.getElementById('profile-bio');
     initCharCounters(dialog);
-    enableValidation(bio.form, [{
-        name: 'profile-bio',
-        field: bio,
+    enableValidation(bio.form, [maxLengthRule(bio, max => `Opis może mieć maksymalnie ${max} znaków.`, {
+        min: 0,
         after: document.getElementById(bio.dataset.charCounter) ?? bio,
-        validate: () => textLengthError(bio, {min: 0, max: 500, message: 'Opis może mieć maksymalnie 500 znaków.'}),
-    }]);
+    })]);
 }
 
 /**

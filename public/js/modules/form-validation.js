@@ -38,6 +38,26 @@ export function textLengthError(field, {min = 1, max = Infinity, message}) {
 }
 
 /**
+ * Reguła pola tekstowego z limitem z atrybutu maxlength. Widok ustawia ten atrybut ze stałej
+ * kontrolera PHP, więc limit jest zapisany w jednym miejscu, a komunikat dostaje go jako argument.
+ * Domyślnie pole jest wymagane (min: 1); pole opcjonalne podaje min: 0.
+ *
+ * @param {HTMLInputElement|HTMLTextAreaElement} field
+ * @param {(max: number) => string} messageFor Treść komunikatu dla limitu
+ * @param {{min?: number, name?: string, after?: Element}} options Nazwa reguły (domyślnie id pola) i miejsce komunikatu
+ */
+export function maxLengthRule(field, messageFor, {min = 1, ...options} = {}) {
+    const max = Number(field.getAttribute('maxlength'));
+
+    return {
+        name: field.id,
+        field,
+        ...options,
+        validate: () => textLengthError(field, {min, max, message: messageFor(max)}),
+    };
+}
+
+/**
  * Sprawdza zdjęcia wybrane w polu typu file, tak jak ImageUploadService na serwerze:
  * od 1 do 5 plików, każdy do 5 MB, rozszerzenie i typ JPEG lub PNG.
  * Rzeczywistą treść pliku (czy to naprawdę obraz) sprawdza tylko serwer.

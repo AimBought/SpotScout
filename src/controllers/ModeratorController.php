@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\User;
+use App\Service\ModerationPanel;
 use App\Service\ModerationQueue;
 use App\Service\UserSession;
 
@@ -41,6 +42,7 @@ final class ModeratorController extends AppController
         $this->render('moderator', [
             'pageTitle' => ($activeTab === 'photos' ? 'Pending Photos' : 'Moderator Panel') . ' | SpotScout',
             'activeTab' => $activeTab,
+            'panelTabs' => ModerationPanel::pathsFor($moderator),
             ...$this->moderationQueue->forViewer($moderator),
         ]);
     }

@@ -18,6 +18,9 @@ final class Spot
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
 
+    /** Ilustracja spotu bez zdjęcia (kafelek, nagłówek strony spotu, wyróżniony spot, podgląd w oknie). */
+    public const DEFAULT_IMAGE = '/images/featured-spot.svg';
+
     /** @param array<int, string> $categories */
     public function __construct(
         private readonly int $id,
@@ -56,6 +59,9 @@ final class Spot
     public function getUserId(): ?int { return $this->userId; }
     public function getAuthorName(): ?string { return $this->authorName; }
     public function getAuthorAvatarPath(): ?string { return $this->authorAvatarPath; }
+    /** Zdjęcie kafelka albo ilustracja zastępcza, gdy spot nie ma zdjęć. */
+    public function getPreviewImageUrl(): string { return $this->getPreviewImagePath() ?? self::DEFAULT_IMAGE; }
+    public function getAuthorAvatarUrl(): string { return $this->authorAvatarPath ?? User::DEFAULT_AVATAR; }
     public function getUpvoteCount(): int { return max(0, $this->upvoteCount); }
 
     /** Kategorie w jednym napisie do etykiety, np. "Nature · Night", albo null, gdy spot nie ma kategorii. */
