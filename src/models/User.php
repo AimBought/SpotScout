@@ -11,6 +11,9 @@ final class User
     public const ROLE_MODERATOR = 'moderator';
     public const ROLE_ADMIN = 'admin';
 
+    /** Awatar konta, które nie wgrało własnego zdjęcia. */
+    public const DEFAULT_AVATAR = '/images/default-avatar.svg';
+
     /**
      * Jedyna lista ról w backendzie: kod zapisany w kolumnie users.role (baza pilnuje go ograniczeniem CHECK)
      * i nazwa pokazywana w interfejsie. Kolejność odpowiada rosnącym uprawnieniom.
@@ -46,6 +49,9 @@ final class User
     public function getAvatarPath(): ?string { return $this->avatarPath; }
     public function getRole(): string { return $this->role; }
     public function getBio(): ?string { return $this->bio; }
+    public function getAvatarUrl(): string { return $this->avatarPath ?? self::DEFAULT_AVATAR; }
+    /** Czy użytkownik dodał opis (sam biały znak się nie liczy). */
+    public function hasBio(): bool { return $this->bio !== null && trim($this->bio) !== ''; }
 
     /** Nazwa roli w interfejsie, np. „Administrator”. */
     public function getRoleLabel(): string

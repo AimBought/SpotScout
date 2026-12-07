@@ -8,20 +8,15 @@ use App\Exception\EmailAlreadyRegisteredException;
 use App\Exception\UsernameTakenException;
 use App\Model\User;
 use App\Model\UserCredentials;
-use PDO;
 use PDOException;
 
-final class UserRepository implements UserRepositoryInterface
+final class UserRepository extends Repository implements UserRepositoryInterface
 {
     /** SQLSTATE PostgreSQL dla naruszenia ograniczenia UNIQUE. */
     private const UNIQUE_VIOLATION = '23505';
 
     /** Unikalny indeks nazwy użytkownika (migracja 19); pozostały indeks unikalny w users dotyczy e-maila. */
     private const USERNAME_UNIQUE_INDEX = 'users_name_lower_unique_idx';
-
-    public function __construct(private PDO $database)
-    {
-    }
 
     public function findCredentialsByEmailOrName(string $identifier): ?UserCredentials
     {
@@ -47,23 +42,12 @@ final class UserRepository implements UserRepositoryInterface
         $statement->execute(['id' => $userId]);
         $row = $statement->fetch();
 
-        if ($row === false) return null;
-
-        return new User(
-            (int) $row['id'],
-            (string) $row['name'],
-            (string) $row['email'],
-            $row['avatar_path'] === null ? null : (string) $row['avatar_path'],
-            (string) $row['role'],
-            $row['bio'] === null ? null : (string) $row['bio'],
-        );
+        return $row === false ? null : self::mapRowToUser($row);
     }
 
     public function promoteFirstAdminByEmail(string $email): void
     {
-        $this->database->beginTransaction();
-
-        try {
+        $this->transaction(function () use ($email): void {
             $this->database->exec('LOCK TABLE users IN EXCLUSIVE MODE');
             $adminCount = (int) $this->database
                 ->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")
@@ -81,15 +65,7 @@ final class UserRepository implements UserRepositoryInterface
             if ($statement->fetchColumn() === false) {
                 throw new \OutOfBoundsException('No account was found for this e-mail address.');
             }
-
-            $this->database->commit();
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
-
-            throw $exception;
-        }
+        });
     }
 
     public function updateAvatar(int $userId, string $path): void
@@ -152,16 +128,9 @@ final class UserRepository implements UserRepositoryInterface
     /** @return array<int, User> */
     public function findAll(): array
     {
-        $statement = $this->database->query('SELECT id, name, email, avatar_path, role FROM users ORDER BY id');
-        $rows = $statement->fetchAll();
+        $statement = $this->database->query('SELECT id, name, email, avatar_path, role, bio FROM users ORDER BY id');
 
-        return array_map(static fn (array $row): User => new User(
-            (int) $row['id'],
-            (string) $row['name'],
-            (string) $row['email'],
-            $row['avatar_path'] === null ? null : (string) $row['avatar_path'],
-            (string) $row['role'],
-        ), $rows);
+        return array_map(static fn (array $row): User => self::mapRowToUser($row), $statement->fetchAll());
     }
 
     public function changeRoleAsAdmin(int $adminId, int $userId, string $role): bool
@@ -173,9 +142,7 @@ final class UserRepository implements UserRepositoryInterface
             throw new \InvalidArgumentException('An administrator cannot change their own role.');
         }
 
-        $this->database->beginTransaction();
-
-        try {
+        return $this->transaction(function () use ($adminId, $userId, $role): bool {
             // Blokada obu wierszy w stałej kolejności (ORDER BY id), więc dwie równoległe zmiany się nie zakleszczą.
             // Druga transakcja czeka na zakończenie pierwszej i widzi już jej wynik.
             $statement = $this->database->prepare(
@@ -185,22 +152,26 @@ final class UserRepository implements UserRepositoryInterface
             $roles = array_column($statement->fetchAll(), 'role', 'id');
 
             if (($roles[$adminId] ?? null) !== User::ROLE_ADMIN || !isset($roles[$userId])) {
-                $this->database->rollBack();
-
                 return false;
             }
 
             $update = $this->database->prepare('UPDATE users SET role = :role WHERE id = :id');
             $update->execute(['id' => $userId, 'role' => $role]);
-            $this->database->commit();
 
             return true;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
+        });
+    }
 
-            throw $exception;
-        }
+    /** @param array<string, mixed> $row Kolumny id, name, email, avatar_path, role, bio */
+    private static function mapRowToUser(array $row): User
+    {
+        return new User(
+            (int) $row['id'],
+            (string) $row['name'],
+            (string) $row['email'],
+            $row['avatar_path'] === null ? null : (string) $row['avatar_path'],
+            (string) $row['role'],
+            $row['bio'] === null ? null : (string) $row['bio'],
+        );
     }
 }

@@ -211,14 +211,29 @@
   text-transform: uppercase;
 }
 
-/* Wyciszona etykieta nad tytułem karty (np. „Zgłoszenie #3 · Zdjęcie”) */
-.eyebrow-label {
-  margin-bottom: var(--space-1);
+/* Wyciszona etykieta: nad tytułem karty (np. „Zgłoszenie #3 · Zdjęcie”), nazwa pola w kafelku informacji
+   i podpis pola w tabeli użytkowników (pseudoelement ma treść tylko na telefonie, zob. media query). */
+.eyebrow-label,
+.info-tile dt,
+.admin-table td::before {
   color: var(--color-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
+}
+
+.eyebrow-label {
+  margin-bottom: var(--space-1);
+}
+
+/* Kształt pigułki dla małych przycisków w panelach: kategoria w filtrach, numer strony w paginacji */
+.pill-control {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-background);
+  color: var(--color-text);
 }
 
 /* Kategoria lub licznik: na karcie w kolorach powierzchni, na zdjęciu jako jasny chip */
@@ -543,7 +558,6 @@
 .form-warning,
 .form-error,
 .form-errors,
-.edit-spot-errors,
 .profile-alert,
 .report-submitted {
   margin: 0 0 var(--space-4);
@@ -564,21 +578,16 @@
 
 .form-error,
 .form-errors,
-.edit-spot-errors,
 .profile-alert[role="alert"] {
   border-color: var(--color-danger-border);
   background: var(--color-danger-surface);
   color: var(--color-danger);
 }
 
-.form-errors,
-.form-error ul,
-.edit-spot-errors ul {
+.form-errors {
   padding-left: var(--space-8);
 }
 
-.form-error ul,
-.edit-spot-errors ul,
 .profile-alert p {
   margin: 0;
 }
@@ -637,8 +646,6 @@
 /* Jedno pole tekstowe dla całej aplikacji */
 .form-input,
 .form-textarea,
-.edit-spot-form input:not([type="hidden"], [type="checkbox"]),
-.edit-spot-form textarea,
 .profile-bio-form textarea,
 .spot-report-form select,
 .spot-report-form textarea,
@@ -660,7 +667,10 @@
 }
 
 /* Mniejsze pole w zwartych panelach (filtry, paginacja) */
-.explore-pagination select {
+.explore-pagination select,
+.filter-number-control input,
+.filter-sort-control select,
+.filter-radius-control select {
   min-height: var(--size-control-sm);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -673,16 +683,9 @@
 .filter-sort-control select,
 .filter-radius-control select {
   width: 100%;
-  min-height: var(--size-control-sm);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-background);
-  color: var(--color-text);
 }
 
 .form-textarea,
-.edit-spot-form textarea,
 .profile-bio-form textarea,
 .spot-report-form textarea,
 .gallery-delete-dialog textarea,
@@ -789,8 +792,7 @@
   gap: var(--space-3);
 }
 
-.category-option,
-.edit-spot-category {
+.category-option {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -806,29 +808,25 @@
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.category-option:hover,
-.edit-spot-category:hover {
+.category-option:hover {
   transform: translateY(-1px);
   border-color: var(--color-brand);
 }
 
-.category-option input,
-.edit-spot-category input {
+.category-option input {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
 }
 
-.category-option:has(input:checked),
-.edit-spot-category:has(input:checked) {
+.category-option:has(input:checked) {
   border-color: var(--color-brand-fill);
   background: var(--color-brand-fill);
   color: var(--color-on-brand);
 }
 
-.category-option:focus-within,
-.edit-spot-category:focus-within {
+.category-option:focus-within {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -1182,11 +1180,6 @@
 
   .admin-table td::before {
     content: attr(data-label);
-    color: var(--color-muted);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-bold);
-    letter-spacing: var(--letter-spacing-wide);
-    text-transform: uppercase;
   }
 
   /* Formularz roli na całą szerokość karty, z podpisem nad polem, żeby nazwy ról mieściły się w liście wyboru */

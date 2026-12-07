@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\User;
 use App\Repository\UserRepositoryInterface;
+use App\Service\ModerationPanel;
 use App\Service\ModerationQueue;
 use App\Service\UserSession;
 
@@ -55,20 +56,20 @@ final class AdminController extends AppController
         $admin = $this->requireRole(User::ROLE_ADMIN);
         $this->requireCsrfToken();
 
-        $userId = filter_var($_POST['user_id'] ?? null, FILTER_VALIDATE_INT);
-        $role = is_string($_POST['role'] ?? null) ? $_POST['role'] : '';
-        if ($userId === false || $userId < 1 || !User::isValidRole($role)) {
+        $userId = self::positiveInt($_POST['user_id'] ?? null);
+        $role = $this->postString('role');
+        if ($userId === null || !User::isValidRole($role)) {
             $this->abort(400, 'Nieprawidłowy użytkownik lub rola. Dozwolone role: ' . implode(', ', array_keys(User::ROLES)) . '.');
         }
         // Bez tej reguły jedyny administrator mógłby odebrać sobie dostęp do panelu.
         if ($userId === $admin->getId()) {
             $this->abort(403, 'Nie możesz zmienić własnej roli. Może to zrobić inny administrator.');
         }
-        $target = $this->users->findById($userId) ?? $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
+        $target = $this->users->findById($userId) ?? $this->abort(404, self::USER_NOT_FOUND);
 
         if ($target->getRole() === $role) {
             $this->session->flash(self::FLASH_ROLE_CHANGED, sprintf('Użytkownik %s ma już rolę: %s.', $target->getName(), User::ROLES[$role]));
-            $this->redirect('/admin');
+            $this->redirect(ModerationPanel::ADMIN_PATHS['users']);
         }
         // Repozytorium w transakcji sprawdza w bazie, czy wykonujący nadal jest administratorem
         // (rolę mógł mu w tej chwili odebrać inny administrator).
@@ -78,7 +79,7 @@ final class AdminController extends AppController
 
         // Nowa rola obowiązuje od następnego żądania tego użytkownika, bo UserSession wczytuje ją z bazy.
         $this->session->flash(self::FLASH_ROLE_CHANGED, sprintf('Zmieniono rolę użytkownika %s na: %s.', $target->getName(), User::ROLES[$role]));
-        $this->redirect('/admin');
+        $this->redirect(ModerationPanel::ADMIN_PATHS['users']);
     }
 
     private function renderPanel(string $activeTab): void
@@ -89,10 +90,10 @@ final class AdminController extends AppController
         $this->render('admin', [
             'pageTitle' => self::TAB_TITLES[$activeTab] . ' | SpotScout',
             'activeTab' => $activeTab,
+            'panelTabs' => ModerationPanel::pathsFor($admin),
             'users' => $activeTab === 'users' ? $this->users->findAll() : [],
             'roles' => User::ROLES,
             'roleChangeMessage' => $activeTab === 'users' ? $this->pullFlashMessage(self::FLASH_ROLE_CHANGED) : null,
-            'reportCount' => count($queue['pendingReports']) + count($queue['escalatedReports']),
             ...$queue,
         ]);
     }

@@ -8,6 +8,22 @@ use DateTimeImmutable;
 
 final class Report
 {
+    /** Typy zgłoszeń (wartość w bazie => etykieta w formularzu i panelu moderacji). */
+    public const TYPES = [
+        'category' => 'Kategoria',
+        'location' => 'Lokalizacja',
+        'photo' => 'Zdjęcie',
+        'delete' => 'Usunięcie spotu',
+    ];
+
+    /** Typy rozwiązywane zmianą spotu. Zgłoszenie usunięcia rozpatruje administrator (eskalacja, usunięcie spotu). */
+    public const RESOLVABLE_TYPES = ['category', 'location', 'photo'];
+
+    public static function isValidType(string $type): bool
+    {
+        return isset(self::TYPES[$type]);
+    }
+
     public function __construct(
         private int $id,
         private int $spotId,
@@ -37,6 +53,8 @@ final class Report
     public function getSpotId(): int { return $this->spotId; }
     public function getReporterId(): ?int { return $this->reporterId; }
     public function getReportType(): string { return $this->reportType; }
+    public function getTypeLabel(): string { return self::TYPES[$this->reportType] ?? $this->reportType; }
+    public function isResolvable(): bool { return in_array($this->reportType, self::RESOLVABLE_TYPES, true); }
     public function getDescription(): string { return $this->description; }
     public function getStatus(): string { return $this->status; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }

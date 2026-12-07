@@ -1,14 +1,9 @@
 <?php
 
 declare(strict_types=1);
+
+require __DIR__ . '/partials/document-start.html.php';
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page notifications-page">
     <header class="feed-header">
         <div><h1>Powiadomienia</h1><p class="text-muted">Pełna historia wiadomości dotyczących Twojego konta i spotów.</p></div>
@@ -41,7 +36,5 @@ declare(strict_types=1);
         <?php endif; ?>
     </section>
 </main>
-<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-</body>
-</html>
+<?php
+require __DIR__ . '/partials/document-end.html.php';

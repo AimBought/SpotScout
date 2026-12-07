@@ -4,12 +4,10 @@
  */
 import {createCarousel} from './modules/carousel.js';
 import {bindDialog, confirmBeforeSubmit} from './modules/dialog.js';
-import {enableValidation, imageFilesError, textLengthError} from './modules/form-validation.js';
-import {DEFAULT_SPOT_CENTER, createLocationPicker, createMap, isLeafletAvailable, readCoordinates} from './modules/map.js';
+import {enableValidation, imageFilesError, maxLengthRule} from './modules/form-validation.js';
+import {DEFAULT_SPOT_CENTER, createLocationPicker, createMap, isLeafletAvailable} from './modules/map.js';
 import {readPageData} from './modules/page-data.js';
-import {LOCATION_ERROR} from './modules/spot-form.js';
-
-const REASON_ERROR = 'Podaj powód (od 1 do 1000 znaków).';
+import {reasonMessage, spotLocationRule} from './modules/spot-form.js';
 
 /** Okno usuwania spotu; moderacja usuwająca cudzy spot musi podać powód. */
 function initDeleteSpotDialog() {
@@ -20,13 +18,7 @@ function initDeleteSpotDialog() {
     });
 
     const reason = document.getElementById('delete-spot-reason');
-    if (reason) {
-        enableValidation(reason.form, [{
-            name: 'delete-spot-reason',
-            field: reason,
-            validate: () => textLengthError(reason, {max: 1000, message: REASON_ERROR}),
-        }]);
-    }
+    if (reason) enableValidation(reason.form, [maxLengthRule(reason, reasonMessage)]);
 }
 
 /** Okno zgłoszenia: pola zależne od typu, mapa proponowanej lokalizacji i walidacja zamiast alert(). */
@@ -75,13 +67,7 @@ function initReportDialog(spot) {
             field: typeSelect,
             validate: () => (typeSelect.value === '' ? 'Wybierz typ zgłoszenia.' : null),
         },
-        {
-            name: 'report-location',
-            field: latitudeInput,
-            relatedFields: [longitudeInput],
-            after: latitudeInput.closest('.coordinate-fields') ?? longitudeInput,
-            validate: () => (typeSelect.value === 'location' && !readCoordinates(latitudeInput, longitudeInput) ? LOCATION_ERROR : null),
-        },
+        spotLocationRule(latitudeInput, longitudeInput, {name: 'report-location', isRequired: () => typeSelect.value === 'location'}),
         {
             name: 'report-photos',
             field: photoPicker,
@@ -94,11 +80,7 @@ function initReportDialog(spot) {
                 ? 'Wybierz co najmniej jedno zdjęcie z galerii spotu.'
                 : null),
         },
-        {
-            name: 'report-description',
-            field: description,
-            validate: () => textLengthError(description, {max: 2000, message: 'Opisz problem (od 1 do 2000 znaków).'}),
-        },
+        maxLengthRule(description, max => `Opisz problem (od 1 do ${max} znaków).`),
     ]);
 }
 
@@ -185,26 +167,23 @@ function initGalleryDeleteForm(form) {
         openButton: document.getElementById('open-gallery-delete'),
         closeButtons: [document.getElementById('cancel-gallery-delete')],
     });
-    enableValidation(form, [{
-        name: 'gallery-delete-reason',
-        field: reason,
-        validate: () => textLengthError(reason, {max: 1000, message: REASON_ERROR}),
-    }]);
+    enableValidation(form, [maxLengthRule(reason, reasonMessage)]);
 }
 
-/** Dodawanie zdjęć do spotu: liczba, rozmiar i typ plików oraz limit 5 własnych zdjęć przy spocie. */
+/** Dodawanie zdjęć do spotu: liczba, rozmiar i typ plików oraz limit własnych zdjęć przy spocie (z atrybutów data-*). */
 function initContributionForm() {
     const input = document.getElementById('contribution-images');
     if (!input || input.disabled) return;
 
     const remainingSlots = Number(input.dataset.remainingSlots);
+    const ownImageLimit = Number(input.dataset.ownImageLimit);
     enableValidation(input.form, [{
         name: 'contribution-images',
         field: input,
         // Formularz układa pola w jednym wierszu, więc komunikat stoi pod całym formularzem.
         after: input.form,
         validate: () => imageFilesError(input.files) ?? (input.files.length > remainingSlots
-            ? 'Możesz mieć maksymalnie 5 własnych zdjęć przy jednym spocie. Usuń jedno ze swoich zdjęć, aby dodać kolejne.'
+            ? `Możesz mieć maksymalnie ${ownImageLimit} własnych zdjęć przy jednym spocie. Usuń jedno ze swoich zdjęć, aby dodać kolejne.`
             : null),
     }]);
 }

@@ -14,7 +14,7 @@ interface NotificationRepositoryInterface
     public function notifyAdmins(string $message): void;
 
     /** Powiadamia moderatorów i administratorów (poza autorem) o spocie czekającym na moderację. */
-    public function notifyModeratorsAboutPendingSpot(int $spotId, string $title): void;
+    public function notifyModeratorsAboutPendingSpot(int $spotId, string $title, int $authorId): void;
 
     /** Powiadamia moderatorów i administratorów (poza zgłaszającym) o nowym zgłoszeniu. */
     public function notifyModeratorsAboutReport(int $reportId, string $spotTitle, int $reporterId): void;

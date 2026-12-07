@@ -10,17 +10,32 @@ use App\Model\User;
 use App\Service\LoginRedirect;
 use App\Service\UserSession;
 use App\View\FormErrors;
+use App\View\Json;
 
 /**
  * Bazowy kontroler aplikacji SpotScout.
  *
  * Dostarcza wspólne metody pomocnicze dla wszystkich kontrolerów: renderowanie widoków,
- * odpowiedzi JSON i błędy HTTP, a także dostęp do zalogowanego użytkownika i tokenu CSRF
- * przez UserSession (kontrolery nie czytają $_SESSION bezpośrednio).
+ * odpowiedzi JSON i błędy HTTP, odczyt i walidację danych formularza, a także dostęp
+ * do zalogowanego użytkownika i tokenu CSRF przez UserSession (kontrolery nie czytają
+ * $_SESSION ani bezpośrednio nie sprawdzają tokenu).
  */
 abstract class AppController
 {
     private const SEARCH_QUERY_MAX_LENGTH = 100;
+
+    /**
+     * Najdłuższy powód lub wiadomość, którą moderacja wysyła autorowi (odrzucenie, edycja,
+     * usunięcie, rozpatrzenie zgłoszenia). Widoki dostają limit jako $reasonMaxLength (atrybut maxlength),
+     * a walidacja w przeglądarce czyta go z tego atrybutu.
+     */
+    protected const REASON_MAX_LENGTH = 1000;
+
+    /** Jeden komunikat dla każdego formularza wysłanego bez prawidłowego tokenu CSRF. */
+    protected const CSRF_ERROR = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Odśwież stronę i spróbuj ponownie.';
+
+    protected const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
+    protected const USER_NOT_FOUND = 'Użytkownik o tym identyfikatorze nie istnieje.';
 
     /** @param array{unreadNotifications: array, unreadNotificationCount: int} $sharedViewData Dane wspólne dla każdego widoku */
     public function __construct(
@@ -65,7 +80,7 @@ abstract class AppController
     {
         http_response_code($statusCode);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+        echo Json::encode($data);
     }
 
     /** Zalogowany użytkownik albo null dla gościa. */
@@ -112,15 +127,20 @@ abstract class AppController
     /** Odrzuca żądanie POST bez prawidłowego tokenu CSRF (403). */
     protected function requireCsrfToken(): void
     {
-        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
-            $this->abort(403, 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Odśwież stronę i spróbuj ponownie.');
+        if (!$this->hasValidCsrfToken()) {
+            $this->abort(403, self::CSRF_ERROR);
         }
     }
 
-    /** Token wysłany w polu `_csrf_token` formularza. */
-    protected function submittedCsrfToken(): string
+    /**
+     * Czy formularz przesłał prawidłowy token w polu `_csrf_token`. Formularze, które po błędzie
+     * pokazują się ponownie z komunikatem (zamiast strony 403), sprawdzają token tą metodą.
+     */
+    protected function hasValidCsrfToken(): bool
     {
-        return is_string($_POST['_csrf_token'] ?? null) ? $_POST['_csrf_token'] : '';
+        $token = $_POST['_csrf_token'] ?? null;
+
+        return is_string($token) && $this->session->isCsrfTokenValid($token);
     }
 
     protected function csrfToken(): string
@@ -136,9 +156,61 @@ abstract class AppController
         return is_string($message) ? $message : null;
     }
 
-    protected function isCsrfTokenValid(string $token): bool
+    /** Przycięty tekst z pola formularza (POST). Brak pola albo tablica zamiast tekstu dają pusty tekst. */
+    protected function postString(string $field): string
     {
-        return $this->session->isCsrfTokenValid($token);
+        $value = $_POST[$field] ?? null;
+
+        return is_string($value) ? trim($value) : '';
+    }
+
+    /**
+     * Teksty z pola tablicowego formularza (np. categories[]) bez powtórzeń. Pomija wartości,
+     * które nie są tekstem (np. zagnieżdżone tablice z ręcznie przygotowanego żądania).
+     *
+     * @return array<int, string>
+     */
+    protected function postStringList(string $field): array
+    {
+        $values = $_POST[$field] ?? [];
+
+        return is_array($values) ? array_values(array_unique(array_filter($values, 'is_string'))) : [];
+    }
+
+    /** Liczba z pola formularza albo null, gdy pole jest puste lub nie jest liczbą. */
+    protected function postFloat(string $field): ?float
+    {
+        $value = filter_var($_POST[$field] ?? null, FILTER_VALIDATE_FLOAT);
+
+        return $value === false ? null : $value;
+    }
+
+    /** Dodatni identyfikator albo null (brak wartości, tekst, zero, liczba ujemna, tablica). */
+    protected static function positiveInt(mixed $value): ?int
+    {
+        $number = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $number === false ? null : $number;
+    }
+
+    /** Identyfikator z pola formularza. Nieprawidłowy kończy żądanie kodem 400 z podanym komunikatem. */
+    protected function requirePostId(string $field, string $error): int
+    {
+        return self::positiveInt($_POST[$field] ?? null) ?? $this->abort(400, $error);
+    }
+
+    /** Czy przycięty powód lub wiadomość dla autora ma od 1 do REASON_MAX_LENGTH znaków. */
+    protected static function isValidReason(string $reason): bool
+    {
+        return $reason !== '' && mb_strlen($reason) <= self::REASON_MAX_LENGTH;
+    }
+
+    /** Powód z pola formularza. Pusty albo za długi kończy żądanie kodem 400 z podanym komunikatem. */
+    protected function requireReason(string $field, string $error): string
+    {
+        $reason = $this->postString($field);
+
+        return self::isValidReason($reason) ? $reason : $this->abort(400, $error);
     }
 
     /**
@@ -160,6 +232,7 @@ abstract class AppController
         // Język dokumentu (<html lang>) ustawiany w jednym miejscu; kontroler może go nadpisać.
         $variables['pageLang'] ??= 'pl';
         $variables['formErrors'] ??= new FormErrors(is_array($variables['errors'] ?? null) ? $variables['errors'] : []);
+        $variables['reasonMaxLength'] ??= self::REASON_MAX_LENGTH;
         $variables += $this->sharedViewData + $this->layoutViewData();
 
         $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';

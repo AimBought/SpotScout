@@ -85,14 +85,11 @@ interface SpotRepositoryInterface
      *
      * @return array<int, int> Identyfikatory dodanych zdjęć
      *
-     * @throws \DomainException Gdy spot nie przyjmuje zdjęć albo użytkownik przekroczyłby limit 5 zdjęć
+     * @throws \DomainException Gdy spot nie przyjmuje zdjęć albo użytkownik przekroczyłby limit SpotImage::MAX_OWN_IMAGES_PER_SPOT
      */
     public function addImageContribution(int $spotId, int $userId, array $imagePaths, string $status): array;
 
-    /** @return array<int, ImageContribution> */
-    public function findPendingImageContributions(?int $excludeUserId = null): array;
-
-    /** @return array<int, ImageContributionGroup> */
+    /** @return array<int, ImageContributionGroup> Oczekujące zdjęcia pogrupowane po spocie, z pominięciem zdjęć podanego użytkownika */
     public function findPendingImageContributionGroups(?int $excludeUserId = null): array;
 
     public function findPendingImageContribution(int $imageId): ?ImageContribution;
@@ -109,11 +106,13 @@ interface SpotRepositoryInterface
     /** @return RemovedImage|null null, gdy spot nie należy do użytkownika albo nie ma zdjęcia głównego */
     public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage;
 
-    /** @param string $photoKey 'cover' dla zdjęcia głównego albo identyfikator zdjęcia z galerii */
+    /**
+     * Usuwa zdjęcie główne albo zatwierdzone zdjęcie z galerii (moderacja, właściciel spotu, rozpatrzenie zgłoszenia).
+     *
+     * @param string $photoKey 'cover' dla zdjęcia głównego albo identyfikator zdjęcia z galerii
+     * @return RemovedImage|null null, gdy zdjęcia już nie ma
+     */
     public function deletePhotoForModeration(int $spotId, string $photoKey): ?RemovedImage;
-
-    /** Usuwa zdjęcie wskazane w zgłoszeniu i zwraca ścieżkę jego pliku. */
-    public function deleteReportedPhoto(int $spotId, string $photoKey): ?string;
 
     // Zakładki i głosy
 

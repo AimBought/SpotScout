@@ -1,14 +1,9 @@
 <?php
 
 declare(strict_types=1);
+
+require __DIR__ . '/partials/document-start.html.php';
 ?>
-<!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
-<head>
-<?php require __DIR__ . '/partials/head.html.php'; ?>
-</head>
-<body>
-<?php require __DIR__ . '/partials/header.html.php'; ?>
 <main id="main-content" class="page error-page">
     <section class="content-card error-card" aria-labelledby="error-heading">
         <p class="error-code"><span class="sr-only">Kod błędu: </span><?= (int) $statusCode ?></p>
@@ -20,7 +15,5 @@ declare(strict_types=1);
         </div>
     </section>
 </main>
-<?php require __DIR__ . '/partials/mobile-nav.html.php'; ?>
-<?php require __DIR__ . '/partials/site-footer.html.php'; ?>
-</body>
-</html>
+<?php
+require __DIR__ . '/partials/document-end.html.php';

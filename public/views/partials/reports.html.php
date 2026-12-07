@@ -2,42 +2,51 @@
 
 declare(strict_types=1);
 
+use App\Model\Report;
+use App\Model\SpotImage;
+use App\View\Format;
+
+/**
+ * Zgłoszenia w panelu moderacji: oczekujące i (dla administratora) eskalowane. Dane map zgłoszeń
+ * lokalizacji trafiają do $pageData, a blok JSON wstawia partials/document-end.html.php.
+ */
 $viewerIsAdmin = $currentUser?->isAdmin() ?? false;
 $viewerIsModerator = $currentUser?->isModerator() ?? false;
-$renderReportCard = static function (\App\Model\Report $report, bool $escalated = false) use ($csrfToken, $reportImages, $spotCategories, $viewerIsAdmin, $viewerIsModerator): void {
-    $typeLabels = ['category' => 'Kategoria', 'location' => 'Lokalizacja', 'photo' => 'Zdjęcie', 'delete' => 'Usunięcie spotu'];
+$renderReportCard = static function (Report $report, bool $escalated = false) use ($csrfToken, $reasonMaxLength, $reportImages, $spotCategories, $viewerIsAdmin, $viewerIsModerator): void {
     $photos = $reportImages[$report->getId()] ?? [];
     $selectedPhotoKeys = $report->getProposedPhotoKeys();
     // Zgłoszenie zdjęć pokazuje tylko wskazane zdjęcia. Usunięte zdjęcie znika z report_photos (CASCADE),
     // więc pusta lista oznacza, że do weryfikacji nie zostało nic, a nie „wszystkie zdjęcia spotu”.
     if ($report->getReportType() === 'photo') {
-        $photos = array_values(array_filter($photos, static fn (\App\Model\SpotImage $photo): bool => in_array($photo->getPhotoKey(), $selectedPhotoKeys, true)));
+        $photos = array_values(array_filter($photos, static fn (SpotImage $photo): bool => in_array($photo->getPhotoKey(), $selectedPhotoKeys, true)));
     }
     ?>
     <article class="report-card">
-        <p class="eyebrow-label">Zgłoszenie #<?= $report->getId() ?> · <?= htmlspecialchars($typeLabels[$report->getReportType()] ?? $report->getReportType(), ENT_QUOTES, 'UTF-8') ?></p>
+        <p class="eyebrow-label">Zgłoszenie #<?= $report->getId() ?> · <?= htmlspecialchars($report->getTypeLabel(), ENT_QUOTES, 'UTF-8') ?></p>
         <h3><a href="/spot/details/<?= $report->getSpotId() ?>"><?= htmlspecialchars($report->getSpotTitle(), ENT_QUOTES, 'UTF-8') ?></a></h3>
         <p class="text-muted">Zgłosił: <?= htmlspecialchars($report->getReporterName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($report->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></p>
         <p><?= nl2br(htmlspecialchars($report->getDescription(), ENT_QUOTES, 'UTF-8')) ?></p>
-        <?php if ($report->getLatitude() !== null && $report->getLongitude() !== null): ?><p class="text-muted">Lokalizacja: <?= htmlspecialchars(number_format($report->getLatitude(), 6, '.', '') . ', ' . number_format($report->getLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
-        <?php if ($report->getReportType() === 'location' && $report->getProposedLatitude() !== null && $report->getProposedLongitude() !== null): ?>
-            <p class="text-muted">Proponowana lokalizacja: <?= htmlspecialchars(number_format($report->getProposedLatitude(), 6, '.', '') . ', ' . number_format($report->getProposedLongitude(), 6, '.', ''), ENT_QUOTES, 'UTF-8') ?></p>
+        <?php $currentLocation = Format::coordinates($report->getLatitude(), $report->getLongitude()); ?>
+        <?php $proposedLocation = Format::coordinates($report->getProposedLatitude(), $report->getProposedLongitude()); ?>
+        <?php if ($currentLocation !== null): ?><p class="text-muted">Lokalizacja: <?= htmlspecialchars($currentLocation, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+        <?php if ($report->getReportType() === 'location' && $proposedLocation !== null): ?>
+            <p class="text-muted">Proponowana lokalizacja: <?= htmlspecialchars($proposedLocation, ENT_QUOTES, 'UTF-8') ?></p>
             <div class="report-location-map" role="region" id="report-location-map-<?= $report->getId() ?>" aria-label="Mapa obecnej i proponowanej lokalizacji"></div>
         <?php endif; ?>
         <?php if ($report->getReportType() === 'delete' && !$escalated && $viewerIsModerator): ?>
             <form action="/reports/escalate" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><button class="btn btn-primary" type="submit">Eskaluj do Admina</button></form>
         <?php elseif ($report->getReportType() === 'delete' && $viewerIsAdmin): ?>
-            <form class="report-actions" action="/reports/delete-spot" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="1000" required></textarea></label><button class="btn btn-danger" type="submit">Usuń spot</button></form>
-        <?php elseif (in_array($report->getReportType(), ['category', 'location', 'photo'], true)): ?>
+            <form class="report-actions" action="/reports/delete-spot" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label><button class="btn btn-danger" type="submit">Usuń spot</button></form>
+        <?php elseif ($report->isResolvable()): ?>
             <form class="report-actions" action="/reports/resolve" method="post">
                 <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>">
                 <?php if ($report->getReportType() === 'category'): ?><fieldset class="report-category-fieldset"><legend>Nowe kategorie</legend><div class="report-category-options"><?php $currentCategories = $report->getSpotCategories(); foreach ($spotCategories as $category): ?><label><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($category, $currentCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span></label><?php endforeach; ?></div></fieldset>
                 <?php elseif ($report->getReportType() === 'location'): ?><p class="text-muted">Zatwierdzenie zastosuje lokalizację wskazaną pinezką przez zgłaszającego.</p>
                 <?php else: ?><?php if ($photos === []): ?><p class="text-muted">To zgłoszenie nie zawiera już dostępnych zdjęć do weryfikacji.</p><?php else: ?><p>Zdjęcia zgłoszone do usunięcia:</p><div class="report-selected-photos"><?php foreach ($photos as $photo): ?><figure><img src="<?= htmlspecialchars($photo->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie wskazane do usunięcia" loading="lazy"><figcaption><?= $photo->isCover() ? 'Zdjęcie główne' : 'Zdjęcie #' . $photo->getImageId() ?></figcaption></figure><?php endforeach; ?></div><?php endif; ?><?php endif; ?>
-                <label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="1000" required></textarea></label><button class="btn btn-primary" type="submit" <?= $report->getReportType() === 'photo' && $photos === [] ? 'disabled' : '' ?>><?= $report->getReportType() === 'photo' ? 'Usuń wskazane zdjęcia i zamknij' : 'Zastosuj i zamknij zgłoszenie' ?></button>
+                <label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label><button class="btn btn-primary" type="submit" <?= $report->getReportType() === 'photo' && $photos === [] ? 'disabled' : '' ?>><?= $report->getReportType() === 'photo' ? 'Usuń wskazane zdjęcia i zamknij' : 'Zastosuj i zamknij zgłoszenie' ?></button>
             </form>
         <?php endif; ?>
-        <?php if (!$escalated || $viewerIsAdmin): ?><form class="report-actions" action="/reports/reject" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><label><?= $report->getReportType() === 'photo' ? 'Powód pozostawienia zdjęć' : 'Powód odrzucenia' ?><textarea name="owner_message" maxlength="1000" required></textarea></label><button class="btn btn-outline" type="submit"><?= $report->getReportType() === 'photo' ? 'Pozostaw zdjęcia i odrzuć zgłoszenie' : 'Odrzuć zgłoszenie' ?></button></form><?php endif; ?>
+        <?php if (!$escalated || $viewerIsAdmin): ?><form class="report-actions" action="/reports/reject" method="post"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="report_id" value="<?= $report->getId() ?>"><label><?= $report->getReportType() === 'photo' ? 'Powód pozostawienia zdjęć' : 'Powód odrzucenia' ?><textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label><button class="btn btn-outline" type="submit"><?= $report->getReportType() === 'photo' ? 'Pozostaw zdjęcia i odrzuć zgłoszenie' : 'Odrzuć zgłoszenie' ?></button></form><?php endif; ?>
     </article>
     <?php
 };
@@ -46,6 +55,8 @@ $renderReportCard = static function (\App\Model\Report $report, bool $escalated 
     <?php if ($pendingReports === []): ?><div class="content-card text-muted">Brak zgłoszeń oczekujących na rozpatrzenie.</div><?php else: ?><div class="reports-grid"><?php foreach ($pendingReports as $report) { $renderReportCard($report); } ?></div><?php endif; ?>
 </section>
 <?php if ($viewerIsAdmin): ?><section aria-labelledby="escalated-reports-heading"><header class="feed-header"><div><h2 id="escalated-reports-heading">Eskalowane do administratora</h2></div></header><?php if ($escalatedReports === []): ?><div class="content-card text-muted">Brak eskalowanych zgłoszeń.</div><?php else: ?><div class="reports-grid"><?php foreach ($escalatedReports as $report) { $renderReportCard($report, true); } ?></div><?php endif; ?></section><?php endif; ?>
-<script type="application/json" id="report-location-map-data"><?= json_encode(array_values(array_map(static function (\App\Model\Report $report): array {
-    return ['id' => $report->getId(), 'current' => [$report->getLatitude(), $report->getLongitude()], 'proposed' => [$report->getProposedLatitude(), $report->getProposedLongitude()]];
-}, array_filter([...$pendingReports, ...$escalatedReports], static fn (\App\Model\Report $report): bool => $report->getReportType() === 'location' && $report->getProposedLatitude() !== null && $report->getProposedLongitude() !== null))), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+<?php
+$pageData['report-location-map-data'] = array_values(array_map(
+    static fn (Report $report): array => ['id' => $report->getId(), 'current' => [$report->getLatitude(), $report->getLongitude()], 'proposed' => [$report->getProposedLatitude(), $report->getProposedLongitude()]],
+    array_filter([...$pendingReports, ...$escalatedReports], static fn (Report $report): bool => $report->getReportType() === 'location' && $report->getProposedLatitude() !== null && $report->getProposedLongitude() !== null),
+));

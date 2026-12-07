@@ -151,11 +151,6 @@
 .explore-page-controls button {
   min-width: var(--size-control-sm);
   min-height: var(--size-control-sm);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-background);
-  color: var(--color-text);
   font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
@@ -193,6 +188,10 @@
   color: var(--color-on-brand);
   box-shadow: var(--shadow-floating);
   transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.explore-add-spot svg {
+  stroke-width: 2.2;
 }
 
 .explore-add-spot:hover {
@@ -335,14 +334,6 @@
   background-color: var(--color-background);
 }
 
-.info-tile dt {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
-}
-
 .info-tile dd {
   margin: var(--space-1) 0 0;
   font-weight: var(--font-weight-bold);
@@ -457,9 +448,9 @@
   width: 100%;
 }
 
+/* Mniejsza mapa w oknie zgłoszenia */
 #report-location-map {
   height: 18rem;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
 
@@ -566,7 +557,8 @@
   max-width: 48rem;
 }
 
-#spot-map {
+/* Mapa wyboru lokalizacji (partials/location-picker.html.php) */
+.location-picker-map {
   height: 340px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -589,38 +581,6 @@
   border: 0;
 }
 
-.edit-spot-form {
-  display: grid;
-  gap: var(--space-6);
-  max-width: 58rem;
-  margin-inline: auto;
-}
-
-.edit-spot-form > label,
-.edit-spot-form .form-row > label {
-  font-weight: var(--font-weight-bold);
-}
-
-.edit-spot-form fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.edit-spot-form fieldset legend {
-  padding: 0 var(--space-2);
-  font-weight: var(--font-weight-bold);
-}
-
-#edit-spot-map {
-  height: 24rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
 .edit-photos-heading {
   margin-top: 0;
 }
@@ -636,15 +596,20 @@
   margin-top: var(--space-4);
 }
 
-.edit-photo-card {
-  display: grid;
-  align-content: start;
-  gap: var(--space-4);
+/* Karta wewnątrz sekcji: zdjęcie przy edycji spotu i zdjęcie w kolejce moderacji */
+.edit-photo-card,
+.pending-contribution-item {
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-background);
   box-shadow: var(--shadow-card);
+}
+
+.edit-photo-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
 }
 
 .edit-photo-card img {
@@ -665,15 +630,6 @@
 }
 
 /* ---------- Profil ---------- */
-
-.profile-header-card {
-  margin-bottom: var(--space-6);
-  padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
 
 .profile-top {
   display: flex;
@@ -1049,11 +1005,6 @@
   align-content: start;
   gap: var(--space-3);
   height: 100%;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-background);
-  box-shadow: var(--shadow-card);
 }
 
 .pending-contribution-item > p {

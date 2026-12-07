@@ -4,15 +4,15 @@
  */
 import {createCarousel} from './modules/carousel.js';
 import {bindDialog} from './modules/dialog.js';
-import {enableValidation, textLengthError} from './modules/form-validation.js';
+import {enableValidation, maxLengthRule} from './modules/form-validation.js';
 import {createMap, isLeafletAvailable} from './modules/map.js';
 import {readPageData} from './modules/page-data.js';
 import {spotCategoriesRule} from './modules/spot-form.js';
 
-/** Komunikaty z ModerationController dla pól tekstowych formularzy moderacji. */
+/** Komunikaty z ModerationController dla pól tekstowych formularzy moderacji (limit z atrybutu maxlength). */
 const TEXT_FIELD_ERRORS = {
-    reason: 'Podaj powód odrzucenia (od 1 do 1000 znaków).',
-    owner_message: 'Podaj wiadomość dla użytkownika (od 1 do 1000 znaków).',
+    reason: max => `Podaj powód odrzucenia (od 1 do ${max} znaków).`,
+    owner_message: max => `Podaj wiadomość dla użytkownika (od 1 do ${max} znaków).`,
 };
 
 const authorLabel = image => `Dodano przez ${image.author_name || 'Użytkownik'}`;
@@ -101,13 +101,12 @@ function initContributionLightbox() {
 /** Każdy formularz moderacji z polem powodu lub wiadomości (oraz wyborem kategorii) dostaje walidację. */
 function initModerationForms() {
     document.querySelectorAll('main form').forEach((form, formIndex) => {
-        const rules = [...form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]')].map((textarea, fieldIndex) => ({
-            name: textarea.id || `moderation-${formIndex}-${fieldIndex}`,
-            field: textarea,
+        const rules = [...form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]')].map((textarea, fieldIndex) => maxLengthRule(
+            textarea,
+            TEXT_FIELD_ERRORS[textarea.name],
             // W zgłoszeniach pole jest wewnątrz <label>; komunikat stoi pod całą etykietą.
-            after: textarea.closest('label') ?? textarea,
-            validate: () => textLengthError(textarea, {max: 1000, message: TEXT_FIELD_ERRORS[textarea.name]}),
-        }));
+            {name: textarea.id || `moderation-${formIndex}-${fieldIndex}`, after: textarea.closest('label') ?? textarea},
+        ));
 
         // Rozwiązanie zgłoszenia kategorii ustawia nowe kategorie spotu, więc obowiązuje ta sama reguła co w formularzu spotu.
         const categoryFieldset = form.querySelector('.report-category-fieldset');

@@ -7,20 +7,15 @@ namespace App\Repository;
 use App\Model\Report;
 use App\Model\SpotImage;
 use DateTimeImmutable;
-use PDO;
 
-final class ReportRepository implements ReportRepositoryInterface
+final class ReportRepository extends Repository implements ReportRepositoryInterface
 {
-    public function __construct(private PDO $database)
-    {
-    }
 
     /** @param array<int, string> $proposedPhotoKeys 'cover' albo identyfikatory zdjęć z galerii spotu */
     public function create(int $spotId, int $reporterId, string $type, string $description, ?float $proposedLatitude = null, ?float $proposedLongitude = null, array $proposedPhotoKeys = []): int
     {
         // Zgłoszenie i wskazane zdjęcia zapisują się razem albo wcale.
-        $this->database->beginTransaction();
-        try {
+        return $this->transaction(function () use ($spotId, $reporterId, $type, $description, $proposedLatitude, $proposedLongitude, $proposedPhotoKeys): int {
             $statement = $this->database->prepare(
                 'INSERT INTO reports (spot_id, reporter_id, report_type, description, proposed_latitude, proposed_longitude) '
                 . 'VALUES (:spot_id, :reporter_id, :type, :description, :proposed_latitude, :proposed_longitude) RETURNING id'
@@ -36,15 +31,9 @@ final class ReportRepository implements ReportRepositoryInterface
             foreach (array_unique($proposedPhotoKeys) as $photoKey) {
                 $photo->execute(['report_id' => $reportId, 'spot_image_id' => $this->photoKeyToImageId($photoKey)]);
             }
-            $this->database->commit();
 
             return $reportId;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
-            throw $exception;
-        }
+        });
     }
 
     public function createEscalatedDelete(int $spotId, int $reporterId, string $description): int
@@ -109,13 +98,13 @@ final class ReportRepository implements ReportRepositoryInterface
             (string) $row['spot_title'], $row['owner_id'] === null ? null : (int) $row['owner_id'],
             $row['owner_name'] === null ? null : (string) $row['owner_name'],
             $row['reporter_name'] === null ? null : (string) $row['reporter_name'],
-            array_values(array_filter(json_decode((string) $row['category'], true) ?: [], 'is_string')),
+            self::decodeStringList($row['category']),
             $row['latitude'] === null ? null : (float) $row['latitude'],
             $row['longitude'] === null ? null : (float) $row['longitude'],
             $row['image_path'] === null ? null : (string) $row['image_path'],
             $row['proposed_latitude'] === null ? null : (float) $row['proposed_latitude'],
             $row['proposed_longitude'] === null ? null : (float) $row['proposed_longitude'],
-            array_values(array_filter(json_decode((string) $row['proposed_photo_keys'], true) ?: [], 'is_string')),
+            self::decodeStringList($row['proposed_photo_keys']),
         ), $statement->fetchAll());
     }
 
@@ -125,8 +114,8 @@ final class ReportRepository implements ReportRepositoryInterface
         if ($photoKey === SpotImage::COVER_KEY) {
             return null;
         }
-        $imageId = filter_var($photoKey, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($imageId === false) {
+        $imageId = SpotImage::imageIdFromKey($photoKey);
+        if ($imageId === null) {
             throw new \InvalidArgumentException('Nieprawidłowy klucz zdjęcia: ' . $photoKey);
         }
 

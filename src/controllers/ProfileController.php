@@ -40,7 +40,7 @@ final class ProfileController extends AppController
             $this->redirect('/profile');
         }
 
-        $user = $this->users->findById($id) ?? $this->abort(404, 'Użytkownik o tym identyfikatorze nie istnieje.');
+        $user = $this->users->findById($id) ?? $this->abort(404, self::USER_NOT_FOUND);
 
         $this->render('public-profile', [
             'pageTitle' => $user->getName() . ' | Profil SpotScout',
@@ -52,12 +52,12 @@ final class ProfileController extends AppController
     public function updateBio(): void
     {
         $user = $this->requireLogin();
-        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
-            $this->session->flash(self::FLASH_ERRORS, ['Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy.']);
+        if (!$this->hasValidCsrfToken()) {
+            $this->session->flash(self::FLASH_ERRORS, [self::CSRF_ERROR]);
             $this->redirect('/profile');
         }
 
-        $bio = trim(is_string($_POST['bio'] ?? null) ? $_POST['bio'] : '');
+        $bio = $this->postString('bio');
         if (mb_strlen($bio) > 500) {
             $this->session->flash(self::FLASH_ERRORS, ['Opis może mieć maksymalnie 500 znaków.']);
             $this->redirect('/profile');
@@ -71,9 +71,9 @@ final class ProfileController extends AppController
     {
         $user = $this->requireLogin();
         $errors = [];
-        if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
+        if (!$this->hasValidCsrfToken()) {
             http_response_code(403);
-            $errors[] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy.';
+            $errors[] = self::CSRF_ERROR;
         } else {
             try {
                 $avatarPath = $this->images->storeAvatar($_FILES['avatar'] ?? null);

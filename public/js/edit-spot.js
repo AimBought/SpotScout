@@ -1,56 +1,25 @@
 /**
- * Strona edycji spotu: mapa zsynchronizowana z polami współrzędnych, walidacja formularza
- * i potwierdzenie przed usunięciem zdjęcia.
+ * Strona edycji spotu: formularz spotu (modules/spot-form.js) z powodem zmian dla moderacji
+ * oraz formularze usuwania zdjęć z potwierdzeniem.
  */
-import {initCharCounters} from './modules/char-counter.js';
 import {confirmBeforeSubmit} from './modules/dialog.js';
-import {enableValidation, textLengthError} from './modules/form-validation.js';
-import {DEFAULT_SPOT_CENTER, createLocationPicker, createMap, isLeafletAvailable, readCoordinates} from './modules/map.js';
-import {LOCATION_ERROR, spotCategoriesRule, spotDescriptionRule, spotTitleRule} from './modules/spot-form.js';
+import {enableValidation, maxLengthRule} from './modules/form-validation.js';
+import {DEFAULT_SPOT_CENTER} from './modules/map.js';
+import {initSpotForm, reasonMessage} from './modules/spot-form.js';
 
-const REASON_ERROR = 'Podaj powód (od 1 do 1000 znaków).';
+function initEditForm() {
+    const form = document.getElementById('spot-edit-form');
+    if (!form) return;
 
-function initSpotForm(form) {
-    const latitudeInput = document.getElementById('spot-latitude');
-    const longitudeInput = document.getElementById('spot-longitude');
+    // Powód zmian podaje moderacja edytująca cudzy spot (pole jest tylko wtedy w formularzu).
     const moderationReason = document.getElementById('moderation-reason');
-
-    initCharCounters(form);
-    initLocationMap(latitudeInput, longitudeInput);
-
-    const rules = [
-        spotTitleRule(document.getElementById('spot-title')),
-        spotDescriptionRule(document.getElementById('spot-description')),
-        spotCategoriesRule(form.querySelector('fieldset')),
-        {
-            name: 'location',
-            field: latitudeInput,
-            relatedFields: [longitudeInput],
-            // Pod oboma polami współrzędnych, w tym samym miejscu co błąd z serwera.
-            after: latitudeInput.closest('.form-row') ?? longitudeInput,
-            validate: () => (readCoordinates(latitudeInput, longitudeInput) ? null : LOCATION_ERROR),
-        },
-    ];
-    if (moderationReason) {
-        rules.push({
-            name: 'moderation_reason',
-            field: moderationReason,
-            validate: () => textLengthError(moderationReason, {max: 1000, message: 'Podaj powód zmian (maksymalnie 1000 znaków).'}),
-        });
-    }
-    enableValidation(form, rules);
-}
-
-/**
- * Mapa zsynchronizowana z polami: kliknięcie albo Enter na mapie wpisuje współrzędne do pól,
- * a współrzędne wpisane ręcznie przesuwają pinezkę (createLocationPicker).
- */
-function initLocationMap(latitudeInput, longitudeInput) {
-    const mapElement = document.getElementById('edit-spot-map');
-    if (!mapElement || !isLeafletAvailable()) return;
-
-    const initialPosition = readCoordinates(latitudeInput, longitudeInput) ?? DEFAULT_SPOT_CENTER;
-    createLocationPicker(createMap(mapElement, initialPosition, 14), {latitudeInput, longitudeInput, initialPosition});
+    initSpotForm(form, {
+        fallbackCenter: DEFAULT_SPOT_CENTER,
+        fallbackZoom: 14,
+        finalRules: moderationReason
+            ? [maxLengthRule(moderationReason, max => `Podaj powód zmian (maksymalnie ${max} znaków).`, {name: 'moderation_reason'})]
+            : [],
+    });
 }
 
 /** Formularze usuwania zdjęć: powód (dla moderacji usuwającej cudze zdjęcie) i potwierdzenie. */
@@ -58,17 +27,11 @@ function initPhotoDeleteForms() {
     const forms = [...document.querySelectorAll('.edit-photo-delete-form')];
     forms.forEach(form => {
         const reason = form.querySelector('textarea[name="reason"]');
-        if (!reason) return;
-        enableValidation(form, [{
-            name: reason.id,
-            field: reason,
-            validate: () => textLengthError(reason, {max: 1000, message: REASON_ERROR}),
-        }]);
+        if (reason) enableValidation(form, [maxLengthRule(reason, reasonMessage)]);
     });
     // Potwierdzenie podpinane po walidacji, więc nie pojawia się, gdy brakuje powodu.
     confirmBeforeSubmit(forms, 'Usunąć to zdjęcie?');
 }
 
-const spotForm = document.querySelector('.edit-spot-form');
-if (spotForm) initSpotForm(spotForm);
+initEditForm();
 initPhotoDeleteForms();

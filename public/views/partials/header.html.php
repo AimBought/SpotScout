@@ -1,6 +1,8 @@
 <?php
 
 declare(strict_types=1);
+
+use App\View\Icon;
 ?>
 <a class="skip-link" href="#main-content">Przejdź do treści</a>
 <header class="site-header">
@@ -23,7 +25,7 @@ declare(strict_types=1);
             >
             <details class="search-filter">
                 <summary class="search-filter-button" aria-label="Filter by categories" title="Filter by categories">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5z"/></svg>
+                    <?= Icon::svg('filter', 20) ?>
                     <span class="filter-active-count" id="filterActiveCount" aria-live="polite" hidden>0</span>
                     <span class="sr-only">Filter by categories</span>
                 </summary>
@@ -31,7 +33,7 @@ declare(strict_types=1);
                     <strong class="filter-panel-heading">Filter categories</strong>
                     <div class="filter-category-grid">
                         <?php foreach ($spotCategories as $searchCategory): ?>
-                            <label class="filter-category-chip"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span></label>
+                            <label class="pill-control filter-category-chip"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span></label>
                         <?php endforeach; ?>
                     </div>
                     <label class="filter-number-control" for="minUpvotesInput"><span>Min. upvotes</span><input type="number" id="minUpvotesInput" min="0" placeholder="Min. upvotes"></label>
@@ -43,7 +45,7 @@ declare(strict_types=1);
                 </div>
             </details>
             <button type="button" id="clearFiltersBtn" class="search-filter-button search-clear-button" aria-label="Wyczyść filtry" title="Wyczyść filtry">
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+                <?= Icon::svg('trash', 20) ?>
             </button>
             <button type="submit" class="btn btn-primary">Search</button>
         </form>
@@ -54,7 +56,7 @@ declare(strict_types=1);
         <details class="notification-menu" data-unread-url="/notifications/unread">
             <?php // Nazwa z ukrytego tekstu (nie aria-label), żeby obejmowała widoczną liczbę na dzwonku (WCAG 2.5.3). ?>
             <summary class="notification-trigger" title="Powiadomienia">
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+                <?= Icon::svg('bell', 21) ?>
                 <span class="sr-only">Powiadomienia</span>
                 <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span><span class="sr-only" data-notification-count-label <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>> nieprzeczytane</span>
             </summary>
@@ -81,12 +83,12 @@ declare(strict_types=1);
             <ul class="nav-list">
                 <?php if ($currentUser !== null): ?>
                     <li><a href="/spot/add" class="btn btn-primary">+ New Spot</a></li>
-                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarPath() ?? '/images/default-avatar.svg', ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if ($currentUser->isStaff()): ?><span class="role-badge"><?= $currentUser->isAdmin() ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
+                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if ($currentUser->isStaff()): ?><span class="role-badge"><?= $currentUser->isAdmin() ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
                     <li>
                         <form action="/logout" method="post" class="logout-form">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                             <button type="submit" class="logout-link" aria-label="Wyloguj się" title="Wyloguj się">
-                                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
+                                <?= Icon::svg('door', 20) ?>
                             </button>
                         </form>
                     </li>
