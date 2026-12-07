@@ -14,18 +14,16 @@ use DateTimeImmutable;
 use DomainException;
 use PDO;
 
-final class SpotRepository implements SpotRepositoryInterface
+final class SpotRepository extends Repository implements SpotRepositoryInterface
 {
     /**
-     * Kolumny mapowane na ImageContribution (mapRowToImageContribution). Zapytanie musi mieć
-     * aliasy: si = zdjęcie, s = spot (JOIN spots), u = autor zdjęcia (LEFT JOIN users).
+     * Zdjęcie z galerii razem z tytułem spotu i nazwą autora zdjęcia, mapowane na ImageContribution
+     * (mapRowToImageContribution). %s to źródło wierszy zdjęć: tabela spot_images albo wynik
+     * UPDATE … RETURNING. Zapytania dopisują warunek WHERE i kolejność.
      */
-    private const IMAGE_CONTRIBUTION_COLUMNS = 'si.id, si.spot_id, s.title AS spot_title, si.image_path, si.status, '
-        . 'si.contributor_user_id, u.name AS contributor_name';
-
-    public function __construct(private PDO $database)
-    {
-    }
+    private const IMAGE_CONTRIBUTION_SELECT = 'SELECT si.id, si.spot_id, s.title AS spot_title, si.image_path, si.status, '
+        . 'si.contributor_user_id, u.name AS contributor_name '
+        . 'FROM %s si JOIN spots s ON s.id = si.spot_id LEFT JOIN users u ON u.id = si.contributor_user_id';
 
     // Metody zwracające modele Spot czytają z widoku spot_overview (migracja 23). Widok zbiera
     // w jednym miejscu autora, kategorie, liczbę głosów i zdjęcie kafelka, a metody dodają tylko
@@ -34,61 +32,44 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @return array<int, Spot> */
     public function findAll(): array
     {
-        $statement = $this->database->prepare("SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id");
-        $statement->execute();
-
-        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
+        return $this->findSpots("SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id");
     }
 
     public function find(int $id): ?Spot
     {
-        $statement = $this->database->prepare('SELECT s.* FROM spot_overview s WHERE s.id = :id');
-        $statement->execute(['id' => $id]);
-        $row = $statement->fetch();
-
-        return $row === false ? null : $this->mapRowToSpot($row);
+        return $this->findSpots('SELECT s.* FROM spot_overview s WHERE s.id = :id', ['id' => $id])[0] ?? null;
     }
 
     public function findFeaturedSpot(): ?Spot
     {
-        $statement = $this->database->query(
+        return $this->findSpots(
             "SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.upvote_count DESC, s.created_at DESC, s.id DESC LIMIT 1"
-        );
-        $row = $statement->fetch();
-
-        return $row === false ? null : $this->mapRowToSpot($row);
+        )[0] ?? null;
     }
 
     /** @return array<int, Spot> */
     public function findByUserId(int $userId): array
     {
-        $statement = $this->database->prepare('SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id ORDER BY s.created_at DESC');
-        $statement->execute(['user_id' => $userId]);
-
-        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
+        return $this->findSpots('SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id ORDER BY s.created_at DESC', ['user_id' => $userId]);
     }
 
     /** @return array<int, Spot> */
     public function findApprovedByUserId(int $userId): array
     {
-        $statement = $this->database->prepare(
-            "SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id AND s.status = 'approved' ORDER BY s.created_at DESC, s.id DESC"
+        return $this->findSpots(
+            "SELECT s.* FROM spot_overview s WHERE s.user_id = :user_id AND s.status = 'approved' ORDER BY s.created_at DESC, s.id DESC",
+            ['user_id' => $userId],
         );
-        $statement->execute(['user_id' => $userId]);
-
-        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
     }
 
     /** @return array<int, Spot> */
     public function findBookmarkedByUserId(int $userId): array
     {
-        $statement = $this->database->prepare(
+        return $this->findSpots(
             'SELECT s.* FROM spot_bookmarks b JOIN spot_overview s ON s.id = b.spot_id '
-            . "WHERE b.user_id = :user_id AND s.status = 'approved' ORDER BY b.created_at DESC"
+            . "WHERE b.user_id = :user_id AND s.status = 'approved' ORDER BY b.created_at DESC",
+            ['user_id' => $userId],
         );
-        $statement->execute(['user_id' => $userId]);
-
-        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
     }
 
     /** @return array<int, int> */
@@ -136,32 +117,22 @@ final class SpotRepository implements SpotRepositoryInterface
     /** Toggle one user's vote, returning whether the spot is upvoted afterwards. */
     public function toggleUpvote(int $userId, int $spotId): bool
     {
-        $this->database->beginTransaction();
-        try {
-            $spot = $this->database->prepare("SELECT id FROM spots WHERE id = :spot_id AND status = 'approved' FOR UPDATE");
-            $spot->execute(['spot_id' => $spotId]);
-            if ($spot->fetchColumn() === false) {
+        return $this->transaction(function () use ($userId, $spotId): bool {
+            if (!$this->lockApprovedSpot($spotId)) {
                 throw new DomainException('Nie można głosować na spot oczekujący na weryfikację.');
             }
 
             $delete = $this->database->prepare('DELETE FROM spot_upvotes WHERE user_id = :user_id AND spot_id = :spot_id');
             $delete->execute(['user_id' => $userId, 'spot_id' => $spotId]);
             if ($delete->rowCount() > 0) {
-                $this->database->commit();
                 return false;
             }
 
             $insert = $this->database->prepare('INSERT INTO spot_upvotes (user_id, spot_id) VALUES (:user_id, :spot_id) ON CONFLICT (user_id, spot_id) DO NOTHING');
             $insert->execute(['user_id' => $userId, 'spot_id' => $spotId]);
-            $this->database->commit();
 
             return true;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
-            throw $exception;
-        }
+        });
     }
 
     /** Toggles a bookmark and returns its new state. */
@@ -181,8 +152,7 @@ final class SpotRepository implements SpotRepositoryInterface
 
     public function save(SpotInputDTO $input): int
     {
-        $this->database->beginTransaction();
-        try {
+        return $this->transaction(function () use ($input): int {
             $statement = $this->database->prepare(
                 'INSERT INTO spots (title, description, status, latitude, longitude, image_path, user_id) VALUES (:title, :description, :status, :latitude, :longitude, :image_path, :user_id) RETURNING id'
             );
@@ -197,15 +167,9 @@ final class SpotRepository implements SpotRepositoryInterface
             ]);
             $spotId = (int) $statement->fetchColumn();
             $this->replaceSpotCategories($spotId, $input->categories);
-            $this->database->commit();
 
             return $spotId;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
-            throw $exception;
-        }
+        });
     }
 
     /** @return array<int, Spot> */
@@ -217,29 +181,8 @@ final class SpotRepository implements SpotRepositoryInterface
             $query .= ' AND (s.user_id IS NULL OR s.user_id <> :exclude_user_id)';
             $parameters['exclude_user_id'] = $excludeUserId;
         }
-        $query .= ' ORDER BY s.created_at ASC';
-        $statement = $this->database->prepare($query);
-        $statement->execute($parameters);
 
-        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
-    }
-
-    /** @return array<int, ImageContribution> */
-    public function findPendingImageContributions(?int $excludeUserId = null): array
-    {
-        $query = 'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' '
-            . 'FROM spot_images si JOIN spots s ON s.id = si.spot_id '
-            . 'LEFT JOIN users u ON u.id = si.contributor_user_id WHERE si.status = \'pending\' AND s.status = \'approved\'';
-        $parameters = [];
-        if ($excludeUserId !== null) {
-            $query .= ' AND (si.contributor_user_id IS NULL OR si.contributor_user_id <> :exclude_user_id)';
-            $parameters['exclude_user_id'] = $excludeUserId;
-        }
-        $query .= ' ORDER BY si.created_at ASC, si.id ASC';
-        $statement = $this->database->prepare($query);
-        $statement->execute($parameters);
-
-        return array_map(fn (array $row): ImageContribution => $this->mapRowToImageContribution($row), $statement->fetchAll());
+        return $this->findSpots($query . ' ORDER BY s.created_at ASC', $parameters);
     }
 
     /** @return array<int, ImageContributionGroup> */
@@ -285,10 +228,7 @@ final class SpotRepository implements SpotRepositoryInterface
     public function findPendingImageContribution(int $imageId): ?ImageContribution
     {
         $statement = $this->database->prepare(
-            'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' '
-            . 'FROM spot_images si JOIN spots s ON s.id = si.spot_id '
-            . 'LEFT JOIN users u ON u.id = si.contributor_user_id '
-            . 'WHERE si.id = :id AND si.status = \'pending\' AND s.status = \'approved\''
+            sprintf(self::IMAGE_CONTRIBUTION_SELECT, 'spot_images') . ' WHERE si.id = :id AND si.status = \'pending\' AND s.status = \'approved\''
         );
         $statement->execute(['id' => $imageId]);
         $row = $statement->fetch();
@@ -299,27 +239,16 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @param array<int, string> $imagePaths @return array<int, int> */
     public function addImageContribution(int $spotId, int $userId, array $imagePaths, string $status): array
     {
-        $this->database->beginTransaction();
-        try {
-            $lock = $this->database->prepare("SELECT id FROM spots WHERE id = :spot_id AND status = 'approved' FOR UPDATE");
-            $lock->execute(['spot_id' => $spotId]);
-            if ($lock->fetchColumn() === false) {
+        return $this->transaction(function () use ($spotId, $userId, $imagePaths, $status): array {
+            if (!$this->lockApprovedSpot($spotId)) {
                 throw new DomainException('Nie można już dodawać zdjęć do tego spotu.');
             }
-
-            $count = $this->database->prepare(
-                'SELECT (SELECT COUNT(*) FROM spot_images WHERE spot_id = :images_spot_id AND contributor_user_id = :contributor_id) '
-                . '+ CASE WHEN user_id = :author_id AND image_path IS NOT NULL THEN 1 ELSE 0 END '
-                . 'FROM spots WHERE id = :spot_id'
-            );
-            $count->execute([
-                'images_spot_id' => $spotId,
-                'contributor_id' => $userId,
-                'author_id' => $userId,
-                'spot_id' => $spotId,
-            ]);
-            if ((int) $count->fetchColumn() + count($imagePaths) > 5) {
-                throw new DomainException('Możesz mieć maksymalnie 5 własnych zdjęć przy jednym spocie. Usuń jedno ze swoich zdjęć, aby dodać kolejne.');
+            // Blokada wiersza spotu sprawia, że dwa równoległe wysłania nie przekroczą razem limitu.
+            if ($this->countOwnImages($spotId, $userId) + count($imagePaths) > SpotImage::MAX_OWN_IMAGES_PER_SPOT) {
+                throw new DomainException(sprintf(
+                    'Możesz mieć maksymalnie %d własnych zdjęć przy jednym spocie. Usuń jedno ze swoich zdjęć, aby dodać kolejne.',
+                    SpotImage::MAX_OWN_IMAGES_PER_SPOT,
+                ));
             }
 
             $insert = $this->database->prepare(
@@ -331,26 +260,19 @@ final class SpotRepository implements SpotRepositoryInterface
                 $insert->execute(['spot_id' => $spotId, 'image_path' => $imagePath, 'user_id' => $userId, 'status' => $status]);
                 $imageIds[] = (int) $insert->fetchColumn();
             }
-            $this->database->commit();
 
             return $imageIds;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
-            }
-            throw $exception;
-        }
+        });
     }
 
     public function moderateImageContribution(int $imageId, bool $approve): ?ImageContribution
     {
-        // UPDATE w CTE zmienia status tylko oczekującego zdjęcia, a zewnętrzny SELECT dołącza
-        // tytuł spotu i nazwę autora, więc jedno zapytanie zwraca kompletny model.
+        // UPDATE w CTE zmienia status tylko oczekującego zdjęcia, a SELECT dołącza tytuł spotu
+        // i nazwę autora, więc jedno zapytanie zwraca kompletny model.
         $statement = $this->database->prepare(
-            'WITH si AS (UPDATE spot_images SET status = :status WHERE id = :id AND status = \'pending\' '
+            'WITH updated AS (UPDATE spot_images SET status = :status WHERE id = :id AND status = \'pending\' '
             . 'RETURNING id, spot_id, image_path, status, contributor_user_id) '
-            . 'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' FROM si JOIN spots s ON s.id = si.spot_id '
-            . 'LEFT JOIN users u ON u.id = si.contributor_user_id'
+            . sprintf(self::IMAGE_CONTRIBUTION_SELECT, 'updated')
         );
         $statement->execute([
             'id' => $imageId,
@@ -420,9 +342,7 @@ final class SpotRepository implements SpotRepositoryInterface
     public function findOwnUnpublishedImages(int $spotId, int $userId): array
     {
         $statement = $this->database->prepare(
-            'SELECT ' . self::IMAGE_CONTRIBUTION_COLUMNS . ' FROM spot_images si '
-            . 'JOIN spots s ON s.id = si.spot_id LEFT JOIN users u ON u.id = si.contributor_user_id '
-            . 'WHERE si.spot_id = :spot_id AND si.contributor_user_id = :user_id AND si.status <> \'approved\' '
+            sprintf(self::IMAGE_CONTRIBUTION_SELECT, 'spot_images') . ' WHERE si.spot_id = :spot_id AND si.contributor_user_id = :user_id AND si.status <> \'approved\' '
             . 'ORDER BY si.created_at ASC, si.id ASC'
         );
         $statement->execute(['spot_id' => $spotId, 'user_id' => $userId]);
@@ -430,6 +350,7 @@ final class SpotRepository implements SpotRepositoryInterface
         return array_map(fn (array $row): ImageContribution => $this->mapRowToImageContribution($row), $statement->fetchAll());
     }
 
+    /** Własne zdjęcia użytkownika przy spocie: dodane do galerii (w każdym statusie) i zdjęcie główne jego spotu. */
     public function countOwnImages(int $spotId, int $userId): int
     {
         $statement = $this->database->prepare(
@@ -469,15 +390,7 @@ final class SpotRepository implements SpotRepositoryInterface
 
     public function deleteOwnCoverImage(int $spotId, int $userId): ?RemovedImage
     {
-        // RETURNING zwraca wartości po UPDATE (tu NULL), więc starą ścieżkę pliku bierzemy ze złączenia "old".
-        $statement = $this->database->prepare(
-            'UPDATE spots s SET image_path = NULL FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND user_id = :user_id AND image_path IS NOT NULL) old '
-            . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
-        );
-        $statement->execute(['spot_id' => $spotId, 'user_id' => $userId]);
-        $row = $statement->fetch();
-
-        return $row === false ? null : $this->mapRowToRemovedImage($row);
+        return $this->removeCoverImage($spotId, $userId);
     }
 
     /** @return array<int, string> */
@@ -495,23 +408,16 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @param array<int, string> $categories */
     public function updateCategory(int $spotId, array $categories): bool
     {
-        $this->database->beginTransaction();
-        try {
+        return $this->transaction(function () use ($spotId, $categories): bool {
             $statement = $this->database->prepare('SELECT id FROM spots WHERE id = :id FOR UPDATE');
             $statement->execute(['id' => $spotId]);
             if ($statement->fetchColumn() === false) {
-                $this->database->rollBack();
                 return false;
             }
-            if ($this->replaceSpotCategories($spotId, $categories)) {
-                $this->touchSpot($spotId);
-            }
-            $this->database->commit();
+            $this->saveCategories($spotId, $categories);
+
             return true;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) { $this->database->rollBack(); }
-            throw $exception;
-        }
+        });
     }
 
     public function updateLocation(int $spotId, float $latitude, float $longitude): bool
@@ -524,8 +430,7 @@ final class SpotRepository implements SpotRepositoryInterface
     /** @param array<int, string> $categories */
     public function updateMetadata(int $spotId, string $title, ?string $description, array $categories, float $latitude, float $longitude): bool
     {
-        $this->database->beginTransaction();
-        try {
+        return $this->transaction(function () use ($spotId, $title, $description, $categories, $latitude, $longitude): bool {
             $statement = $this->database->prepare(
                 'UPDATE spots SET title = :title, description = :description, latitude = :latitude, longitude = :longitude WHERE id = :id'
             );
@@ -537,63 +442,30 @@ final class SpotRepository implements SpotRepositoryInterface
                 'longitude' => $longitude,
             ]);
             if ($statement->rowCount() !== 1) {
-                $this->database->rollBack();
                 return false;
             }
-            if ($this->replaceSpotCategories($spotId, $categories)) {
-                $this->touchSpot($spotId);
-            }
-            $this->database->commit();
+            $this->saveCategories($spotId, $categories);
+
             return true;
-        } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) { $this->database->rollBack(); }
-            throw $exception;
-        }
+        });
     }
 
     public function deletePhotoForModeration(int $spotId, string $photoKey): ?RemovedImage
     {
         if ($photoKey === SpotImage::COVER_KEY) {
-            $statement = $this->database->prepare(
-                'UPDATE spots s SET image_path = NULL '
-                . 'FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
-                . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
-            );
-            $statement->execute(['spot_id' => $spotId]);
-        } else {
-            $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
-            if ($imageId === false || $imageId < 1) {
-                return null;
-            }
-            $statement = $this->database->prepare(
-                'DELETE FROM spot_images WHERE id = :image_id AND spot_id = :spot_id AND status = \'approved\' RETURNING spot_id, image_path, contributor_user_id AS author_id'
-            );
-            $statement->execute(['image_id' => $imageId, 'spot_id' => $spotId]);
+            return $this->removeCoverImage($spotId);
         }
+        $imageId = SpotImage::imageIdFromKey($photoKey);
+        if ($imageId === null) {
+            return null;
+        }
+        $statement = $this->database->prepare(
+            'DELETE FROM spot_images WHERE id = :image_id AND spot_id = :spot_id AND status = \'approved\' RETURNING spot_id, image_path, contributor_user_id AS author_id'
+        );
+        $statement->execute(['image_id' => $imageId, 'spot_id' => $spotId]);
         $row = $statement->fetch();
 
         return $row === false ? null : $this->mapRowToRemovedImage($row);
-    }
-
-    /** Delete an approved gallery photo or the cover photo; return its file path. */
-    public function deleteReportedPhoto(int $spotId, string $photoKey): ?string
-    {
-        if ($photoKey === 'cover') {
-            $statement = $this->database->prepare(
-                'UPDATE spots s SET image_path = NULL '
-                . 'FROM (SELECT id, image_path FROM spots WHERE id = :spot_id AND image_path IS NOT NULL) old '
-                . 'WHERE s.id = old.id RETURNING old.image_path'
-            );
-            $statement->execute(['spot_id' => $spotId]);
-            $path = $statement->fetchColumn();
-            return $path === false ? null : (string) $path;
-        }
-        $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
-        if ($imageId === false || $imageId < 1) { return null; }
-        $statement = $this->database->prepare('DELETE FROM spot_images WHERE id = :id AND spot_id = :spot_id AND status = \'approved\' RETURNING image_path');
-        $statement->execute(['id' => $imageId, 'spot_id' => $spotId]);
-        $path = $statement->fetchColumn();
-        return $path === false ? null : (string) $path;
     }
 
     public function delete(int $id): void
@@ -610,6 +482,48 @@ final class SpotRepository implements SpotRepositoryInterface
         return $statement->rowCount() === 1;
     }
 
+    /**
+     * Spoty z zapytania do widoku spot_overview (kolumny s.*).
+     *
+     * @param array<string, int|string> $parameters
+     * @return array<int, Spot>
+     */
+    private function findSpots(string $query, array $parameters = []): array
+    {
+        $statement = $this->database->prepare($query);
+        $statement->execute($parameters);
+
+        return array_map(fn (array $row): Spot => $this->mapRowToSpot($row), $statement->fetchAll());
+    }
+
+    /** Blokuje wiersz zatwierdzonego spotu do końca transakcji. false, gdy spot nie istnieje albo nie jest zatwierdzony. */
+    private function lockApprovedSpot(int $spotId): bool
+    {
+        $statement = $this->database->prepare("SELECT id FROM spots WHERE id = :spot_id AND status = 'approved' FOR UPDATE");
+        $statement->execute(['spot_id' => $spotId]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
+     * Usuwa zdjęcie główne spotu (spots.image_path = NULL); z $ownerId tylko ze spotu tego użytkownika.
+     * Treść zapytania jest stała: bez właściciela parametr any_owner wyłącza warunek autora.
+     * RETURNING zwraca wartości po UPDATE (tu NULL), więc starą ścieżkę pliku bierzemy ze złączenia "old".
+     */
+    private function removeCoverImage(int $spotId, ?int $ownerId = null): ?RemovedImage
+    {
+        $statement = $this->database->prepare(
+            'UPDATE spots s SET image_path = NULL '
+            . 'FROM (SELECT id, image_path, user_id FROM spots WHERE id = :spot_id '
+            . 'AND (CAST(:any_owner AS boolean) OR user_id = :user_id) AND image_path IS NOT NULL) old '
+            . 'WHERE s.id = old.id RETURNING old.id AS spot_id, old.image_path, old.user_id AS author_id'
+        );
+        $statement->execute(['spot_id' => $spotId, 'any_owner' => $ownerId === null ? 'true' : 'false', 'user_id' => $ownerId]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapRowToRemovedImage($row);
+    }
+
     /** @param array<string, mixed> $row Wiersz widoku spot_overview */
     private function mapRowToSpot(array $row): Spot
     {
@@ -623,7 +537,7 @@ final class SpotRepository implements SpotRepositoryInterface
             updatedAt: new DateTimeImmutable((string) $row['updated_at']),
             latitude: $row['latitude'] === null ? null : (float) $row['latitude'],
             longitude: $row['longitude'] === null ? null : (float) $row['longitude'],
-            categories: $this->decodeCategories($row['categories']),
+            categories: self::decodeStringList($row['categories']),
             imagePath: $row['image_path'] === null ? null : (string) $row['image_path'],
             previewImagePath: $row['preview_image_path'] === null ? null : (string) $row['preview_image_path'],
             userId: $row['user_id'] === null ? null : (int) $row['user_id'],
@@ -633,7 +547,7 @@ final class SpotRepository implements SpotRepositoryInterface
         );
     }
 
-    /** @param array<string, mixed> $row Kolumny z IMAGE_CONTRIBUTION_COLUMNS */
+    /** @param array<string, mixed> $row Kolumny wybierane przez IMAGE_CONTRIBUTION_SELECT. */
     private function mapRowToImageContribution(array $row): ImageContribution
     {
         return new ImageContribution(
@@ -655,6 +569,18 @@ final class SpotRepository implements SpotRepositoryInterface
             imagePath: (string) $row['image_path'],
             authorId: $row['author_id'] === null ? null : (int) $row['author_id'],
         );
+    }
+
+    /**
+     * Zapisuje kategorie spotu i, jeśli się zmieniły, nową datę modyfikacji spotu (touchSpot).
+     *
+     * @param array<int, string> $categories
+     */
+    private function saveCategories(int $spotId, array $categories): void
+    {
+        if ($this->replaceSpotCategories($spotId, $categories)) {
+            $this->touchSpot($spotId);
+        }
     }
 
     /**
@@ -694,17 +620,5 @@ final class SpotRepository implements SpotRepositoryInterface
     private function touchSpot(int $spotId): void
     {
         $this->database->prepare('UPDATE spots SET updated_at = CURRENT_TIMESTAMP WHERE id = :id')->execute(['id' => $spotId]);
-    }
-
-    /**
-     * Zamienia kolumnę categories z widoku spot_overview (tablica JSON) na tablicę nazw.
-     *
-     * @return array<int, string>
-     */
-    private function decodeCategories(mixed $categoriesJson): array
-    {
-        $decoded = is_string($categoriesJson) ? json_decode($categoriesJson, true) : null;
-
-        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
     }
 }

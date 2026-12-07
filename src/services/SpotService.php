@@ -49,7 +49,7 @@ final class SpotService
         $this->spots->saveAdditionalImages($spotId, array_slice($imagePaths, 1), $author->getId());
 
         if ($status === Spot::STATUS_PENDING) {
-            $this->notifications->notifyModeratorsAboutPendingSpot($spotId, $title);
+            $this->notifications->notifyModeratorsAboutPendingSpot($spotId, $title, $author->getId());
         }
 
         return $status === Spot::STATUS_APPROVED;
