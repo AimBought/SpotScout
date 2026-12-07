@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Report;
 use App\Model\Spot;
 use App\Model\SpotCategory;
 use App\Model\SpotImage;
@@ -21,10 +22,12 @@ use RuntimeException;
  */
 final class SpotController extends AppController
 {
-    private const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
-    private const REASON_REQUIRED = 'Podaj powód (od 1 do 1000 znaków).';
+    private const REASON_REQUIRED = 'Podaj powód (od 1 do ' . self::REASON_MAX_LENGTH . ' znaków).';
     private const OWN_PHOTOS_ONLY = 'Możesz usuwać tylko własne zdjęcia.';
+    private const LOCATION_ERROR = 'Wskaż prawidłową lokalizację na mapie.';
+    private const TITLE_MAX_LENGTH = 150;
     private const DESCRIPTION_MAX_LENGTH = 2000;
+    private const REPORT_DESCRIPTION_MAX_LENGTH = 2000;
 
     public function __construct(
         private readonly SpotRepositoryInterface $spots,
@@ -68,9 +71,9 @@ final class SpotController extends AppController
         $errors = [];
 
         if ($this->isPost()) {
-            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) {
+            if (!$this->hasValidCsrfToken()) {
                 http_response_code(403);
-                $errors['_form'] = 'Nieprawidłowy token bezpieczeństwa. Odśwież formularz.';
+                $errors['_form'] = self::CSRF_ERROR;
             }
             $form = $this->readSpotForm();
             $errors = [...$errors, ...$form['errors']];
@@ -94,6 +97,7 @@ final class SpotController extends AppController
             'pageTitle' => 'Add New Spot | SpotScout',
             'categories' => SpotCategory::values(),
             'errors' => $errors,
+            'titleMaxLength' => self::TITLE_MAX_LENGTH,
             'descriptionMaxLength' => self::DESCRIPTION_MAX_LENGTH,
             // Po błędzie walidacji formularz wraca z wpisanymi wartościami (poza plikami, których przeglądarka nie odtwarza).
             'submitted' => $form ?? null,
@@ -103,18 +107,20 @@ final class SpotController extends AppController
     public function details(int $id): void
     {
         $viewer = $this->currentUser();
-        $spot = $this->spots->find($id);
         // Spot oczekujący na moderację widzi tylko autor i moderacja. Dla innych taki spot „nie istnieje”.
-        if ($spot === null || !$this->canView($spot, $viewer)) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
+        $spot = $this->findViewableSpot($id, $viewer);
+        $ownImageCount = $viewer === null ? 0 : $this->spots->countOwnImages($id, $viewer->getId());
 
         $this->render('spot-details', [
             'pageTitle' => $spot->getTitle() . ' | SpotScout',
             'spot' => $spot,
             'images' => $this->spots->findGalleryImages($spot),
             'ownUnpublishedImages' => $viewer === null ? [] : $this->spots->findOwnUnpublishedImages($id, $viewer->getId()),
-            'ownImageCount' => $viewer === null ? 0 : $this->spots->countOwnImages($id, $viewer->getId()),
+            'ownImageCount' => $ownImageCount,
+            'ownImageLimit' => SpotImage::MAX_OWN_IMAGES_PER_SPOT,
+            'remainingOwnImageSlots' => max(0, SpotImage::MAX_OWN_IMAGES_PER_SPOT - $ownImageCount),
+            'reportTypes' => Report::TYPES,
+            'reportDescriptionMaxLength' => self::REPORT_DESCRIPTION_MAX_LENGTH,
             'currentUserId' => $viewer?->getId(),
             'currentUserIsStaff' => $viewer?->isStaff() ?? false,
             'currentUserIsAdmin' => $viewer?->isAdmin() ?? false,
@@ -131,8 +137,8 @@ final class SpotController extends AppController
     {
         $user = $this->requireLogin();
         // Identyfikator spotu przychodzi jako query parametr (?id=) przy GET albo pole spot_id przy POST.
-        $spotId = filter_var($this->isPost() ? ($_POST['spot_id'] ?? null) : ($_GET['id'] ?? null), FILTER_VALIDATE_INT);
-        if ($spotId === false || $spotId < 1) { $this->abort(400, 'Brak lub nieprawidłowy identyfikator spotu (parametr id).'); }
+        $spotId = self::positiveInt($this->isPost() ? ($_POST['spot_id'] ?? null) : ($_GET['id'] ?? null))
+            ?? $this->abort(400, 'Brak lub nieprawidłowy identyfikator spotu (parametr id).');
         $spot = $this->spots->find($spotId) ?? $this->abort(404, self::SPOT_NOT_FOUND);
 
         $userId = $user->getId();
@@ -152,10 +158,10 @@ final class SpotController extends AppController
         $moderationReasonRequired = $isPrivileged && !$isOwner;
         if ($this->isPost()) {
             if (!$canEditMetadata) { $this->abort(403, 'Możesz edytować tylko własne spoty.'); }
-            if (!$this->isCsrfTokenValid($this->submittedCsrfToken())) { http_response_code(403); $errors['_form'] = 'Nieprawidłowy token bezpieczeństwa.'; }
-            $moderationReason = trim(is_string($_POST['moderation_reason'] ?? null) ? $_POST['moderation_reason'] : '');
-            if ($moderationReasonRequired && ($moderationReason === '' || mb_strlen($moderationReason) > 1000)) {
-                $errors['moderation_reason'] = 'Podaj powód zmian (maksymalnie 1000 znaków).';
+            if (!$this->hasValidCsrfToken()) { http_response_code(403); $errors['_form'] = self::CSRF_ERROR; }
+            $moderationReason = $this->postString('moderation_reason');
+            if ($moderationReasonRequired && !self::isValidReason($moderationReason)) {
+                $errors['moderation_reason'] = 'Podaj powód zmian (maksymalnie ' . self::REASON_MAX_LENGTH . ' znaków).';
             }
             $form = $this->readSpotForm();
             $errors = [...$errors, ...$form['errors']];
@@ -181,6 +187,7 @@ final class SpotController extends AppController
             'currentUserIsStaff' => $user->isStaff(),
             'currentUserId' => $userId,
             'errors' => $errors,
+            'titleMaxLength' => self::TITLE_MAX_LENGTH,
             'descriptionMaxLength' => self::DESCRIPTION_MAX_LENGTH,
         ]);
     }
@@ -189,9 +196,9 @@ final class SpotController extends AppController
     {
         $user = $this->requireLogin();
         $this->requireCsrfToken();
-        $spotId = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
-        $photoKey = is_string($_POST['photo_key'] ?? null) ? $_POST['photo_key'] : '';
-        if ($spotId === false || $spotId < 1 || !preg_match('/^(cover|[1-9][0-9]*)$/', $photoKey)) { $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.'); }
+        $spotId = self::positiveInt($_POST['spot_id'] ?? null);
+        $photoKey = $this->postString('photo_key');
+        if ($spotId === null || !SpotImage::isValidPhotoKey($photoKey)) { $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.'); }
         $spot = $this->spots->find($spotId);
         $photo = $spot === null ? null : $this->findGalleryImage($spot, $photoKey);
         if ($spot === null || $photo === null) { $this->abort(404, 'Nie znaleziono zdjęcia.'); }
@@ -199,12 +206,11 @@ final class SpotController extends AppController
         $isSpotOwner = $spot->isOwnedBy($user->getId());
         if (!$user->isStaff() && !$isSpotOwner && $photo->getContributorUserId() !== $user->getId()) { $this->abort(403, self::OWN_PHOTOS_ONLY); }
         $moderationReasonRequired = $user->isStaff() && !$isSpotOwner;
-        $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
-        if ($moderationReasonRequired && ($reason === '' || mb_strlen($reason) > 1000)) { $this->abort(400, self::REASON_REQUIRED); }
-        if (!$this->spotService->deletePhoto($spot, $photoKey, $user, $moderationReasonRequired ? $reason : '')) { $this->abort(409); }
+        $reason = $moderationReasonRequired ? $this->requireReason('reason', self::REASON_REQUIRED) : '';
+        if (!$this->spotService->deletePhoto($spot, $photoKey, $user, $reason)) { $this->abort(409); }
 
         $detailPath = '/spot/details/' . $spotId;
-        if (($_POST['return_to'] ?? null) === $detailPath) {
+        if ($this->postString('return_to') === $detailPath) {
             $this->redirect($detailPath);
         }
         $this->redirect($user->isStaff() || $isSpotOwner ? '/spot/edit?id=' . $spotId : $detailPath);
@@ -214,32 +220,25 @@ final class SpotController extends AppController
     {
         $user = $this->requireRole(User::ROLE_USER);
         $this->requireCsrfToken();
-        $id = filter_var($_POST['spot_id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1) { $this->abort(400, 'Nieprawidłowy identyfikator spotu.'); }
-        $spot = $this->spots->find($id);
-        if ($spot === null || !$spot->isApproved()) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
-        $type = is_string($_POST['report_type'] ?? null) ? $_POST['report_type'] : '';
-        $description = trim(is_string($_POST['description'] ?? null) ? $_POST['description'] : '');
-        if (!in_array($type, ['category', 'location', 'photo', 'delete'], true) || $description === '' || mb_strlen($description) > 2000) {
-            $this->abort(400, 'Wybierz typ zgłoszenia i opisz problem (od 1 do 2000 znaków).');
+        $id = $this->requirePostId('spot_id', 'Nieprawidłowy identyfikator spotu.');
+        $spot = $this->findApprovedSpot($id);
+        $type = $this->postString('report_type');
+        $description = $this->postString('description');
+        if (!Report::isValidType($type) || $description === '' || mb_strlen($description) > self::REPORT_DESCRIPTION_MAX_LENGTH) {
+            $this->abort(400, 'Wybierz typ zgłoszenia i opisz problem (od 1 do ' . self::REPORT_DESCRIPTION_MAX_LENGTH . ' znaków).');
         }
         $proposedLatitude = null;
         $proposedLongitude = null;
         $proposedPhotoKeys = [];
         if ($type === 'location') {
-            $latitude = filter_var($_POST['proposed_latitude'] ?? null, FILTER_VALIDATE_FLOAT);
-            $longitude = filter_var($_POST['proposed_longitude'] ?? null, FILTER_VALIDATE_FLOAT);
-            if ($latitude === false || $longitude === false || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
-                $this->abort(400, 'Wskaż prawidłową lokalizację na mapie.');
+            $proposedLatitude = $this->postFloat('proposed_latitude');
+            $proposedLongitude = $this->postFloat('proposed_longitude');
+            if (!self::areValidCoordinates($proposedLatitude, $proposedLongitude)) {
+                $this->abort(400, self::LOCATION_ERROR);
             }
-            $proposedLatitude = $latitude;
-            $proposedLongitude = $longitude;
         }
         if ($type === 'photo') {
-            $submittedPhotoKeys = $_POST['photo_keys'] ?? [];
-            $proposedPhotoKeys = is_array($submittedPhotoKeys) ? array_values(array_unique(array_filter($submittedPhotoKeys, 'is_string'))) : [];
+            $proposedPhotoKeys = $this->postStringList('photo_keys');
             $availablePhotoKeys = array_map(
                 static fn (SpotImage $image): string => $image->getPhotoKey(),
                 $this->spots->findGalleryImages($spot),
@@ -257,11 +256,7 @@ final class SpotController extends AppController
     {
         $user = $this->requireLogin();
         $this->requireCsrfToken();
-
-        $spot = $this->spots->find($id);
-        if ($spot === null || !$spot->isApproved()) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
+        $spot = $this->findApprovedSpot($id);
 
         try {
             $imagePaths = $this->images->storeSpotImages($_FILES['images'] ?? null);
@@ -330,10 +325,7 @@ final class SpotController extends AppController
         }
 
         // Cudzy spot usuwa się (albo zgłasza do usunięcia) tylko z podaniem powodu dla autora.
-        $reason = trim(is_string($_POST['reason'] ?? null) ? $_POST['reason'] : '');
-        if (!$isOwner && ($reason === '' || mb_strlen($reason) > 1000)) {
-            $this->abort(400, self::REASON_REQUIRED);
-        }
+        $reason = $isOwner ? '' : $this->requireReason('reason', self::REASON_REQUIRED);
 
         if (!$isOwner && !$user->isAdmin()) {
             $this->spotService->requestDeletion($spot, $user, $reason);
@@ -352,10 +344,7 @@ final class SpotController extends AppController
         $user = $this->requireLogin();
         $this->requireCsrfToken();
         // Spotu, którego użytkownik nie może zobaczyć (np. cudzego oczekującego), nie da się też zapisać.
-        $spot = $this->spots->find($id);
-        if ($spot === null || !$this->canView($spot, $user)) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
+        $this->findViewableSpot($id, $user);
 
         $bookmarked = $this->spots->toggleBookmark($user->getId(), $id);
         if (self::wantsJson()) {
@@ -370,10 +359,7 @@ final class SpotController extends AppController
         $user = $this->requireLogin();
         $this->requireCsrfToken();
 
-        $spot = $this->spots->find($id);
-        if ($spot === null || !$this->canView($spot, $user)) {
-            $this->abort(404, self::SPOT_NOT_FOUND);
-        }
+        $spot = $this->findViewableSpot($id, $user);
         if (!$spot->isApproved()) {
             if (!self::wantsJson()) {
                 $this->redirect('/spot/details/' . $id);
@@ -389,11 +375,39 @@ final class SpotController extends AppController
         $this->redirect($this->returnPath(['/explore', '/spot/details/' . $id]));
     }
 
+    /** Spot, który użytkownik może zobaczyć (canView), albo 404. */
+    private function findViewableSpot(int $id, ?User $viewer): Spot
+    {
+        $spot = $this->spots->find($id);
+        if ($spot === null || !$this->canView($spot, $viewer)) {
+            $this->abort(404, self::SPOT_NOT_FOUND);
+        }
+
+        return $spot;
+    }
+
+    /** Zatwierdzony spot (zgłoszenia i nowe zdjęcia przyjmuje tylko opublikowany spot) albo 404. */
+    private function findApprovedSpot(int $id): Spot
+    {
+        $spot = $this->spots->find($id);
+        if ($spot === null || !$spot->isApproved()) {
+            $this->abort(404, self::SPOT_NOT_FOUND);
+        }
+
+        return $spot;
+    }
+
     /** Zatwierdzony spot widzi każdy, oczekujący lub odrzucony tylko autor i moderacja. */
     private function canView(Spot $spot, ?User $viewer): bool
     {
         return $spot->isApproved()
             || ($viewer !== null && ($spot->isOwnedBy($viewer->getId()) || $viewer->isStaff()));
+    }
+
+    /** Czy podano obie współrzędne w zakresie: szerokość od -90 do 90, długość od -180 do 180. */
+    private static function areValidCoordinates(?float $latitude, ?float $longitude): bool
+    {
+        return $latitude !== null && $longitude !== null && abs($latitude) <= 90 && abs($longitude) <= 180;
     }
 
     /** Opublikowane zdjęcie spotu o podanym kluczu ('cover' albo identyfikator) albo null. */
@@ -415,30 +429,27 @@ final class SpotController extends AppController
      */
     private function readSpotForm(): array
     {
-        $title = trim(is_string($_POST['title'] ?? null) ? $_POST['title'] : '');
+        $title = $this->postString('title');
         // Przeglądarka liczy koniec linii w polu tekstowym jako 1 znak, ale wysyła go jako \r\n.
         // Ujednolicenie do \n sprawia, że limit długości działa tak samo po obu stronach.
-        $description = str_replace(["\r\n", "\r"], "\n", trim(is_string($_POST['description'] ?? null) ? $_POST['description'] : ''));
-        $submittedCategories = $_POST['categories'] ?? [];
-        $categories = is_array($submittedCategories) ? array_values(array_unique(array_filter($submittedCategories, 'is_string'))) : [];
-        $latitude = filter_var($_POST['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
-        $longitude = filter_var($_POST['longitude'] ?? null, FILTER_VALIDATE_FLOAT);
-        $latitude = $latitude === false ? null : $latitude;
-        $longitude = $longitude === false ? null : $longitude;
+        $description = str_replace(["\r\n", "\r"], "\n", $this->postString('description'));
+        $categories = $this->postStringList('categories');
+        $latitude = $this->postFloat('latitude');
+        $longitude = $this->postFloat('longitude');
 
         // Klucze odpowiadają polom formularza, żeby widok mógł pokazać błąd przy właściwym polu.
         $errors = [];
-        if ($title === '' || mb_strlen($title) > 150) {
-            $errors['title'] = 'Podaj nazwę spotu (od 1 do 150 znaków).';
+        if ($title === '' || mb_strlen($title) > self::TITLE_MAX_LENGTH) {
+            $errors['title'] = 'Podaj nazwę spotu (od 1 do ' . self::TITLE_MAX_LENGTH . ' znaków).';
         }
         if (mb_strlen($description) > self::DESCRIPTION_MAX_LENGTH) {
             $errors['description'] = 'Opis może mieć maksymalnie ' . self::DESCRIPTION_MAX_LENGTH . ' znaków.';
         }
-        if ($categories === [] || array_diff($categories, SpotCategory::values()) !== []) {
-            $errors['categories'] = 'Wybierz co najmniej jedną prawidłową kategorię.';
+        if (!SpotCategory::isValidSelection($categories)) {
+            $errors['categories'] = SpotCategory::SELECTION_ERROR;
         }
-        if ($latitude === null || $longitude === null || abs($latitude) > 90 || abs($longitude) > 180) {
-            $errors['location'] = 'Wskaż prawidłową lokalizację na mapie.';
+        if (!self::areValidCoordinates($latitude, $longitude)) {
+            $errors['location'] = self::LOCATION_ERROR;
         }
 
         return [
@@ -458,8 +469,8 @@ final class SpotController extends AppController
      */
     private function returnPath(array $allowedPaths): string
     {
-        $requested = $_POST['return_to'] ?? '';
+        $requested = $this->postString('return_to');
 
-        return is_string($requested) && in_array($requested, $allowedPaths, true) ? $requested : '/explore';
+        return in_array($requested, $allowedPaths, true) ? $requested : '/explore';
     }
 }

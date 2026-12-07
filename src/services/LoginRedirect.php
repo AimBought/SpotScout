@@ -15,31 +15,17 @@ final class LoginRedirect
     /** Strona po zalogowaniu, gdy nie ma (poprawnego) adresu powrotu. */
     public const DEFAULT_TARGET = '/explore';
 
-    private const MAX_LENGTH = 2000;
-
     /** Strony, na które powrót nie ma sensu: strona dla gości albo pętla logowania. */
     private const EXCLUDED_PATHS = ['/', '/login', '/logout', '/register'];
 
-    /** Czy wartość jest bezpieczną ścieżką lokalną, na którą można wrócić po zalogowaniu. */
+    /** Czy wartość jest bezpieczną ścieżką lokalną (LocalPath), na którą można wrócić po zalogowaniu. */
     public static function isSafe(mixed $candidate): bool
     {
-        if (!is_string($candidate) || $candidate === '' || strlen($candidate) > self::MAX_LENGTH) {
+        if (!LocalPath::isSafe($candidate)) {
             return false;
         }
 
-        // Jeden ukośnik na początku. „//host” to adres innej strony, „\” przeglądarki traktują jak „/”,
-        // a znaki sterujące (np. nowa linia) mogłyby rozbić nagłówek Location.
-        if ($candidate[0] !== '/' || str_starts_with($candidate, '//') || str_contains($candidate, '\\')
-            || preg_match('/[\x00-\x1F\x7F]/', $candidate) === 1) {
-            return false;
-        }
-
-        $parts = parse_url($candidate);
-        if ($parts === false || isset($parts['scheme']) || isset($parts['host'])) {
-            return false;
-        }
-
-        $path = strtolower(rtrim($parts['path'] ?? '', '/'));
+        $path = strtolower(rtrim(LocalPath::pathOf($candidate), '/'));
 
         return !in_array($path === '' ? '/' : $path, self::EXCLUDED_PATHS, true);
     }

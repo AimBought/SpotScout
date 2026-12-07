@@ -30,6 +30,8 @@ final class SecurityController extends AppController
     /** bcrypt bierze pod uwagę tylko pierwsze 72 bajty hasła, więc dłuższego nie przyjmujemy przy rejestracji. */
     private const MAX_PASSWORD_BYTES = 72;
 
+    private const USERNAME_TAKEN = 'Ta nazwa użytkownika jest już zajęta.';
+
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly Authenticator $authenticator,
@@ -65,14 +67,13 @@ final class SecurityController extends AppController
         $status = null;
 
         if ($this->isPost()) {
-            $token = $this->submittedCsrfToken();
-            $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
-            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            $email = $this->postString('email');
+            $password = $this->postPassword('password');
             $ipAddress = $this->clientIpAddress();
 
-            if (!$this->isCsrfTokenValid($token)) {
+            if (!$this->hasValidCsrfToken()) {
                 $status = 403;
-                $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
+                $errors['_form'] = self::CSRF_ERROR;
             } elseif (mb_strlen($email) > self::MAX_IDENTIFIER_LENGTH || mb_strlen($password) > self::MAX_LOGIN_PASSWORD_LENGTH) {
                 $status = 400;
                 $errors['_form'] = 'Nazwa użytkownika lub e-mail może mieć najwyżej 255 znaków, a hasło 4096 znaków.';
@@ -136,15 +137,14 @@ final class SecurityController extends AppController
         $csrfError = false;
 
         if ($this->isPost()) {
-            $token = $this->submittedCsrfToken();
-            $name = trim(is_string($_POST['username'] ?? null) ? $_POST['username'] : '');
-            $email = trim(is_string($_POST['email'] ?? null) ? $_POST['email'] : '');
-            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-            $passwordRepeat = is_string($_POST['password_repeat'] ?? null) ? $_POST['password_repeat'] : '';
+            $name = $this->postString('username');
+            $email = $this->postString('email');
+            $password = $this->postPassword('password');
+            $passwordRepeat = $this->postPassword('password_repeat');
 
-            if (!$this->isCsrfTokenValid($token)) {
+            if (!$this->hasValidCsrfToken()) {
                 $csrfError = true;
-                $errors['_form'] = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. Spróbuj ponownie.';
+                $errors['_form'] = self::CSRF_ERROR;
             } else {
                 // Długości liczone w znakach (mb_strlen), tak jak atrybuty maxlength/minlength w formularzu.
                 // Poprawność UTF-8 sprawdził wcześniej RequestGuard.
@@ -170,7 +170,7 @@ final class SecurityController extends AppController
                 }
 
                 if ($errors === [] && $this->users->isNameTaken($name)) {
-                    $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
+                    $errors['username'] = self::USERNAME_TAKEN;
                 }
 
                 if ($errors === []) {
@@ -186,7 +186,7 @@ final class SecurityController extends AppController
                         $this->redirect('/login?registered=1&mail=' . $mailStatus);
                     } catch (UsernameTakenException) {
                         // Ktoś zajął nazwę między sprawdzeniem a zapisem.
-                        $errors['username'] = 'Ta nazwa użytkownika jest już zajęta.';
+                        $errors['username'] = self::USERNAME_TAKEN;
                     }
                 }
             }
@@ -225,6 +225,14 @@ final class SecurityController extends AppController
 
             return 'failed';
         }
+    }
+
+    /** Hasło z formularza bez przycinania: spacje na początku i na końcu są częścią hasła. */
+    private function postPassword(string $field): string
+    {
+        $value = $_POST[$field] ?? null;
+
+        return is_string($value) ? $value : '';
     }
 
     /**

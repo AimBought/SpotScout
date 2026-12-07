@@ -15,6 +15,26 @@ final readonly class SpotImage implements JsonSerializable
     /** Klucz zdjęcia głównego w formularzach i zgłoszeniach. */
     public const COVER_KEY = 'cover';
 
+    /** Ile własnych zdjęć (zdjęcie główne autora i dodane do galerii) może mieć jeden użytkownik przy jednym spocie. */
+    public const MAX_OWN_IMAGES_PER_SPOT = 5;
+
+    /** Czy tekst jest kluczem zdjęcia: 'cover' albo dodatni identyfikator zdjęcia z galerii (bez zer na początku). */
+    public static function isValidPhotoKey(string $photoKey): bool
+    {
+        return $photoKey === self::COVER_KEY || self::imageIdFromKey($photoKey) !== null;
+    }
+
+    /** Identyfikator zdjęcia z galerii zapisany w kluczu albo null dla zdjęcia głównego i nieprawidłowego klucza. */
+    public static function imageIdFromKey(string $photoKey): ?int
+    {
+        if (preg_match('/^[1-9][0-9]*$/', $photoKey) !== 1) {
+            return null;
+        }
+        $imageId = filter_var($photoKey, FILTER_VALIDATE_INT);
+
+        return $imageId === false ? null : $imageId;
+    }
+
     /** @param int|null $imageId Identyfikator z tabeli spot_images; null oznacza zdjęcie główne */
     public function __construct(
         private string $path,

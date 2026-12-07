@@ -26,10 +26,23 @@ enum SpotCategory: string
     case Street = 'Street';
     case Rural = 'Rural';
 
+    /** Komunikat, gdy wybór kategorii nie spełnia isValidSelection() (formularz spotu i rozpatrzenie zgłoszenia). */
+    public const SELECTION_ERROR = 'Wybierz co najmniej jedną prawidłową kategorię.';
+
     /** @return array<int, string> */
     public static function values(): array
     {
         return array_column(self::cases(), 'value');
+    }
+
+    /**
+     * Czy wybrano co najmniej jedną kategorię i wszystkie są z tej listy.
+     *
+     * @param array<int, string> $names
+     */
+    public static function isValidSelection(array $names): bool
+    {
+        return $names !== [] && array_diff($names, self::values()) === [];
     }
 
     /** Zwraca kategorię dla jej zapisu w adresie URL, np. 'nature' → Nature, albo null dla nieznanej. */
