@@ -73,6 +73,8 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 7. **Bezpieczeństwo.**
    - `/admin` otwarty jako `ola` zwraca 403, a `/spot/details/0` zwraca 400.
    - Po wylogowaniu przycisk Wstecz nie pokazuje chronionej strony.
+   - Adres `http://localhost:8080` przekierowuje na `https://localhost:8443`.
+   - Po pięciu błędnych hasłach logowanie na to konto z tego samego adresu jest blokowane na 15 minut (429), a log PHP ma wpis o każdej próbie. Pełna lista zabezpieczeń: [Security Bingo](#security-bingo).
 8. **Baza danych.** Widok `spot_overview`, wyzwalacz `spots_set_updated_at` i transakcje pokazuje [Pokaz podczas demo](#pokaz-podczas-demo): log zapytań przy Explore, konsola SQL i edycja spotu. Akcje kluczy obcych (`CASCADE`, `SET NULL`, `RESTRICT`) pokazuje [pokaz w sekcji Akcje na referencjach](#pokaz-akcji-na-referencjach).
 
 ## Tech stack
@@ -314,7 +316,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
 | Argumenty nazwane | [mapRowToSpot()](src/repositories/SpotRepository.php#L614) | Czytelne tworzenie obiektu z wieloma polami |
-| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L52) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L68) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/services/SpotService.php#L127) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/controllers/AppController.php#L37) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
 | Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L5), [AppController](src/controllers/AppController.php#L158) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
@@ -335,7 +337,7 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
-| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/services/MailService.php#L56), [ImageUploadService](src/services/ImageUploadService.php#L89)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
+| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/services/MailService.php#L73), [ImageUploadService](src/services/ImageUploadService.php#L89)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
 
 Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji: `@getimagesize()` dla uszkodzonego obrazu i `@fsockopen()` dla niedostępnego serwera SMTP. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
 
@@ -350,7 +352,7 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 | `finfo`, `getimagesize()` | [upload](src/services/ImageUploadService.php#L122) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
-| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L118), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
+| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/controllers/SecurityController.php#L149), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
 | `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [dane dla JavaScriptu](public/views/explore.html.php#L50) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
 | `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
 
@@ -483,8 +485,8 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 
 | Formularz | Reguły w przeglądarce | Odpowiednik na serwerze |
 |---|---|---|
-| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło ≥ 8 znaków; zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L98) |
-| Logowanie | login i hasło niepuste | [SecurityController::login()](src/controllers/SecurityController.php#L40) (dane sprawdza tylko serwer) |
+| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło od 8 znaków do 72 bajtów (`TextEncoder`); zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/controllers/SecurityController.php#L129) |
+| Logowanie | login i hasło niepuste; `maxlength` 255 i 4096 | [SecurityController::login()](src/controllers/SecurityController.php#L54) (dane sprawdza tylko serwer) |
 | Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/controllers/SpotController.php#L416), [ImageUploadService](src/services/ImageUploadService.php#L109) |
 | Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/controllers/SpotController.php#L130) |
 | Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/controllers/SpotController.php#L213) |
@@ -500,7 +502,7 @@ Upvote, zakładki i powiadomienia komunikują się z serwerem bez przeładowania
 
 ### Pamięć podręczna przeglądarki
 
-Moduły importują inne pliki bez parametru wersji (`?v=…`). Dlatego nginx wysyła dla plików `.js` i `.css` nagłówek `Cache-Control: no-cache` ([nginx.conf](docker/nginx/nginx.conf)). Przeglądarka przy każdym wczytaniu sprawdza, czy plik się zmienił (odpowiedź `304`, gdy nie), więc po zmianie kodu nie zostaje stara wersja modułu. W istniejącym środowisku nową konfigurację włącza `docker compose up -d --build server` (usługa z nginx nazywa się `server`).
+Moduły importują inne pliki bez parametru wersji (`?v=…`). Dlatego nginx wysyła dla plików `.js` i `.css` nagłówek `Cache-Control: no-cache` ([spotscout-app.conf](docker/nginx/snippets/spotscout-app.conf)). Przeglądarka przy każdym wczytaniu sprawdza, czy plik się zmienił (odpowiedź `304`, gdy nie), więc po zmianie kodu nie zostaje stara wersja modułu. W istniejącym środowisku nową konfigurację włącza `docker compose up -d --build server` (usługa z nginx nazywa się `server`).
 
 ### Weryfikacja
 
@@ -545,7 +547,7 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 | 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
 | 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
 | 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
-| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L37)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L46)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
 | brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
 | brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
 | 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
@@ -580,9 +582,9 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 Przykłady do sprawdzenia (ciasteczko sesji z przeglądarki, token CSRF z formularza na stronie):
 
 ```bash
-curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread           # 401 jako JSON bez sesji
-curl -i -H "Accept: application/json" -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/spot/bookmark/4
-curl -i -H "Accept: application/json" -b "spotscout_session=…" -d "_csrf_token=zly" http://localhost:8080/spot/upvote/4  # 403 jako JSON
+curl -ik -H "Accept: application/json" https://localhost:8443/notifications/unread           # 401 jako JSON bez sesji
+curl -ik -H "Accept: application/json" -b "__Host-spotscout_session=…" -d "_csrf_token=…" https://localhost:8443/spot/bookmark/4
+curl -ik -H "Accept: application/json" -b "__Host-spotscout_session=…" -d "_csrf_token=zly" https://localhost:8443/spot/upvote/4  # 403 jako JSON
 ```
 
 ### Weryfikacja Fetch API
@@ -905,17 +907,13 @@ Audyt (opis niżej) znalazł też problemy w obu motywach:
 
 ### Content Security Policy
 
-Aplikacja nie wysyła jeszcze nagłówka `Content-Security-Policy`. Gdy go dodamy, skrypt z `<head>` trzeba będzie dopuścić skrótem SHA-256 zamiast `'unsafe-inline'`:
+Aplikacja wysyła nagłówek `Content-Security-Policy` (pełna lista dyrektyw w sekcji [Nagłówki bezpieczeństwa i Content-Security-Policy](#nagłówki-bezpieczeństwa-i-content-security-policy)). Skrypt motywu z `<head>` jest dopuszczony atrybutem `nonce`, a nie przez `'unsafe-inline'`:
 
-```
-Content-Security-Policy: script-src 'self' https://unpkg.com 'sha256-Ze1ngHMXx3DZ7VQHWr7utHbrc4p1H7S51EqQQoQ9gaQ='
+```html
+<script nonce="QLu1hZ7demR/RYrGQtX5jw==">
 ```
 
-Skrót liczy się z dokładnej treści skryptu, łącznie z wcięciami i końcami linii. Powyższy dotyczy pliku z repozytorium (końce linii LF), czyli np. wdrożenia na Linuksie. Na Windowsie z `core.autocrlf=true` plik ma końce CRLF i skrót wynosi `sha256-Lx7xVEPAylZGwMccxzv9dXA0Ldakd05VUwoTv1pVuPU=`. Po każdej zmianie skryptu skrót trzeba policzyć ponownie, z działającej strony (Git Bash albo Linux):
-
-```bash
-curl -s http://localhost:8080/login | docker compose exec -T php php -r 'preg_match("#<script>(.*?)</script>#s", stream_get_contents(STDIN), $m); echo "sha256-", base64_encode(hash("sha256", $m[1], true)), PHP_EOL;'
-```
+Nonce to losowa wartość, nowa przy każdym żądaniu, ta sama w nagłówku i w atrybucie skryptu ([ContentSecurityPolicy](src/ContentSecurityPolicy.php)). W przeciwieństwie do skrótu SHA-256 nie zależy od treści skryptu, więc działa tak samo przy końcach linii LF (Linux) i CRLF (Windows z `core.autocrlf=true`) i nie trzeba go przeliczać po zmianie skryptu.
 
 ### Weryfikacja motywu
 
@@ -1294,7 +1292,7 @@ Aplikacja nie wyświetla jeszcze daty zmiany. Wartość jest w bazie i w modelu 
 | [addImageContribution()](src/repositories/SpotRepository.php#L300) | `SELECT … FOR UPDATE`, liczenie zdjęć, `INSERT INTO spot_images` | Dwa równoczesne żądania przekroczyłyby limit 5 własnych zdjęć |
 | [ReportRepository::create()](src/repositories/ReportRepository.php#L19) | `INSERT INTO reports`, `INSERT INTO report_photos` | Zgłoszenie zdjęcia bez wskazanych zdjęć |
 | [UserRepository::promoteFirstAdminByEmail()](src/repositories/UserRepository.php#L62) | `LOCK TABLE users`, liczenie administratorów, `UPDATE users` | Dwa równoczesne wywołania utworzyłyby dwóch „pierwszych” administratorów |
-| [UserRepository::changeRoleAsAdmin()](src/repositories/UserRepository.php#L159) | `SELECT … FOR UPDATE` obu kont, `UPDATE users` | Dwóch administratorów odbierających sobie nawzajem role zostawiłoby system bez administratora |
+| [UserRepository::changeRoleAsAdmin()](src/repositories/UserRepository.php#L167) | `SELECT … FOR UPDATE` obu kont, `UPDATE users` | Dwóch administratorów odbierających sobie nawzajem role zostawiłoby system bez administratora |
 
 Każda metoda ma ten sam schemat: `beginTransaction()`, zapytania, `commit()`, a przy wyjątku `rollBack()` i ponowne zgłoszenie wyjątku.
 
@@ -1376,7 +1374,7 @@ Testy uruchomiono na świeżych środowiskach Docker:
 
 ## Akcje na referencjach
 
-Baza ma 14 kluczy obcych. Każdy ma wybrane zachowanie przy usuwaniu wiersza, na który wskazuje (`ON DELETE`), i przy zmianie jego klucza (`ON UPDATE`). Zapytania aplikacji łączą powiązane tabele przez `JOIN`.
+Baza ma 14 kluczy obcych. Każdy ma wybrane zachowanie przy usuwaniu wiersza, na który wskazuje (`ON DELETE`), i przy zmianie jego klucza (`ON UPDATE`). Zapytania aplikacji łączą powiązane tabele przez `JOIN`. Tabela `login_attempts` celowo nie ma klucza obcego (opis w [Limicie prób logowania i dzienniku](#limit-prób-logowania-i-dziennik)).
 
 ### Reguła wyboru akcji
 
@@ -1600,7 +1598,15 @@ erDiagram
         bigint report_id FK
         bigint spot_image_id FK "NULL = zdjęcie główne spotu"
     }
+    login_attempts {
+        bigint id PK
+        varchar(255) identifier "wpisany e-mail albo nazwa, małymi literami"
+        inet ip_address
+        timestamptz attempted_at
+    }
 ```
+
+Tabela `login_attempts` (nieudane próby logowania, [limit prób](#limit-prób-logowania-i-dziennik)) celowo nie ma relacji: zapisuje wpisany identyfikator, a nie konto, więc działa tak samo dla nieistniejących kont.
 
 **Jak czytać diagram:**
 - `PK` to klucz główny, `FK` klucz obcy, `UK` wartość unikalna.
@@ -1628,7 +1634,7 @@ Wszystkie 14 kluczy obcych z akcjami `ON DELETE` i `ON UPDATE`, regułą ich wyb
 
 ### Model danych i normalizacja
 
-Schemat ma 10 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dlaczego jest osobną tabelą.
+Schemat ma 11 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dlaczego jest osobną tabelą.
 
 | Tabela | Co przechowuje | Relacje i uzasadnienie |
 |---|---|---|
@@ -1641,6 +1647,7 @@ Schemat ma 10 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dl
 | `reports` | zgłoszenia błędów w spocie | N:1 do spotu i zgłaszającego; proponowana lokalizacja to jedna para wartości, więc jest w kolumnach |
 | `report_photos` | zdjęcia wskazane w zgłoszeniu | N:1 do zgłoszenia i zdjęcia; lista o zmiennej długości jest osobną tabelą, a nie kolumną |
 | `notifications` | powiadomienia | N:1 do odbiorcy |
+| `login_attempts` | nieudane próby logowania z ostatniej doby | Bez relacji: identyfikator nie musi należeć do konta. Osobna tabela, bo licznik prób dotyczy pary identyfikator i adres IP, a nie użytkownika |
 
 **Postaci normalne:**
 - **1NF.** Każda kolumna przechowuje jedną wartość. Listy, czyli kategorie spotu i zdjęcia wskazane w zgłoszeniu, są osobnymi tabelami. Wcześniejsze kolumny z listami, `spots.category` i `reports.proposed_photo_keys`, usunęły migracje 17 i 21.
@@ -1706,6 +1713,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 | 404 | Brak trasy albo zasobu | `GET /spot/details/999999`, `GET /spot/details/abc`, `GET /explore/category/xyz` |
 | 405 | Ścieżka istnieje tylko dla innej metody (odpowiedź zawiera nagłówek `Allow`) | `GET /logout` → `Allow: POST` |
 | 409 | Konflikt: dane zmieniły się w trakcie operacji | Równoczesna edycja i usunięcie tego samego spotu |
+| 429 | Zbyt wiele nieudanych prób logowania (odpowiedź zawiera nagłówek `Retry-After`) | Szósta próba `POST /login` po pięciu błędnych hasłach |
 
 Żądania `HEAD` są obsługiwane przez trasy GET.
 
@@ -1751,13 +1759,13 @@ Wszystkie trasy POST wymagają poprawnego tokenu CSRF.
 ### Przykłady do sprawdzenia
 
 ```bash
-curl -i http://localhost:8080/spot/details/1            # 200: id przekazane do SpotController::details(int $id)
-curl -i http://localhost:8080/spot/details/0            # 400: id musi być liczbą ≥ 1
-curl -i http://localhost:8080/spot/details/abc          # 404: adres nie pasuje do wzorca \d+
-curl -i http://localhost:8080/spot/details/999999       # 404: spotu nie ma w bazie
-curl -i http://localhost:8080/logout                    # 405 i nagłówek Allow: POST
-curl -i http://localhost:8080/explore/category/nature   # 302 do /explore?categories[]=Nature
-curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread  # 401 jako JSON
+curl -ik https://localhost:8443/spot/details/1            # 200: id przekazane do SpotController::details(int $id)
+curl -ik https://localhost:8443/spot/details/0            # 400: id musi być liczbą ≥ 1
+curl -ik https://localhost:8443/spot/details/abc          # 404: adres nie pasuje do wzorca \d+
+curl -ik https://localhost:8443/spot/details/999999       # 404: spotu nie ma w bazie
+curl -ik https://localhost:8443/logout                    # 405 i nagłówek Allow: POST
+curl -ik https://localhost:8443/explore/category/nature   # 302 do /explore?categories[]=Nature
+curl -ik -H "Accept: application/json" https://localhost:8443/notifications/unread  # 401 jako JSON
 ```
 
 ## Uruchomienie przez Docker
@@ -1766,7 +1774,7 @@ curl -i -H "Accept: application/json" http://localhost:8080/notifications/unread
 
 - Docker z wtyczką Compose v2 (polecenie `docker compose`): Docker Desktop na Windows i macOS albo Docker Engine na Linuksie.
 - Git.
-- Wolne porty `8080`, `5433`, `8025` i `5050`. Każdy z nich można zmienić w `.env` (patrz [Zmienne środowiskowe](#zmienne-środowiskowe)).
+- Wolne porty `8080`, `8443`, `5433`, `8025` i `5050`. Każdy z nich można zmienić w `.env` (patrz [Zmienne środowiskowe](#zmienne-środowiskowe)).
 
 ### Szybki start
 
@@ -1783,18 +1791,20 @@ Pierwsze uruchomienie buduje obrazy i tworzy bazę, co może potrwać kilka minu
 
 | Co | Adres |
 |---|---|
-| Aplikacja | http://localhost:8080 |
+| Aplikacja | https://localhost:8443 (adres http://localhost:8080 przekierowuje na HTTPS) |
 | Mailpit (podgląd wysłanych e-maili) | http://localhost:8025 |
 | pgAdmin | http://localhost:5050 |
 | PostgreSQL z hosta (np. DBeaver) | `localhost:5433` |
 
 Baza startuje z danymi demonstracyjnymi. Zaloguj się na jedno z [kont demo](#konta-demonstracyjne), np. `ola` z hasłem `Demo1234!`.
 
+Przy pierwszym wejściu przeglądarka ostrzeże o certyfikacie, bo jest to certyfikat self-signed utworzony lokalnie przy pierwszym starcie kontenera. W Chrome i Edge wybierz „Zaawansowane”, potem „Przejdź do localhost”. W Firefoksie wybierz „Zaawansowane”, potem „Akceptuję ryzyko”. Wyjątek zostaje zapamiętany, bo certyfikat leży w wolumenie `tls-certs` i nie zmienia się przy kolejnych startach. Jak użyć zaufanego certyfikatu bez ostrzeżenia, opisuje [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym).
+
 ### Usługi i porty
 
 | Usługa | Obraz | Port hosta → kontenera | Rola |
 |---|---|---|---|
-| `server` | `nginx:1.31.10-alpine3.24` ([docker/nginx](docker/nginx)) | `8080 → 80` | Serwer HTTP. Wydaje pliki statyczne z `public/`, a żądania PHP przekazuje do `php:9000` |
+| `server` | `nginx:1.31.10-alpine3.24` ([docker/nginx](docker/nginx)) | `8443 → 443` (HTTPS), `8080 → 80` (przekierowanie na HTTPS) | Serwer HTTPS. Wydaje pliki statyczne z `public/`, a żądania PHP przekazuje do `php:9000` |
 | `php` | `php:8.3.37-fpm-alpine3.24` ([docker/php](docker/php)) | brak (port `9000` tylko w sieci Dockera) | Aplikacja (PHP-FPM, `pdo_pgsql`, Composer) |
 | `db` | `postgres:16.16-alpine3.24` ([docker/db](docker/db)) | `5433 → 5432` | Baza danych PostgreSQL |
 | `mailpit` | `axllent/mailpit:v1.34.0` | `8025 → 8025` (SMTP `1025` tylko w sieci Dockera) | Testowy serwer SMTP ze skrzynką WWW |
@@ -1804,7 +1814,7 @@ Wszystkie usługi należą do sieci `pg-network` i łączą się po nazwach usł
 
 ```mermaid
 flowchart LR
-    browser([Przeglądarka]) -->|"localhost:8080"| server
+    browser([Przeglądarka]) -->|"https://localhost:8443"| server
     subgraph pg-network
         server["server<br/>nginx"] -->|"php:9000 (FastCGI)"| php["php<br/>PHP-FPM 8.3"]
         php -->|"db:5432"| db[("db<br/>PostgreSQL 16")]
@@ -1822,6 +1832,7 @@ Kod aplikacji jest podmontowany z katalogu projektu (`.:/app`), więc zmiany w p
 | `pg-data` | `db:/var/lib/postgresql/data` | Dane PostgreSQL |
 | `uploads` | `php:/app/public/uploads` (zapis), `server:/app/public/uploads` (odczyt) | Zdjęcia spotów (`spots/`) i awatary (`avatars/`) |
 | `php-vendor` | `php:/app/vendor` | Autoloader Composera wygenerowany podczas budowania obrazu |
+| `tls-certs` | `server:/etc/nginx/certs` | Certyfikat HTTPS i jego klucz, utworzone przy pierwszym starcie (nie ma ich w repozytorium) |
 
 Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/avatars` i ustawia ich właściciela na `www-data`. Dzięki temu upload działa także na Linuksie, gdzie podmontowane pliki projektu należą do użytkownika hosta.
 
@@ -1832,7 +1843,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `24-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), a 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach));
+- migracje `01-…` – `25-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach), a 25 dodaje tabelę [limitu prób logowania](#limit-prób-logowania-i-dziennik));
 - `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
@@ -1840,15 +1851,15 @@ Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć baz�
 Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql 25-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
 
 Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
 
-Pojedynczą migrację uruchomisz tak (przykład dla migracji 24):
+Pojedynczą migrację uruchomisz tak (przykład dla migracji 25):
 
 ```bash
-docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/24-report-reference-actions.sql'
+docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/25-login-attempts.sql'
 ```
 
 Migracja 19 sprawdza przed zmianą, czy w bazie nie ma nazw użytkowników różniących się tylko wielkością liter. Jeśli są, zatrzymuje się z komunikatem i zapytaniem, które je wyświetla.
@@ -1873,7 +1884,9 @@ docker compose down                                    # zatrzymanie (dane zosta
 
 ### Rozwiązywanie problemów
 
-- **`port is already allocated`.** Port jest zajęty przez inny program. Zmień `APP_PORT`, `POSTGRES_PORT`, `MAILPIT_PORT` lub `PGADMIN_PORT` w `.env` i uruchom ponownie `docker compose up -d`.
+- **`port is already allocated`.** Port jest zajęty przez inny program. Zmień `APP_PORT`, `APP_HTTPS_PORT`, `POSTGRES_PORT`, `MAILPIT_PORT` lub `PGADMIN_PORT` w `.env` i uruchom ponownie `docker compose up -d`.
+- **Przeglądarka ostrzega o certyfikacie.** To oczekiwane przy certyfikacie self-signed. Zaakceptuj wyjątek albo użyj zaufanego certyfikatu (patrz [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym)).
+- **Po aktualizacji projektu `http://localhost:8080` nie przekierowuje na HTTPS.** Konfiguracja nginx jest w obrazie, więc trzeba go przebudować: `docker compose up --build -d`.
 - **Zmiany w `composer.json` nie działają.** Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer dump-autoload`.
 - **pgAdmin nie odpowiada zaraz po starcie.** Przy pierwszym uruchomieniu inicjalizuje się 1–2 minuty, mimo że kontener ma już stan `running`.
 - **Kontener pgAdmin kończy pracę z błędem `does not appear to be a valid email address`.** Ustaw w `PGADMIN_DEFAULT_EMAIL` zwykły adres, np. `admin@example.com`.
@@ -1885,7 +1898,12 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 
 | Zmienna | Domyślnie | Usługa | Opis |
 |---|---|---|---|
-| `APP_PORT` | `8080` | `server` | Port hosta, pod którym działa aplikacja |
+| `APP_PORT` | `8080` | `server` | Port hosta dla HTTP (przekierowanie na HTTPS) |
+| `APP_HTTPS_PORT` | `8443` | `server` | Port hosta, pod którym działa aplikacja przez HTTPS. Trafia też do adresu przekierowania |
+| `APP_FORCE_HTTPS` | `true` | `server` | `true`: HTTP przekierowuje na HTTPS. `false`: HTTP też obsługuje aplikację (np. testy automatyczne) |
+| `LOGIN_MAX_FAILURES_PER_ACCOUNT` | `5` | `php` | Nieudane logowania na parę konto i adres IP, po których logowanie jest blokowane (patrz [Limit prób logowania i dziennik](#limit-prób-logowania-i-dziennik)) |
+| `LOGIN_MAX_FAILURES_PER_IP` | `20` | `php` | Nieudane logowania z jednego adresu IP (na różne konta), po których logowanie jest blokowane |
+| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | `php` | Okno liczenia nieudanych prób i czas blokady w minutach |
 | `POSTGRES_PORT` | `5433` | `db` | Port hosta do połączeń z bazą spoza Dockera |
 | `POSTGRES_HOST` | `db` | `php` | Nazwa usługi bazy w sieci Dockera |
 | `POSTGRES_INTERNAL_PORT` | `5432` | `php` | Port bazy w sieci Dockera |
@@ -1902,7 +1920,7 @@ Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tyl
 
 ## Import bazy i dane demonstracyjne
 
-[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–24 (tabele, widok, funkcje i wyzwalacze). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
+[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–25 (tabele, widok, funkcje i wyzwalacze). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
 
 ### Import do pustej bazy
 
@@ -1961,8 +1979,8 @@ bash bin/check-database-export.sh
 OK    migracje i demo-data.sql wykonane na pustej bazie
 OK    import database-export.sql do pustej bazy (bez błędów)
 OK    sekcja danych eksportu jest identyczna z database/demo-data.sql
-OK    schemat eksportu jest identyczny ze schematem z migracji (150 elementów)
-OK    dane eksportu są identyczne z danymi z migracji (categories 15, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
+OK    schemat eksportu jest identyczny ze schematem z migracji (161 elementów)
+OK    dane eksportu są identyczne z danymi z migracji (categories 15, login_attempts 0, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
 OK    adresy e-mail tylko w domenach przykładowych (4 adresy)
 OK    brak kluczy, tokenów i jawnych haseł (w tabeli users są tylko hashe hasła demo)
 WYNIK: eksport jest aktualny i bezpieczny
@@ -2016,16 +2034,16 @@ sequenceDiagram
 |---|---|---|
 | Dane z bazy | Zapytanie parametryzowane po e-mailu albo nazwie, `LOWER()` po obu stronach. Do logowania pobierany jest tylko identyfikator i hash | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L26) |
 | Hasło bez tekstu jawnego | Przy rejestracji `password_hash()` (bcrypt z solą), przy logowaniu `password_verify()`. Hash jest w osobnym obiekcie `UserCredentials`, więc nie trafia do widoków ani do sesji. `#[\SensitiveParameter]` ukrywa hasło w śladach stosu | [Authenticator](src/services/Authenticator.php#L29), [UserCredentials](src/models/UserCredentials.php#L25) |
-| Bezpieczny komunikat | „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” ze statusem 401, bez względu na to, czy konto istnieje. Wpisany e-mail lub nazwa wraca do pola, hasło nie | [SecurityController::login()](src/controllers/SecurityController.php#L40) |
+| Bezpieczny komunikat | „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” ze statusem 401, bez względu na to, czy konto istnieje. Wpisany e-mail lub nazwa wraca do pola, hasło nie | [SecurityController::login()](src/controllers/SecurityController.php#L54) |
 | Ten sam czas odpowiedzi | Dla nieznanego konta `password_hash()` o tym samym koszcie co sprawdzenie hasła, więc po czasie nie da się poznać, czy konto istnieje | [Authenticator::authenticate()](src/services/Authenticator.php#L29) |
 | Aktualne hashe | `password_needs_rehash()` po udanym logowaniu. Gdy PHP zmieni domyślny algorytm albo koszt (np. PHP 8.4 podnosi koszt bcrypt z 10 do 12), hash zapisze się ponownie | [UserCredentials::needsRehash()](src/models/UserCredentials.php#L29) |
 | CSRF | Token w formularzu porównywany przez `hash_equals()`. Zły albo brakujący token daje 403 | [UserSession::isCsrfTokenValid()](src/services/UserSession.php) |
 | Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/services/UserSession.php#L54), [login()](src/services/UserSession.php#L95) |
-| Ciasteczko i czas sesji | `spotscout_session` (przez HTTPS `__Host-spotscout_session`) z `HttpOnly`, `SameSite=Lax`, `Secure` przy HTTPS. Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/services/UserSession.php#L54) |
+| Ciasteczko i czas sesji | `__Host-spotscout_session` z `HttpOnly`, `SameSite=Lax` i `Secure` (aplikacja działa przez HTTPS). Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/services/UserSession.php#L54) |
 | Odtworzenie tożsamości | W sesji jest tylko identyfikator użytkownika. Dane i rola są wczytywane z bazy przy każdym żądaniu, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa. Strony chronione mają `Cache-Control: no-store` | [UserSession](src/services/UserSession.php), [AppController::requireLogin()](src/controllers/AppController.php) |
 | Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/services/UserSession.php#L108) |
-
-Blokady po wielu nieudanych próbach (limitu prób logowania) jeszcze nie ma. Wymaga osobnej tabeli w bazie, więc zostanie dodana razem z pozostałymi zabezpieczeniami aplikacji.
+| Limit prób i dziennik | Po 5 nieudanych próbach dla pary konto i adres IP albo 20 z jednego adresu IP logowanie jest blokowane na 15 minut (429 z `Retry-After`). Każda nieudana i zablokowana próba trafia do logu PHP bez hasła (szczegóły w [Limicie prób logowania i dzienniku](#limit-prób-logowania-i-dziennik)) | [LoginThrottle](src/services/LoginThrottle.php) |
+| Długość danych | Identyfikator do 255 znaków, hasło do 4096 znaków. Dłuższe dane dają 400 bez sprawdzania hasła | [SecurityController::login()](src/controllers/SecurityController.php#L76) |
 
 ### Przekierowanie po zalogowaniu
 
@@ -2098,10 +2116,10 @@ W pliku sesji (na serwerze) są tylko: `user_id`, `logged_in_at`, `last_activity
 
 | Ustawienie | Wartość | Po co |
 |---|---|---|
-| Nazwa | `spotscout_session`, a przez HTTPS `__Host-spotscout_session` | Domyślne `PHPSESSID` zdradza technologię. Prefiks `__Host-` sprawia, że przeglądarka przyjmie ciasteczko tylko z `Secure`, `Path=/` i bez `Domain`, więc nie da się go podłożyć z innej subdomeny ani przez HTTP |
+| Nazwa | `__Host-spotscout_session` (HTTPS); `spotscout_session` tylko przy HTTP bez przekierowania (`APP_FORCE_HTTPS=false`, np. testy) | Domyślne `PHPSESSID` zdradza technologię. Prefiks `__Host-` sprawia, że przeglądarka przyjmie ciasteczko tylko z `Secure`, `Path=/` i bez `Domain`, więc nie da się go podłożyć z innej subdomeny ani przez HTTP |
 | `HttpOnly` | tak | JavaScript (np. wstrzyknięty skrypt) nie odczyta identyfikatora sesji |
 | `SameSite` | `Lax` | Ciasteczko nie jest wysyłane przy żądaniach POST i Fetch wysyłanych z innych witryn, tylko przy zwykłym przejściu linkiem (GET). Tokeny CSRF dodatkowo chronią formularze |
-| `Secure` | przy HTTPS | Identyfikator nie przejdzie niezaszyfrowanym połączeniem. Lokalnie aplikacja działa przez HTTP, więc tam flagi nie ma |
+| `Secure` | tak (przez HTTPS) | Identyfikator nie przejdzie niezaszyfrowanym połączeniem. Aplikacja domyślnie działa przez HTTPS, a HTTP przekierowuje (patrz [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym)) |
 | `Path` / `Domain` | `/` / brak | Ciasteczko dla całej aplikacji, tylko dla tego hosta |
 | Czas życia ciasteczka | 0 (sesyjne) | Znika po zamknięciu przeglądarki |
 | `session.use_strict_mode` | 1 | PHP odrzuca identyfikator, którego sam nie utworzył (ochrona przed narzuceniem sesji) |
@@ -2157,7 +2175,7 @@ Wylogowanie kończy sesję na serwerze i w przeglądarce. Ani przycisk Wstecz, a
 
 ### Co się dzieje po kliknięciu „Wyloguj”
 
-Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem CSRF. Obsługują to [SecurityController::logout()](src/controllers/SecurityController.php#L180) i [UserSession::logout()](src/services/UserSession.php#L108).
+Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem CSRF. Obsługują to [SecurityController::logout()](src/controllers/SecurityController.php#L248) i [UserSession::logout()](src/services/UserSession.php#L108).
 
 | Co | Jak | Efekt |
 |---|---|---|
@@ -2196,13 +2214,13 @@ Poprawione przy tym kryterium: w dwóch pierwszych sytuacjach użytkownik, któr
 
 W przeglądarce: zaloguj się, otwórz profil, a potem szczegóły dowolnego spotu. Kliknij „Wyloguj” i dwa razy Wstecz. Szczegóły spotu wyświetlą się bez menu konta, a profil pokaże 401.
 
-Przez curl, z wartością ciasteczka `spotscout_session` i polem `_csrf_token` skopiowanymi z przeglądarki po zalogowaniu:
+Przez curl (`-k` akceptuje lokalny certyfikat self-signed), z wartością ciasteczka `__Host-spotscout_session` i polem `_csrf_token` skopiowanymi z przeglądarki po zalogowaniu:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/profile   # 200
-curl -s -D - -o /dev/null -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/logout \
+curl -ks -o /dev/null -w "%{http_code}\n" -b "__Host-spotscout_session=…" https://localhost:8443/profile   # 200
+curl -ks -D - -o /dev/null -b "__Host-spotscout_session=…" -d "_csrf_token=…" https://localhost:8443/logout \
   | grep -iE "^(location|set-cookie|clear-site-data)"                                                 # przekierowanie, wygaszone ciasteczko
-curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/profile   # 401
+curl -ks -o /dev/null -w "%{http_code}\n" -b "__Host-spotscout_session=…" https://localhost:8443/profile   # 401
 ```
 
 ### Weryfikacja wylogowania
@@ -2265,7 +2283,7 @@ Pełna lista operacji jest w [Funkcjach według ról](#funkcje-według-ról) i w
 - **Rejestracja** zawsze tworzy konto z rolą `user`. Pole `role` dopisane do formularza jest ignorowane.
 - **Panel administratora.** Administrator zmienia role w zakładce „Użytkownicy” (`POST /admin/role`). Po zapisie widzi komunikat, np. „Zmieniono rolę użytkownika marek na: Moderator.”
 - **Własna rola.** Administrator nie może zmienić własnej roli. W jego wierszu nie ma formularza, a ręczne wywołanie trasy kończy się kodem 403 i komunikatem „Nie możesz zmienić własnej roli. Może to zrobić inny administrator.” Dzięki temu jedyny administrator nie odbierze sobie dostępu do panelu.
-- **Zmiana w transakcji.** [changeRoleAsAdmin()](src/repositories/UserRepository.php#L159) blokuje wiersze obu kont (`SELECT … FOR UPDATE`) i jeszcze raz sprawdza w bazie, czy osoba zmieniająca rolę nadal jest administratorem. Wiersze są blokowane zawsze w kolejności `id`, więc dwie transakcje nie zakleszczą się. Gdy dwóch administratorów odbiera sobie role w tej samej chwili, druga zmiana czeka na pierwszą i dostaje 403. W bazie zawsze zostaje co najmniej jeden administrator.
+- **Zmiana w transakcji.** [changeRoleAsAdmin()](src/repositories/UserRepository.php#L167) blokuje wiersze obu kont (`SELECT … FOR UPDATE`) i jeszcze raz sprawdza w bazie, czy osoba zmieniająca rolę nadal jest administratorem. Wiersze są blokowane zawsze w kolejności `id`, więc dwie transakcje nie zakleszczą się. Gdy dwóch administratorów odbiera sobie role w tej samej chwili, druga zmiana czeka na pierwszą i dostaje 403. W bazie zawsze zostaje co najmniej jeden administrator.
 - **Błędne dane:** nieznana rola daje 400 z listą dozwolonych ról, nieistniejące konto 404, a brak tokenu CSRF 403.
 
 ### Prezentacja ról na osobnych kontach
@@ -2278,7 +2296,7 @@ Wszystkie konta mają hasło `Demo1234!` (patrz [Konta demonstracyjne](#konta-de
 | Przycisk w profilu | brak | Moderator Panel | Admin Panel |
 | `/moderator` | 403 | ✓ kolejka moderacji | 403 (ma własny panel z tymi samymi zakładkami) |
 | `/admin` | 403 | 403 | ✓ użytkownicy i role |
-| Cudzy spot, np. [Przędzalnia przy Księżym Młynie](http://localhost:8080/spot/details/2) (autor: `marek`) | „Zgłoś Spot” | „Oznacz spot do usunięcia” (wniosek do administratora) | „Usuń spot” z powodem |
+| Cudzy spot, np. [Przędzalnia przy Księżym Młynie](https://localhost:8443/spot/details/2) (autor: `marek`) | „Zgłoś Spot” | „Oznacz spot do usunięcia” (wniosek do administratora) | „Usuń spot” z powodem |
 | Zgłoszenia eskalowane do usunięcia spotu | brak | brak | sekcja „Eskalowane do administratora” |
 
 Zmiana roli na żywo:
@@ -2374,11 +2392,11 @@ Poprawione przy tym kryterium: usunięcie cudzego zdjęcia (`POST /spot/image/de
 
 ```bash
 # Gość: 401
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/admin
+curl -ks -o /dev/null -w "%{http_code}\n" https://localhost:8443/admin
 # Użytkownik (ciasteczko sesji ze strony po zalogowaniu jako ola): 403
-curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" http://localhost:8080/admin
-curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" -d "_csrf_token=…" -d user_id=3 -d role=admin http://localhost:8080/admin/role
-curl -s -o /dev/null -w "%{http_code}\n" -b "spotscout_session=…" -d "_csrf_token=…" http://localhost:8080/spot/delete/2
+curl -ks -o /dev/null -w "%{http_code}\n" -b "__Host-spotscout_session=…" https://localhost:8443/admin
+curl -ks -o /dev/null -w "%{http_code}\n" -b "__Host-spotscout_session=…" -d "_csrf_token=…" -d user_id=3 -d role=admin https://localhost:8443/admin/role
+curl -ks -o /dev/null -w "%{http_code}\n" -b "__Host-spotscout_session=…" -d "_csrf_token=…" https://localhost:8443/spot/delete/2
 ```
 
 ### Weryfikacja uprawnień
@@ -2396,13 +2414,153 @@ Test macierzy uprawnień wywołuje ręcznie każdą trasę z `public/index.php` 
 
 Testy regresyjne na świeżych środowiskach: 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (57), sesji (38) i dostępności (37), 0 błędów.
 
+## Security Bingo
+
+Wszystkie 25 pól karty Security Bingo jest zaznaczonych. Kolumna „Sprawdzenie” opisuje, co zweryfikował automatyczny test na działającej aplikacji (sekcja [Weryfikacja Security Bingo](#weryfikacja-security-bingo)).
+
+| Pole | Zabezpieczenie | Jak jest zrealizowane | Dowód w kodzie | Sprawdzenie |
+|---|---|---|---|---|
+| A1 | Ochrona przed SQL injection | Każde zapytanie z danymi użytkownika to `prepare()` z parametrami `:nazwa`. `ATTR_EMULATE_PREPARES => false`, więc wartości idą do bazy osobno od treści zapytania | [UserRepository::findCredentialsByEmailOrName()](src/repositories/UserRepository.php#L26), [Database](src/Database.php#L25) | Logowanie z `' OR '1'='1' --` daje 401. Wyszukiwanie `'; DROP TABLE users; --` nie zmienia bazy. Nazwa z apostrofem zapisuje się dosłownie. W `src/` żadne zapytanie nie dokleja zmiennej |
+| B1 | Nie zdradzam, czy e-mail istnieje | Wspólny komunikat „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” (401) i ten sam czas odpowiedzi dla nieznanego konta | [SecurityController::login()](src/controllers/SecurityController.php#L54), [Authenticator::authenticate()](src/services/Authenticator.php#L29) | Nieznane konto i złe hasło: ten sam komunikat i status |
+| C1 | Walidacja formatu e-maila po stronie serwera | `filter_var(…, FILTER_VALIDATE_EMAIL)` i limit 100 znaków przy rejestracji | [SecurityController::register()](src/controllers/SecurityController.php#L129) | `zly@` daje 400 z komunikatem przy polu |
+| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L69) | `new UserRepository(` występuje w kodzie dokładnie raz |
+| E1 | Logowanie i rejestracja tylko przez HTTPS | nginx z certyfikatem na porcie 443. HTTP odpowiada 301 na ten sam adres przez HTTPS, zanim żądanie trafi do PHP | [default.conf.template](docker/nginx/default.conf.template#L21), [docker-compose.yaml](docker-compose.yaml) | `GET` i `POST /login` oraz `GET /register` przez HTTP: 301 na HTTPS bez przetwarzania danych. Certyfikat dla `localhost` i `127.0.0.1` |
+| A2 | Login i rejestracja przyjmują dane tylko przez POST | Router rejestruje dla `/login` i `/register` tylko GET (formularz) i POST (obsługa). Inna metoda daje 405 z nagłówkiem `Allow` | [public/index.php](public/index.php), [Routing](src/Routing.php#L80) | `PUT /login`: 405, `Allow: GET, POST, HEAD`. `DELETE /register`: 405 |
+| B2 | Token CSRF w formularzu logowania | Ukryte pole `_csrf_token` porównywane przez `hash_equals()` | [UserSession::isCsrfTokenValid()](src/services/UserSession.php#L136), [login.html.php](public/views/login.html.php) | `POST /login` bez tokenu: 403 |
+| C2 | Token CSRF w formularzu rejestracji | Jak w B2 | [SecurityController::register()](src/controllers/SecurityController.php#L129) | `POST /register` bez tokenu: 403 |
+| D2 | Ograniczam długość wejścia | Logowanie: identyfikator do 255 znaków, hasło do 4096. Rejestracja: nazwa i e-mail do 100 znaków, hasło do 72 bajtów (limit bcrypt). Te same limity w `maxlength` i walidacji JS | [SecurityController](src/controllers/SecurityController.php#L76), [register.js](public/js/register.js) | Za długi identyfikator, hasło, nazwa i e-mail dają 400. 37 × „ą” (74 bajty) jest odrzucone, 72 bajty przechodzą |
+| E2 | Hasła jako hash (bcrypt) | `password_hash($password, PASSWORD_DEFAULT)` i `password_verify()`, przeliczenie hasha po zmianie ustawień PHP | [Authenticator::hashPassword()](src/services/Authenticator.php#L51), [UserCredentials](src/models/UserCredentials.php#L23) | Każdy hash w bazie zaczyna się od `$2y$` i ma 60 znaków |
+| A3 | Hasła nigdy w logach | `#[\SensitiveParameter]` na parametrach z hasłem, `zend.exception_ignore_args = On`, `ErrorHandler` loguje tylko komunikat, plik i linię. Dziennik logowań zapisuje identyfikator i IP, nigdy hasło | [ErrorHandler::describe()](src/ErrorHandler.php#L55), [docker/php/Dockerfile](docker/php/Dockerfile) | Hasło użyte w nieudanym logowaniu i w rejestracji nie występuje w logu PHP ani w tabeli `login_attempts` |
+| B3 | Nowy identyfikator sesji po logowaniu | `session_regenerate_id(true)` i tryb ścisły sesji (`session.use_strict_mode`) | [UserSession::login()](src/services/UserSession.php#L98) | Po zalogowaniu inny identyfikator. Stary nie daje dostępu (401) |
+| C3 | Ciasteczko sesji z `HttpOnly` | `session_set_cookie_params(['httponly' => true, …])` | [UserSession::start()](src/services/UserSession.php#L65) | Nagłówek `Set-Cookie` ma `HttpOnly` |
+| D3 | Ciasteczko sesji z `Secure` | Przez HTTPS `secure => true` i prefiks `__Host-`, z którym przeglądarka przyjmie ciasteczko tylko z `Secure` | [UserSession::start()](src/services/UserSession.php#L65) | `__Host-spotscout_session=…; path=/; secure; HttpOnly; SameSite=Lax` |
+| E3 | Ciasteczko z `SameSite` | `SameSite=Lax`: ciasteczko nie idzie z formularzy i Fetch z innych witryn. `Strict` wylogowywałby przy wejściu z linku na innej stronie, a formularze chronią tokeny CSRF | [UserSession::start()](src/services/UserSession.php#L65) | `SameSite=Lax`, bez `Domain`, `Path=/` |
+| A4 | Limit prób logowania | 5 nieudanych prób na parę konto i IP albo 20 z jednego IP w 15 minut. Potem 429 z `Retry-After`, bez sprawdzania hasła | [LoginThrottle](src/services/LoginThrottle.php#L33), [migracja 25](database/25-login-attempts.sql) | Szósta próba (nawet z dobrym hasłem): 429 i `Retry-After` ≈ 900 s. Inne konto działa. Sukces zeruje licznik. Limit IP. Stare próby nie blokują |
+| B4 | Walidacja złożoności hasła | Co najmniej 8 znaków, najwyżej 72 bajty | [SecurityController::register()](src/controllers/SecurityController.php#L129) | 7 znaków daje 400 z komunikatem |
+| C4 | Sprawdzenie, czy e-mail jest już w bazie | Unikalny indeks `LOWER(email)`. Zajęty adres daje tę samą odpowiedź co rejestracja, a właściciel adresu dostaje e-mail o próbie (opis niżej) | [SecurityController::register()](src/controllers/SecurityController.php#L182), [MailService::sendAccountExistsEmail()](src/services/MailService.php#L36) | Ten sam status, `Location` i treść. Konto nie powstaje. E-mail do właściciela w Mailpit. Mediana czasu zajęty/nowy: 0,87 i 1,31 w dwóch przebiegach (po 4 próby, w granicach szumu) |
+| D4 | Escapowanie danych w widokach (XSS) | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` w każdym widoku, `textContent` w JavaScripcie. Do tego Content-Security-Policy z nonce | [spot-card.html.php](public/views/partials/spot-card.html.php), [site-header.js](public/js/site-header.js#L48), [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33) | Nazwa `<script>alert("xss")</script>` wyświetla się jako tekst. Żadna z 17 stron nie zgłasza naruszeń CSP, a wstrzyknięty skrypt jest blokowany |
+| E4 | Brak stack trace w produkcji | `display_errors = Off`, `ErrorHandler` pokazuje stronę 500, szczegóły trafiają do logu. `expose_php = Off` i `server_tokens off` ukrywają wersje | [docker/php/Dockerfile](docker/php/Dockerfile), [ErrorHandler](src/ErrorHandler.php#L24) | Strona 404 bez śladu stosu i ścieżek. Brak `X-Powered-By`, nagłówek `Server: nginx` bez wersji |
+| A5 | Sensowne kody HTTP | 400, 401, 403, 404, 405, 409, 429 (tabela kodów w sekcji [Routing / endpointy](#routing--endpointy)) | [AppController](src/controllers/AppController.php#L81) | Każdy kod sprawdzony na prawdziwej trasie |
+| B5 | Hasło nie trafia do widoków | Po błędzie formularz zwraca nazwę i e-mail, nigdy hasło. Hash jest tylko w `UserCredentials` używanym przy logowaniu | [SecurityController](src/controllers/SecurityController.php#L54) | Hasło z nieudanego logowania i rejestracji nie występuje w odpowiedzi |
+| C5 | Z bazy tylko minimalne dane o użytkowniku | Logowanie pobiera `id` i `password_hash`, pozostałe zapytania pobierają konto bez hasha. Nigdzie nie ma `SELECT *` | [UserRepository::findById()](src/repositories/UserRepository.php#L44) | `password_hash` pobiera tylko zapytanie logowania |
+| D5 | Poprawne wylogowanie | Czyszczenie danych sesji, wygaszenie ciasteczka, `session_destroy()` (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/services/UserSession.php#L108) | Po wylogowaniu stary identyfikator daje 401 |
+| E5 | Log nieudanych logowań (bez haseł) | Wpis w logu PHP przy każdej nieudanej i zablokowanej próbie: identyfikator w cudzysłowie (znaki sterujące zakodowane) i adres IP | [LoginThrottle::recordFailure()](src/services/LoginThrottle.php#L49) | Wpisy obecne, bez hasła. Znak nowej linii w identyfikatorze nie tworzy fałszywego wpisu |
+
+### HTTPS w środowisku lokalnym
+
+- **Przekierowanie.** `http://localhost:8080` odpowiada `301` na `https://localhost:8443` z tą samą ścieżką. Port HTTPS po stronie hosta pochodzi z `APP_HTTPS_PORT`, bo nginx w kontenerze go nie zna.
+- **Certyfikat.** Przy pierwszym starcie kontenera `server` skrypt [05-spotscout-self-signed-cert.sh](docker/nginx/05-spotscout-self-signed-cert.sh) tworzy certyfikat self-signed dla `localhost` i `127.0.0.1` (ważny 825 dni) i zapisuje go w wolumenie `tls-certs`. Klucza nie ma w repozytorium ani w obrazie.
+- **PHP widzi HTTPS.** nginx przekazuje `HTTPS=on`, więc ciasteczko sesji ma prefiks `__Host-` i flagę `Secure`.
+- **Testy automatyczne** mogą ustawić `APP_FORCE_HTTPS=false`. HTTP obsługuje wtedy aplikację, a HTTPS dalej działa.
+- **HSTS.** Nagłówek `Strict-Transport-Security` nie jest wysyłany lokalnie, bo przeglądarka wymuszałaby wtedy HTTPS dla każdej aplikacji na `localhost`. Przy wdrożeniu pod własną domeną z zaufanym certyfikatem warto go dodać (`add_header Strict-Transport-Security "max-age=31536000" always;`).
+
+**Certyfikat bez ostrzeżenia (opcjonalnie).** Narzędzie [mkcert](https://github.com/FiloSottile/mkcert) tworzy certyfikat podpisany lokalnym urzędem, któremu ufa przeglądarka. Po instalacji mkcert:
+
+```bash
+mkcert -install
+mkcert -cert-file spotscout.crt -key-file spotscout.key localhost 127.0.0.1
+docker compose cp spotscout.crt server:/etc/nginx/certs/spotscout.crt
+docker compose cp spotscout.key server:/etc/nginx/certs/spotscout.key
+docker compose restart server
+```
+
+Pliki `spotscout.crt` i `spotscout.key` usuń potem z katalogu projektu: zostają w wolumenie.
+
+### Limit prób logowania i dziennik
+
+| Sytuacja | Odpowiedź |
+|---|---|
+| Nieudana próba | 401 i wspólny komunikat. Wiersz w `login_attempts` (identyfikator małymi literami, IP, czas) i wpis w logu PHP |
+| 5 nieudanych prób dla pary identyfikator i IP w 15 minut | Kolejne próby dla tej pary: 429, `Retry-After` i komunikat „Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za N min.”. Hasło nie jest sprawdzane, nawet poprawne |
+| 20 nieudanych prób z jednego IP w 15 minut (różne konta) | 429 dla wszystkich logowań z tego adresu (zgadywanie haseł do wielu kont) |
+| Zablokowana próba | Wpis w logu, ale bez wiersza w tabeli, więc blokada nie przedłuża się przy kolejnych próbach |
+| Udane logowanie | Usuwa nieudane próby tej pary |
+
+- **Konto nie jest zdradzane.** Limit liczy się po wpisanym identyfikatorze, więc nieistniejące konto jest blokowane dokładnie tak samo.
+- **Właściciel konta nie zostanie zablokowany przez obcego.** Para z adresem IP sprawia, że atakujący z innego adresu nie zablokuje logowania właścicielowi.
+- **Dane w tabeli.** Tabela `login_attempts` nie ma klucza obcego do `users` i nie przechowuje haseł. Wiersze starsze niż doba są usuwane przy kolejnej nieudanej próbie.
+- **Konfiguracja.** Wartości zmienisz zmiennymi `LOGIN_MAX_FAILURES_PER_ACCOUNT`, `LOGIN_MAX_FAILURES_PER_IP` i `LOGIN_FAILURE_WINDOW_MINUTES`.
+
+Wpisy w logu PHP (`docker compose logs php`):
+
+```text
+[SpotScout] Nieudane logowanie: identyfikator="ola", IP=172.18.0.1
+[SpotScout] Logowanie zablokowane (limit prób): identyfikator="ola", IP=172.18.0.1, odblokowanie za 888 s
+```
+
+Adres IP pochodzi z `REMOTE_ADDR`. W Dockerze wszystkie połączenia z hosta mają adres bramy sieci Dockera. Za dodatkowym serwerem proxy trzeba w nginx włączyć moduł `real_ip`, inaczej wszyscy użytkownicy mieliby wspólny limit IP.
+
+### Rejestracja bez ujawniania kont
+
+- **Zajęty adres e-mail.** Odpowiedź jest taka sama jak po założeniu konta: przekierowanie na `/login?registered=1&mail=sent` i komunikat „Registration complete. Check your inbox”. Czas odpowiedzi też jest podobny, bo w obu przypadkach jest hash hasła, próba zapisu i wysyłka e-maila. Właściciel adresu dostaje wiadomość „SpotScout: próba rejestracji na Twój adres e-mail” z informacją, że konto już istnieje.
+- **Zajęta nazwa użytkownika** jest zgłaszana wprost. Nazwy są publiczne (profile, autorzy spotów), więc nic nie zdradzają.
+- **Kolejność sprawdzeń.** Nazwa jest sprawdzana przed zapisem, więc odpowiedź o nazwie nie zależy od tego, czy e-mail istnieje.
+
+### Nagłówki bezpieczeństwa i Content-Security-Policy
+
+| Nagłówek | Wartość | Po co | Gdzie |
+|---|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L40) |
+| `X-Content-Type-Options` | `nosniff` | Przeglądarka nie zgaduje typu pliku, np. nie uruchomi przesłanego pliku jako skryptu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Inne witryny nie dostają ścieżki ani parametrów adresu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
+| `X-Frame-Options` | `DENY` | Strony nie da się osadzić w ramce (clickjacking), także w starszych przeglądarkach | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
+| `Server` | `nginx` (bez wersji) | `server_tokens off` | [default.conf.template](docker/nginx/default.conf.template#L6) |
+| `X-Powered-By` | brak | `expose_php = Off` | [docker/php/Dockerfile](docker/php/Dockerfile) |
+
+Nagłówki z nginx dotyczą każdej odpowiedzi, także plików statycznych i błędów (`always`).
+
+### Bezpieczny upload
+
+[ImageUploadService::store()](src/services/ImageUploadService.php#L109) przyjmuje plik dopiero po spełnieniu wszystkich warunków:
+1. Plik przyszedł przez formularz (`is_uploaded_file`) bez błędu.
+2. Rozmiar to od 1 B do 5 MB.
+3. Rozszerzenie jest na liście JPEG i PNG, a typ MIME odczytany z treści pliku (`finfo`) mu odpowiada.
+4. `getimagesize()` potwierdza, że plik jest obrazem.
+
+Plik dostaje losową nazwę (`random_bytes`) z rozszerzeniem z listy, więc nie da się nadpisać innego pliku ani zapisać `.php`. Usuwanie działa tylko w katalogu `/uploads/`. Błędny plik daje 400 z komunikatem przy formularzu. Test przesłał skrypt PHP z rozszerzeniem `.jpg` i SVG ze skryptem: oba zostały odrzucone, a w katalogu uploadów nie powstał żaden plik `.php` ani `.svg`.
+
+### Autoryzacja po stronie serwera
+
+Każda chroniona akcja zaczyna się od `requireLogin()` albo `requireRole()` w [AppController](src/controllers/AppController.php#L81). Ukrycie przycisku w widoku niczego nie zabezpiecza. Macierz uprawnień wszystkich tras opisuje sekcja [Uprawnienia użytkowników](#uprawnienia-użytkowników).
+
+### Świadomie pominięte
+
+| Pomysł | Dlaczego nie |
+|---|---|
+| Singleton `UserRepository` | Pole D1 dopuszcza DI, które jest lepsze: zależność widać w konstruktorze i łatwo ją podmienić w teście |
+| Atrybuty `AllowMethods` przy akcjach | Router już przypisuje metodę do trasy i zwraca 405 z nagłówkiem `Allow` |
+| `SameSite=Strict` | Wejście z linku na innej stronie wylogowywałoby użytkownika. Przed CSRF chronią tokeny w formularzach |
+| CAPTCHA, Cloudflare | Limit prób (A4) wystarcza lokalnie. Przy wdrożeniu można dodać ochronę przed botami po stronie usługi |
+| HSTS lokalnie | Opis w [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym) |
+| Weryfikacja adresu e-mail i reset hasła | Aplikacja nie ma tych procesów |
+
+### Weryfikacja Security Bingo
+
+Testy uruchomiono na świeżych środowiskach Docker z ustawieniami domyślnymi (przekierowanie na HTTPS, limit 5/20/15 min):
+
+- **Test Security Bingo: 73/73.** Każde z 25 pól ma co najmniej jedno sprawdzenie na działającej aplikacji, a zakres opisuje kolumna „Sprawdzenie”. Doszło sprawdzenie nagłówków na stronie, pliku CSS, JS i obrazie oraz odrzucenia złośliwych plików przy uploadzie.
+- **Test Content-Security-Policy w Chrome: 21/21.** Obejmuje:
+  - 17 stron gościa, użytkownika, moderatora i administratora bez naruszeń CSP, z działającym skryptem motywu;
+  - wczytane kafelki mapy i pinezki;
+  - podgląd awatara z adresu `blob:`;
+  - zablokowanie wstrzykniętego skryptu bez nonce i skryptu z obcej domeny.
+- **Próba kontrolna na kodzie sprzed zmian (gałąź `main`):**
+  - `http://…/login` odpowiada 200 bez przekierowania, a ciasteczko nie ma `Secure`;
+  - brak CSP i pozostałych nagłówków, a `Server: nginx/1.31.10` i `X-Powered-By: PHP/8.3.37` zdradzają wersje;
+  - po 6 złych hasłach dobre hasło dalej loguje (brak limitu), a log nie ma wpisów o nieudanych próbach;
+  - rejestracja na zajęty e-mail odpowiada 400 i komunikatem „Konto z tym adresem e-mail już istnieje.”;
+  - hasło 73 bajty i login 256 znaków są przyjmowane.
+- **Sprawdzenie eksportu:** `bin/check-database-export.sh` przechodzi (161 elementów schematu, z tabelą `login_attempts`).
+- **Walidator W3C:** 0 błędów na stronach logowania (także z komunikatem po rejestracji) i rejestracji, z atrybutem `nonce` i nowymi `maxlength`.
+- **Testy regresyjne na świeżych środowiskach:** 12 zestawów z poprzednich kryteriów (685 sprawdzeń), testy logowania (58), macierzy uprawnień (154), sesji (38), dostępności (37), ról (54), wylogowania (43), widoków i wyzwalaczy (62) oraz akcji na referencjach (41), 0 błędów. Środowiska testowe działają z `APP_FORCE_HTTPS=false` i wysokim limitem prób, bo wcześniejsze testy logują się wiele razy przez HTTP. Test Security Bingo uruchamia kontenery z ustawieniami domyślnymi.
+
 ## Pierwsze konto administratora
 
 Dane demonstracyjne zawierają już konto administratora (`admin`, hasło `Demo1234!`). Poniższa procedura dotyczy bazy bez danych demonstracyjnych, np. po wdrożeniu.
 
 Nowe konta otrzymują rolę `user`. Aby utworzyć pierwszego administratora:
 
-1. Uruchom aplikację i zarejestruj konto pod adresem http://localhost:8080/register.
+1. Uruchom aplikację i zarejestruj konto pod adresem https://localhost:8443/register.
 2. W katalogu projektu uruchom polecenie, podając adres e-mail zarejestrowanego konta:
 
    ```bash
