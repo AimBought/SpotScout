@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sprawdza, czy database-export.sql jest aktualny i bezpieczny. W tymczasowym kontenerze
 # PostgreSQL (ten sam obraz co usługa db) buduje dwie bazy:
-#   from_migrations: migracje database/01–24 i database/demo-data.sql (tak jak Docker),
+#   from_migrations: migracje database/01–25 i database/demo-data.sql (tak jak Docker),
 #   from_export:     pusta baza z zaimportowanym database-export.sql,
 # a potem porównuje ich schemat i dane. Nie dotyka bazy z docker compose.
 #

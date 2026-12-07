@@ -4,7 +4,7 @@
 --   psql -v ON_ERROR_STOP=1 -U <użytkownik> -d <pusta_baza> -f database-export.sql
 -- Cały import działa w jednej transakcji: przy błędzie baza zostaje pusta.
 --
--- Schemat jest identyczny z wynikiem migracji database/01–24, a sekcja danych to dokładna
+-- Schemat jest identyczny z wynikiem migracji database/01–25, a sekcja danych to dokładna
 -- kopia database/demo-data.sql. Zgodność obu części sprawdza bin/check-database-export.sh.
 -- Plik nie zawiera danych osobowych ani sekretów (szczegóły w sekcji danych).
 
@@ -154,6 +154,24 @@ CREATE TABLE spot_upvotes (
 );
 
 CREATE INDEX spot_upvotes_spot_id_idx ON spot_upvotes (spot_id);
+
+-- Nieudane próby logowania (limit prób, migracja 25). Wiersz zapisuje wpisany identyfikator, a nie konto,
+-- więc tabela nie ma klucza obcego do users. Hasło nigdy nie jest zapisywane.
+CREATE TABLE login_attempts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    identifier VARCHAR(255) NOT NULL,
+    ip_address INET NOT NULL,
+    attempted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+COMMENT ON TABLE login_attempts IS
+    'Nieudane próby logowania z ostatniej doby (limit prób); bez haseł i bez klucza obcego do users.';
+COMMENT ON COLUMN login_attempts.identifier IS
+    'Wpisany e-mail albo nazwa użytkownika, małymi literami; nie musi należeć do istniejącego konta.';
+
+CREATE INDEX login_attempts_identifier_ip_idx ON login_attempts (identifier, ip_address, attempted_at);
+CREATE INDEX login_attempts_ip_idx ON login_attempts (ip_address, attempted_at);
+CREATE INDEX login_attempts_attempted_at_idx ON login_attempts (attempted_at);
 
 -- ===== WIDOKI, FUNKCJE I WYZWALACZE (migracje 23–24) =====
 
