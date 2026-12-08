@@ -8,27 +8,45 @@ require __DIR__ . '/partials/document-start.html.php';
 ?>
 <main id="main-content" class="page">
     <section class="content-card profile-header-card" aria-labelledby="profile-name">
-        <?php if ($errors !== []): ?><div class="profile-alert" role="alert"><?php foreach ($errors as $error): ?><p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endforeach; ?></div><?php endif; ?>
+        <?php if ($errors !== []): ?>
+            <div class="profile-alert" role="alert">
+                <?php foreach ($errors as $error): ?>
+                    <p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
         <?php if ($avatarUpdated): ?><p class="profile-alert" role="status">Awatar został zaktualizowany.</p><?php endif; ?>
         <?php if ($bioUpdated): ?><p class="profile-alert" role="status">Opis profilu został zapisany.</p><?php endif; ?>
         <?php if ($spotPending): ?><p class="profile-alert" role="status">Spot został wysłany do moderacji. Pojawi się w Explore po zatwierdzeniu.</p><?php endif; ?>
         <div class="profile-top">
             <div class="profile-identity">
                 <button class="profile-avatar-trigger" id="open-avatar-editor" type="button" aria-label="Zmień awatar użytkownika">
-                    <img class="profile-avatar" src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
+                    <img
+                        class="profile-avatar"
+                        src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>"
+                        alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>"
+                        width="128"
+                        height="128"
+                    >
                 </button>
-                <div><h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1><p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p></div>
+                <div>
+                    <h1 class="profile-name" id="profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1>
+                    <p class="text-muted profile-email"><?= htmlspecialchars($user->getEmail(), ENT_QUOTES, 'UTF-8') ?></p>
+                </div>
             </div>
             <div class="profile-panel-links">
                 <?php if ($user->isAdmin()): ?><a class="btn btn-outline" href="/admin">Admin Panel</a><?php endif; ?>
                 <?php if ($user->isModerator()): ?><a class="btn btn-outline" href="/moderator">Moderator Panel</a><?php endif; ?>
-                <form action="/logout" method="post" class="profile-logout-mobile"><input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>"><button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><?= Icon::svg('door', 18) ?><span>Wyloguj się</span></button></form>
+                <form action="/logout" method="post" class="profile-logout-mobile">
+                    <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <button type="submit" class="btn btn-outline profile-logout-button" aria-label="Wyloguj się"><?= Icon::svg('door', 18) ?><span>Wyloguj się</span></button>
+                </form>
             </div>
         </div>
         <p class="text-muted">Kliknij zdjęcie profilowe, aby wybrać i wykadrować nowy awatar.</p>
         <div class="profile-stats" role="group" aria-label="Statystyki profilu">
             <span class="profile-stat"><?= Icon::svg('map-pin') ?><strong><?= count($spots) ?></strong> dodane spoty</span>
-            <span class="profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
+            <span class="profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= (int) $totalUpvotes ?></strong> upvotów</span>
         </div>
         <div class="profile-bio-row">
             <?php if ($user->hasBio()): ?><p><?= htmlspecialchars($user->getBio(), ENT_QUOTES, 'UTF-8') ?></p><?php else: ?><p class="text-muted">Nie dodałeś jeszcze opisu.</p><?php endif; ?>
@@ -36,7 +54,13 @@ require __DIR__ . '/partials/document-start.html.php';
         </div>
     </section>
     <section class="profile-section" aria-labelledby="my-spots-heading">
-        <header class="feed-header"><div><h2 class="profile-section-heading" id="my-spots-heading">Moje spoty (<?= count($spots) ?>)</h2><p class="text-muted">Miejsca dodane przez Ciebie.</p></div><a class="btn btn-outline" href="/spot/add">+ Dodaj spot</a></header>
+        <header class="feed-header">
+            <div>
+                <h2 class="profile-section-heading" id="my-spots-heading">Moje spoty (<?= count($spots) ?>)</h2>
+                <p class="text-muted">Miejsca dodane przez Ciebie.</p>
+            </div>
+            <a class="btn btn-outline" href="/spot/add">+ Dodaj spot</a>
+        </header>
         <?php if ($spots === []): ?><p class="content-card text-muted">Nie dodałeś jeszcze żadnego spotu.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($spots as $spot): ?>
@@ -45,7 +69,12 @@ require __DIR__ . '/partials/document-start.html.php';
         </div>
     </section>
     <section class="profile-saved-spots profile-section" aria-labelledby="saved-spots-heading">
-        <header class="feed-header"><div><h2 class="profile-section-heading" id="saved-spots-heading">Saved spots (<span data-saved-count><?= count($bookmarkedSpots) ?></span>)</h2><p class="text-muted">Lokacje, które zapisałeś na później.</p></div></header>
+        <header class="feed-header">
+            <div>
+                <h2 class="profile-section-heading" id="saved-spots-heading">Saved spots (<span data-saved-count><?= count($bookmarkedSpots) ?></span>)</h2>
+                <p class="text-muted">Lokacje, które zapisałeś na później.</p>
+            </div>
+        </header>
         <?php if ($bookmarkedSpots === []): ?><p class="content-card text-muted">Nie masz jeszcze zapisanych spotów. Użyj ikony zakładki na kafelku lub stronie spotu.</p><?php endif; ?>
         <div class="spots-grid profile-spots">
             <?php foreach ($bookmarkedSpots as $spot): ?>
@@ -58,12 +87,16 @@ require __DIR__ . '/partials/document-start.html.php';
     <form action="/profile/avatar" method="post" enctype="multipart/form-data" id="avatar-form">
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <h2 id="avatar-dialog-title">Dostosuj awatar</h2>
-        <p class="text-muted" id="avatar-crop-help">Przeciągnij zdjęcie albo kliknij miejsce, które ma być środkiem kadru, i dostosuj powiększenie. Z klawiatury: strzałki na podglądzie przesuwają kadr (z klawiszem Shift szybciej).</p>
+        <p class="text-muted" id="avatar-crop-help">Przeciągnij zdjęcie albo kliknij miejsce, które ma być środkiem kadru, i dostosuj powiększenie.
+            Z klawiatury: strzałki na podglądzie przesuwają kadr (z klawiszem Shift szybciej).</p>
         <input type="file" id="avatar-file" name="avatar" accept="image/jpeg,image/png" required hidden aria-label="Plik awatara (JPEG lub PNG)">
         <button type="button" id="choose-avatar-file" class="btn btn-outline">Wybierz zdjęcie</button>
         <canvas class="avatar-crop-canvas" id="avatar-crop-canvas" width="320" height="320" role="img" aria-label="Podgląd przyciętego awatara" aria-describedby="avatar-crop-help"></canvas>
         <label class="avatar-zoom" for="avatar-zoom">Powiększenie <input type="range" id="avatar-zoom" min="1" max="3" step="0.01" value="1" disabled></label>
-        <div class="avatar-dialog-actions"><button type="button" class="btn btn-outline" id="cancel-avatar-edit">Anuluj</button><button type="submit" class="btn btn-primary" id="save-avatar" disabled>Zatwierdź zdjęcie</button></div>
+        <div class="avatar-dialog-actions">
+            <button type="button" class="btn btn-outline" id="cancel-avatar-edit">Anuluj</button>
+            <button type="submit" class="btn btn-primary" id="save-avatar" disabled>Zatwierdź zdjęcie</button>
+        </div>
     </form>
 </dialog>
 <dialog class="avatar-dialog profile-bio-dialog" id="bio-dialog" aria-labelledby="bio-dialog-title">
@@ -71,9 +104,19 @@ require __DIR__ . '/partials/document-start.html.php';
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
         <h2 id="bio-dialog-title">Edytuj opis</h2>
         <label for="profile-bio">O mnie <span class="text-muted">(maksymalnie 500 znaków)</span></label>
-        <textarea id="profile-bio" name="bio" maxlength="500" data-char-counter="profile-bio-counter" aria-describedby="profile-bio-counter" placeholder="Napisz kilka słów o sobie, fotografii lub ulubionych lokacjach."><?= htmlspecialchars($user->getBio() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+        <textarea
+            id="profile-bio"
+            name="bio"
+            maxlength="500"
+            data-char-counter="profile-bio-counter"
+            aria-describedby="profile-bio-counter"
+            placeholder="Napisz kilka słów o sobie, fotografii lub ulubionych lokacjach."
+        ><?= htmlspecialchars($user->getBio() ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
         <small class="form-hint char-counter" id="profile-bio-counter">Maksymalnie 500 znaków</small>
-        <div class="avatar-dialog-actions"><button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button><button class="btn btn-primary" type="submit">Zapisz opis</button></div>
+        <div class="avatar-dialog-actions">
+            <button class="btn btn-outline" type="button" id="cancel-bio-edit">Anuluj</button>
+            <button class="btn btn-primary" type="submit">Zapisz opis</button>
+        </div>
     </form>
 </dialog>
 <?php

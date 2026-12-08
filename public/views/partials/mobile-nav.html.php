@@ -17,7 +17,9 @@ $currentPage = static fn (string $item): string => $activeNav === $item ? ' aria
 <?php if ($currentUser !== null): ?>
 <nav class="mobile-bottom-nav" aria-label="Nawigacja mobilna">
     <a href="/explore" class="mobile-nav-item<?= $activeClass('explore') ?>"<?= $currentPage('explore') ?>><?= Icon::svg('home') ?><span>Explore</span></a>
-    <a href="/spot/add" class="mobile-nav-item mobile-nav-add<?= $activeClass('add') ?>"<?= $currentPage('add') ?> aria-label="Dodaj spot"><?= Icon::svg('plus') ?><span class="mobile-nav-label">Dodaj</span></a>
+    <a href="/spot/add" class="mobile-nav-item mobile-nav-add<?= $activeClass('add') ?>"<?= $currentPage('add') ?> aria-label="Dodaj spot">
+        <?= Icon::svg('plus') ?><span class="mobile-nav-label">Dodaj</span>
+    </a>
     <a href="/profile" class="mobile-nav-item<?= $activeClass('profile') ?>"<?= $currentPage('profile') ?>><?= Icon::svg('user') ?><span>Profil</span></a>
 </nav>
 <?php else: ?>

@@ -33,11 +33,30 @@ require __DIR__ . '/partials/auth-page-start.html.php';
             <?php if ($next !== null): ?><input type="hidden" name="next" value="<?= htmlspecialchars($next, ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
             <div class="form-group">
                 <label for="email" class="form-label-row">Username or e-mail</label>
-                <input type="text" id="email" name="email" class="form-input" placeholder="you@example.com" autocomplete="username" maxlength="255" required value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>>
+                <input
+                    type="text"
+                    id="email"
+                    name="email"
+                    class="form-input"
+                    placeholder="you@example.com"
+                    autocomplete="username"
+                    maxlength="255"
+                    required
+                    value="<?= htmlspecialchars($submitted['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"<?= $credentialsError ?>
+                >
             </div>
             <div class="form-group">
                 <label for="password" class="form-label-row">Password</label>
-                <input type="password" id="password" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" maxlength="4096" required<?= $credentialsError ?>>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    class="form-input"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
+                    maxlength="4096"
+                    required<?= $credentialsError ?>
+                >
             </div>
             <button type="submit" class="btn btn-primary btn-block">Log In <span aria-hidden="true">→</span></button>
         </form>

@@ -34,7 +34,10 @@ require __DIR__ . '/partials/document-start.html.php';
                                 <label class="sr-only" for="role-<?= $user->getId() ?>">Rola użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></label>
                                 <select id="role-<?= $user->getId() ?>" name="role">
                                     <?php foreach ($roles as $roleCode => $roleLabel): ?>
-                                        <option value="<?= htmlspecialchars($roleCode, ENT_QUOTES, 'UTF-8') ?>" <?= $user->getRole() === $roleCode ? 'selected' : '' ?>><?= htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8') ?></option>
+                                        <option
+                                            value="<?= htmlspecialchars($roleCode, ENT_QUOTES, 'UTF-8') ?>"
+                                            <?= $user->getRole() === $roleCode ? 'selected' : '' ?>
+                                        ><?= htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8') ?></option>
                                     <?php endforeach; ?>
                                 </select>
                                 <button class="btn btn-outline" type="submit">Zapisz</button>
