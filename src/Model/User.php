@@ -73,7 +73,6 @@ final class User
         return $this->bio !== null && trim($this->bio) !== '';
     }
 
-    /** Nazwa roli w interfejsie, np. „Administrator”. */
     /** Klucz tłumaczenia nazwy roli, np. role.moderator. */
     public function getRoleLabelKey(): string
     {
