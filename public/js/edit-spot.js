@@ -13,12 +13,15 @@ function initEditForm() {
 
     // Powód zmian podaje moderacja edytująca cudzy spot (pole jest tylko wtedy w formularzu).
     const moderationReason = document.getElementById('moderation-reason');
+    const reasonRule = () => maxLengthRule(
+        moderationReason,
+        max => `Podaj powód zmian (maksymalnie ${max} znaków).`,
+        {name: 'moderation_reason'},
+    );
     initSpotForm(form, {
         fallbackCenter: DEFAULT_SPOT_CENTER,
         fallbackZoom: 14,
-        finalRules: moderationReason
-            ? [maxLengthRule(moderationReason, max => `Podaj powód zmian (maksymalnie ${max} znaków).`, {name: 'moderation_reason'})]
-            : [],
+        finalRules: moderationReason ? [reasonRule()] : [],
     });
 }
 

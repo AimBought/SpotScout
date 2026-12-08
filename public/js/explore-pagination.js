@@ -8,7 +8,12 @@ const DEFAULT_PAGE_SIZE = 10;
 const VISIBLE_PAGE_BUTTONS = 5;
 
 /**
- * @param {{allCards: HTMLElement[], container: ?HTMLElement, status: ?HTMLElement, controls: ?HTMLElement, pageSizeSelect: ?HTMLSelectElement}} elements
+ * @param {object} elements
+ * @param {HTMLElement[]} elements.allCards
+ * @param {?HTMLElement} elements.container
+ * @param {?HTMLElement} elements.status
+ * @param {?HTMLElement} elements.controls
+ * @param {?HTMLSelectElement} elements.pageSizeSelect
  */
 export function createPagination({allCards, container, status, controls, pageSizeSelect}) {
     let currentPage = 1;
@@ -26,60 +31,22 @@ export function createPagination({allCards, container, status, controls, pageSiz
         matchingCards.slice(firstIndex, lastIndex).forEach(card => { card.hidden = false; });
 
         if (container) container.hidden = matchingCards.length <= DEFAULT_PAGE_SIZE;
-        if (status) {
-            status.textContent = matchingCards.length === 0
-                ? 'Brak spotów do wyświetlenia'
-                : `Wyświetlono ${firstIndex + 1}–${lastIndex} z ${matchingCards.length} spotów`;
-        }
-        renderPageButtons(pageCount);
+        if (status) status.textContent = statusText(firstIndex, lastIndex, matchingCards.length);
+        if (controls) controls.replaceChildren(...pageButtons(currentPage, pageCount, goToPage));
     }
 
-    function renderPageButtons(pageCount) {
-        if (!controls) return;
-
-        controls.replaceChildren();
-        controls.append(pageButton('Poprzednia', currentPage - 1, {
-            disabled: currentPage === 1,
-            ariaLabel: 'Poprzednia strona spotów',
-        }));
-        const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - VISIBLE_PAGE_BUTTONS + 1));
-        const lastPage = Math.min(pageCount, firstPage + VISIBLE_PAGE_BUTTONS - 1);
-        for (let page = firstPage; page <= lastPage; page++) {
-            controls.append(pageButton(String(page), page, {current: page === currentPage, ariaLabel: `Strona ${page}`}));
-        }
-        controls.append(pageButton('Następna', currentPage + 1, {
-            disabled: currentPage === pageCount,
-            ariaLabel: 'Następna strona spotów',
-        }));
-    }
-
-    function pageButton(label, page, {disabled = false, current = false, ariaLabel = label} = {}) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pill-control';
-        button.textContent = label;
-        button.disabled = disabled;
-        button.setAttribute('aria-label', ariaLabel);
-        if (current) button.setAttribute('aria-current', 'page');
-        button.addEventListener('click', () => {
-            currentPage = page;
-            render();
-        });
-
-        return button;
-    }
-
-    pageSizeSelect?.addEventListener('change', () => {
-        currentPage = 1;
+    function goToPage(page) {
+        currentPage = page;
         render();
-    });
+    }
+
+    pageSizeSelect?.addEventListener('change', () => goToPage(1));
 
     return {
         /** Pokazuje pierwszą stronę nowej listy kart (np. po zmianie filtrów). */
         showFirstPage(cards) {
             matchingCards = cards;
-            currentPage = 1;
-            render();
+            goToPage(1);
         },
         /** Odświeża listę kart, zostając na bieżącej stronie (np. po oddaniu głosu). */
         update(cards) {
@@ -87,4 +54,43 @@ export function createPagination({allCards, container, status, controls, pageSiz
             render();
         },
     };
+}
+
+function statusText(firstIndex, lastIndex, total) {
+    return total === 0
+        ? 'Brak spotów do wyświetlenia'
+        : `Wyświetlono ${firstIndex + 1}–${lastIndex} z ${total} spotów`;
+}
+
+/** Przyciski „Poprzednia”, numery stron wokół bieżącej (najwyżej VISIBLE_PAGE_BUTTONS) i „Następna”. */
+function pageButtons(currentPage, pageCount, onSelect) {
+    const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - VISIBLE_PAGE_BUTTONS + 1));
+    const lastPage = Math.min(pageCount, firstPage + VISIBLE_PAGE_BUTTONS - 1);
+    const buttons = [pageButton('Poprzednia', currentPage - 1, onSelect, {
+        disabled: currentPage === 1,
+        ariaLabel: 'Poprzednia strona spotów',
+    })];
+    for (let page = firstPage; page <= lastPage; page++) {
+        const options = {current: page === currentPage, ariaLabel: `Strona ${page}`};
+        buttons.push(pageButton(String(page), page, onSelect, options));
+    }
+    buttons.push(pageButton('Następna', currentPage + 1, onSelect, {
+        disabled: currentPage === pageCount,
+        ariaLabel: 'Następna strona spotów',
+    }));
+
+    return buttons;
+}
+
+function pageButton(label, page, onSelect, {disabled = false, current = false, ariaLabel = label} = {}) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pill-control';
+    button.textContent = label;
+    button.disabled = disabled;
+    button.setAttribute('aria-label', ariaLabel);
+    if (current) button.setAttribute('aria-current', 'page');
+    button.addEventListener('click', () => onSelect(page));
+
+    return button;
 }

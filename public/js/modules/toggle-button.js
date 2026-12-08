@@ -30,7 +30,9 @@ export function setToggleState(button, active) {
  * @param {(result: object) => string} options.successMessage Komunikat po zapisie
  * @param {string} options.errorMessage Komunikat, gdy serwer nie zwrócił własnego
  */
-export function handleToggleForms({formSelector, buttonSelector, feedbackContainer, pendingMessage, send, render, successMessage, errorMessage}) {
+export function handleToggleForms(options) {
+    const {formSelector, buttonSelector, feedbackContainer, pendingMessage} = options;
+    const {send, render, successMessage, errorMessage} = options;
     document.addEventListener('submit', async event => {
         const form = event.target.closest(formSelector);
         if (!form) return;

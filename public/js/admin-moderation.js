@@ -91,24 +91,32 @@ function initContributionLightbox() {
     if (!lightbox) return;
 
     const lightboxImage = document.getElementById('pending-contribution-lightbox-image');
-    document.querySelectorAll('.pending-contribution-image-button').forEach(button => button.addEventListener('click', () => {
-        lightboxImage.src = button.dataset.imageSrc;
-        lightbox.showModal();
-    }));
-    bindDialog(lightbox, {closeButtons: [document.getElementById('pending-contribution-lightbox-close')], closeOnBackdrop: true});
+    document.querySelectorAll('.pending-contribution-image-button').forEach(button => {
+        button.addEventListener('click', () => {
+            lightboxImage.src = button.dataset.imageSrc;
+            lightbox.showModal();
+        });
+    });
+    const closeButton = document.getElementById('pending-contribution-lightbox-close');
+    bindDialog(lightbox, {closeButtons: [closeButton], closeOnBackdrop: true});
 }
 
 /** Każdy formularz moderacji z polem powodu lub wiadomości (oraz wyborem kategorii) dostaje walidację. */
 function initModerationForms() {
     document.querySelectorAll('main form').forEach((form, formIndex) => {
-        const rules = [...form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]')].map((textarea, fieldIndex) => maxLengthRule(
+        const textareas = form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]');
+        const rules = [...textareas].map((textarea, fieldIndex) => maxLengthRule(
             textarea,
             TEXT_FIELD_ERRORS[textarea.name],
-            // W zgłoszeniach pole jest wewnątrz <label>; komunikat stoi pod całą etykietą.
-            {name: textarea.id || `moderation-${formIndex}-${fieldIndex}`, after: textarea.closest('label') ?? textarea},
+            {
+                name: textarea.id || `moderation-${formIndex}-${fieldIndex}`,
+                // W zgłoszeniach pole jest wewnątrz <label>; komunikat stoi pod całą etykietą.
+                after: textarea.closest('label') ?? textarea,
+            },
         ));
 
-        // Rozwiązanie zgłoszenia kategorii ustawia nowe kategorie spotu, więc obowiązuje ta sama reguła co w formularzu spotu.
+        // Rozwiązanie zgłoszenia kategorii ustawia nowe kategorie spotu,
+        // więc obowiązuje ta sama reguła co w formularzu spotu.
         const categoryFieldset = form.querySelector('.report-category-fieldset');
         if (categoryFieldset) rules.unshift(spotCategoriesRule(categoryFieldset, `moderation-${formIndex}-categories`));
 

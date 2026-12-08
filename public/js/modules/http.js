@@ -8,8 +8,8 @@
 
 const DEFAULT_TIMEOUT_MS = 10000;
 
-export const NETWORK_ERROR = 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.';
-export const TIMEOUT_ERROR = 'Serwer nie odpowiada. Spróbuj ponownie za chwilę.';
+const NETWORK_ERROR = 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.';
+const TIMEOUT_ERROR = 'Serwer nie odpowiada. Spróbuj ponownie za chwilę.';
 export const INVALID_RESPONSE_ERROR = 'Serwer zwrócił nieprawidłową odpowiedź.';
 
 /** Nieudane żądanie: status HTTP (0, gdy odpowiedź nie dotarła) i komunikat dla użytkownika. */
@@ -36,7 +36,8 @@ export class HttpError extends Error {
  * @returns {Promise<object>}
  * @throws {HttpError|DOMException}
  */
-export async function requestJson(url, {method = 'GET', body = null, timeoutMs = DEFAULT_TIMEOUT_MS, signal = null} = {}) {
+export async function requestJson(url, options = {}) {
+    const {method = 'GET', body = null, timeoutMs = DEFAULT_TIMEOUT_MS, signal = null} = options;
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -94,5 +95,7 @@ function errorMessage(status, data) {
     if (status === 401) return 'Sesja wygasła. Zaloguj się ponownie.';
     if (status >= 500) return `Błąd serwera (HTTP ${status}). Spróbuj ponownie za chwilę.`;
 
-    return typeof data?.error === 'string' && data.error !== '' ? data.error : `Żądanie nie powiodło się (HTTP ${status}).`;
+    const hasReason = typeof data?.error === 'string' && data.error !== '';
+
+    return hasReason ? data.error : `Żądanie nie powiodło się (HTTP ${status}).`;
 }

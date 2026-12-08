@@ -13,8 +13,8 @@
  * - podczas pisania (zdarzenie input) błąd znika, gdy tylko wartość stanie się poprawna.
  */
 
-export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-export const MAX_IMAGES_PER_UPLOAD = 5;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_IMAGES_PER_UPLOAD = 5;
 const IMAGE_MIME_TYPES = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png'};
 
 /** Liczba znaków jak mb_strlen() w PHP. Właściwość length liczy jednostki UTF-16, więc emoji dałoby 2. */
@@ -31,7 +31,7 @@ export function fieldText(field) {
 }
 
 /** Komunikat, gdy przycięty tekst pola ma mniej niż min lub więcej niż max znaków; inaczej null. */
-export function textLengthError(field, {min = 1, max = Infinity, message}) {
+function textLengthError(field, {min = 1, max = Infinity, message}) {
     const length = charLength(fieldText(field));
 
     return length < min || length > max ? message : null;
@@ -44,7 +44,8 @@ export function textLengthError(field, {min = 1, max = Infinity, message}) {
  *
  * @param {HTMLInputElement|HTMLTextAreaElement} field
  * @param {(max: number) => string} messageFor Treść komunikatu dla limitu
- * @param {{min?: number, name?: string, after?: Element}} options Nazwa reguły (domyślnie id pola) i miejsce komunikatu
+ * @param {{min?: number, name?: string, after?: Element}} options Nazwa reguły (domyślnie id pola)
+ *        i miejsce komunikatu
  */
 export function maxLengthRule(field, messageFor, {min = 1, ...options} = {}) {
     const max = Number(field.getAttribute('maxlength'));
@@ -58,7 +59,7 @@ export function maxLengthRule(field, messageFor, {min = 1, ...options} = {}) {
 }
 
 /**
- * Sprawdza zdjęcia wybrane w polu typu file, tak jak ImageUploadService na serwerze:
+ * Sprawdza zdjęcia wybrane w polu typu file, tak jak LocalImageStorage na serwerze:
  * od 1 do 5 plików, każdy do 5 MB, rozszerzenie i typ JPEG lub PNG.
  * Rzeczywistą treść pliku (czy to naprawdę obraz) sprawdza tylko serwer.
  */
@@ -90,7 +91,8 @@ export function isJpegOrPng(file) {
  *           więc komunikat wyrenderowany przez serwer jest używany ponownie zamiast dublowany.
  * @property {Element} field Element opisany komunikatem (aria-describedby).
  * @property {Element[]} [relatedFields] Kolejne pola oznaczane razem z field (np. szerokość i długość).
- * @property {Element[]} [inputs] Elementy, których zdarzenia uruchamiają regułę (domyślnie field i relatedFields).
+ * @property {Element[]} [inputs] Elementy, których zdarzenia uruchamiają regułę
+ *           (domyślnie field i relatedFields).
  * @property {Element} [after] Element, za którym wstawiany jest nowy komunikat (domyślnie field).
  * @property {Element} [focusTarget] Element, który dostaje fokus po nieudanym wysłaniu (domyślnie field).
  * @property {boolean} [markInvalid=true] false dla elementów, na których aria-invalid jest niedozwolony
@@ -115,20 +117,7 @@ export function enableValidation(form, rules) {
     // Pola zmienione przez użytkownika. Komunikat z serwera (np. „Ta nazwa użytkownika jest już zajęta”)
     // znika dopiero po zmianie pola, bo przeglądarka nie może sama sprawdzić, czy problem zniknął.
     const editedRules = new Set();
-
-    const ruleForTarget = target => rules.find(rule => ruleInputs(rule).some(element => element === target || element.contains(target)));
-
-    const checkRule = rule => {
-        const message = rule.validate();
-        if (message !== null) {
-            showFieldError(rule, message);
-            return false;
-        }
-        if (editedRules.has(rule) || errorSource(rule) === 'client') clearFieldError(rule);
-
-        return true;
-    };
-
+    const checkRule = rule => checkFieldRule(rule, editedRules.has(rule));
     /** Sprawdza wszystkie reguły i zwraca te, które nie przeszły. */
     const invalidRules = () => rules.filter(rule => !checkRule(rule));
 
@@ -140,30 +129,36 @@ export function enableValidation(form, rules) {
         (invalid[0].focusTarget ?? invalid[0].field).focus();
     });
 
-    form.addEventListener('change', event => {
-        const rule = ruleForTarget(event.target);
+    // change sprawdza pole zawsze, input tylko wtedy, gdy pole pokazuje już błąd. Zmiana jednego pola
+    // może też naprawić błąd innego (np. hasło i jego powtórzenie, typ zgłoszenia i mapa).
+    const handleEdit = onlyShownError => event => {
+        const rule = ruleForTarget(rules, event.target);
         if (rule) {
             editedRules.add(rule);
-            checkRule(rule);
+            if (!onlyShownError || errorSource(rule) !== null) checkRule(rule);
         }
-        revalidateClientErrors(rule);
-    });
-
-    form.addEventListener('input', event => {
-        const rule = ruleForTarget(event.target);
-        if (rule) {
-            editedRules.add(rule);
-            if (errorSource(rule) !== null) checkRule(rule);
-        }
-        revalidateClientErrors(rule);
-    });
-
-    // Zmiana jednego pola może naprawić błąd innego (np. hasło i jego powtórzenie, typ zgłoszenia i mapa).
-    function revalidateClientErrors(exceptRule) {
-        rules.filter(rule => rule !== exceptRule && errorSource(rule) === 'client').forEach(checkRule);
-    }
+        rules.filter(other => other !== rule && errorSource(other) === 'client').forEach(checkRule);
+    };
+    form.addEventListener('change', handleEdit(false));
+    form.addEventListener('input', handleEdit(true));
 
     return {validate: () => invalidRules().length === 0};
+}
+
+function ruleForTarget(rules, target) {
+    return rules.find(rule => ruleInputs(rule).some(element => element === target || element.contains(target)));
+}
+
+/** Pokazuje albo ukrywa błąd reguły. Błąd z serwera znika dopiero po zmianie pola przez użytkownika. */
+function checkFieldRule(rule, wasEdited) {
+    const message = rule.validate();
+    if (message !== null) {
+        showFieldError(rule, message);
+        return false;
+    }
+    if (wasEdited || errorSource(rule) === 'client') clearFieldError(rule);
+
+    return true;
 }
 
 /**
@@ -223,7 +218,9 @@ function ruleInputs(rule) {
 
 /** Dodaje identyfikator komunikatu na początek aria-describedby albo go usuwa, zachowując inne opisy pola. */
 function setDescribedBy(element, messageId, include) {
-    const ids = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id !== '' && id !== messageId);
+    const ids = (element.getAttribute('aria-describedby') ?? '')
+        .split(/\s+/)
+        .filter(id => id !== '' && id !== messageId);
     if (include) ids.unshift(messageId);
 
     if (ids.length > 0) element.setAttribute('aria-describedby', ids.join(' '));
