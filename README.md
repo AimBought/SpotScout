@@ -2830,7 +2830,7 @@ Interfejs działa po polsku (język domyślny) i po angielsku. Przełącznik „
 
 ### Przełącznik języka
 
-- **Formularz w nagłówku.** Przełącznik ([header.html.php](public/views/partials/header.html.php#L192)) to zwykły formularz `POST /language` z tokenem CSRF i przyciskami PL i EN, więc działa także bez JavaScriptu. Bieżący język ma `aria-current="true"`.
+- **Formularz w nagłówku.** Przełącznik ([header.html.php](public/views/partials/header.html.php#L194)) stoi razem z przełącznikiem motywu przy prawej krawędzi nagłówka i zajmuje niewiele miejsca: na telefonie 320 px logo, dzwonek, motyw i język mieszczą się w jednym wierszu. To zwykły formularz `POST /language` z tokenem CSRF i przyciskami PL i EN, więc działa także bez JavaScriptu. Bieżący język ma `aria-current="true"`.
 - **Dostępność.** Przycisk ma atrybut `lang` swojego języka. Jego nazwa dla czytnika ekranu to „PL (polski)” albo „EN (English)”, więc zawiera widoczny tekst (WCAG 2.5.3).
 - **Zapamiętanie wyboru.** [LanguageController::change()](src/Controller/LanguageController.php#L28) przyjmuje tylko obsługiwany język, w innym przypadku odpowiada 400. Wybór zapisuje w ciasteczku `spotscout_lang` ([Locale::remember()](src/I18n/Locale.php#L39)):
   - ważnym rok;
