@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\I18n\Message;
 use App\Model\User;
 use App\Repository\UserRepositoryInterface;
 
@@ -45,7 +46,7 @@ final class UserSession
     private ?User $currentUser = null;
 
     /** Komunikat, gdy w tym żądaniu zalogowanie wygasło (bezczynność albo limit od zalogowania). */
-    private ?string $expiredMessage = null;
+    private ?Message $expiredMessage = null;
 
     public function __construct(private readonly UserRepositoryInterface $users)
     {
@@ -81,7 +82,7 @@ final class UserSession
     }
 
     /** Komunikat o wygaśnięciu zalogowania w tym żądaniu albo null. */
-    public function expiredMessage(): ?string
+    public function expiredMessage(): ?Message
     {
         return $this->expiredMessage;
     }
@@ -143,7 +144,7 @@ final class UserSession
     /**
      * Zapamiętuje komunikat do pokazania po przekierowaniu (wzorzec Post/Redirect/Get).
      *
-     * @param string|array<int, string> $message
+     * @param string|array<array-key, mixed> $message
      */
     public function flash(string $key, string|array $message): void
     {
@@ -153,7 +154,7 @@ final class UserSession
     /**
      * Zwraca komunikat zapisany przez flash() i usuwa go, żeby pokazał się tylko raz.
      *
-     * @return string|array<int, string>|null
+     * @return string|array<array-key, mixed>|null
      */
     public function pullFlash(string $key): string|array|null
     {
@@ -194,31 +195,33 @@ final class UserSession
         );
         session_regenerate_id(true);
         $this->expiredMessage = $message;
-        $this->flash(self::EXPIRED_FLASH, $message);
+        $this->flash(self::EXPIRED_FLASH, ['key' => $message->key, 'params' => $message->params]);
     }
 
     /** Komunikat o wygaśnięciu sesji albo null, gdy nie minął żaden z limitów czasu (wartości w sekundach). */
-    private static function expirationMessage(int $sessionAge, int $idleTime): ?string
+    private static function expirationMessage(int $sessionAge, int $idleTime): ?Message
     {
         return match (true) {
-            $sessionAge > self::ABSOLUTE_TIMEOUT => sprintf(
-                'Sesja wygasła %d godzin po zalogowaniu. Zaloguj się ponownie.',
-                intdiv(self::ABSOLUTE_TIMEOUT, 3600),
+            $sessionAge > self::ABSOLUTE_TIMEOUT => new Message(
+                'auth.session_expired_absolute',
+                ['hours' => intdiv(self::ABSOLUTE_TIMEOUT, 3600)],
             ),
-            $idleTime > self::IDLE_TIMEOUT => sprintf(
-                'Sesja wygasła po %d minutach bezczynności. Zaloguj się ponownie.',
-                intdiv(self::IDLE_TIMEOUT, 60),
+            $idleTime > self::IDLE_TIMEOUT => new Message(
+                'auth.session_expired_idle',
+                ['minutes' => intdiv(self::IDLE_TIMEOUT, 60)],
             ),
             default => null,
         };
     }
 
     /** Komunikat o wygasłej sesji do pokazania w formularzu logowania (tylko raz). */
-    public function pullExpiredNotice(): ?string
+    public function pullExpiredNotice(): ?Message
     {
         $message = $this->pullFlash(self::EXPIRED_FLASH);
 
-        return is_string($message) ? $message : null;
+        return is_array($message) && is_string($message['key'] ?? null) && is_array($message['params'] ?? null)
+            ? new Message($message['key'], $message['params'])
+            : null;
     }
 
     private function refreshFromDatabase(): void

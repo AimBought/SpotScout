@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\View\Lang;
+
 /**
- * Początek każdej strony: <html> z językiem dokumentu, <head> (partials/head.html.php)
+ * Początek każdej strony: <html> z językiem dokumentu (wybranym przełącznikiem języka), <head> (partials/head.html.php)
  * i nagłówek serwisu (partials/header.html.php). Stronę domyka partials/document-end.html.php.
  *
  * Zmienne opcjonalne, ustawiane przez widok przed dołączeniem:
@@ -13,7 +15,7 @@ declare(strict_types=1);
 $bodyClass ??= null;
 ?>
 <!DOCTYPE html>
-<html lang="<?= htmlspecialchars($pageLang, ENT_QUOTES, 'UTF-8') ?>">
+<html lang="<?= htmlspecialchars(Lang::locale(), ENT_QUOTES, 'UTF-8') ?>">
 <head>
 <?php require __DIR__ . '/head.html.php'; ?>
 </head>

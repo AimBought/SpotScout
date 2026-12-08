@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Model\Spot;
 use App\View\Icon;
+use App\View\Lang;
 
 $withMap = true;
 require __DIR__ . '/partials/document-start.html.php';
@@ -11,15 +12,23 @@ require __DIR__ . '/partials/document-start.html.php';
 <main id="main-content" class="page explore-layout">
     <section class="feed-column" aria-labelledby="explore-heading">
         <header class="feed-header">
-            <div><h1 id="explore-heading">Explore locations</h1><p class="text-muted">Odkrywaj miejsca polecane przez społeczność.</p></div>
+            <div>
+                <h1 id="explore-heading"><?= Lang::text('featured.explore_locations') ?></h1>
+                <p class="text-muted"><?= Lang::text('explore.intro') ?></p>
+            </div>
         </header>
         <section class="radar-card" aria-labelledby="map-heading">
-            <div class="radar-top"><div><span class="radar-status">● MAPA SPOTÓW</span><h2 class="radar-title" id="map-heading">Znajdź lokalizację</h2></div></div>
-            <div id="explore-map" role="region" aria-label="Mapa spotów"></div>
+            <div class="radar-top">
+                <div>
+                    <span class="radar-status"><?= Lang::text('explore.map_status') ?></span>
+                    <h2 class="radar-title" id="map-heading"><?= Lang::text('explore.map_heading') ?></h2>
+                </div>
+            </div>
+            <div id="explore-map" role="region" aria-label="<?= Lang::text('explore.map_label') ?>"></div>
         </section>
-        <section class="spots-grid" aria-label="Lista spotów">
-            <?php if ($spots === []): ?><p class="empty-spots">Nie dodano jeszcze żadnych spotów. Dodaj pierwszy i podziel się lokalizacją.</p><?php endif; ?>
-            <p class="empty-spots" id="spot-search-empty" role="status" hidden>Nie znaleziono spotów spełniających wybrane kryteria.</p>
+        <section class="spots-grid" aria-label="<?= Lang::text('explore.list_label') ?>">
+            <?php if ($spots === []): ?><p class="empty-spots"><?= Lang::text('explore.empty') ?></p><?php endif; ?>
+            <p class="empty-spots" id="spot-search-empty" role="status" hidden><?= Lang::text('explore.no_results') ?></p>
             <?php foreach (array_values($spots) as $spotIndex => $spot): ?>
                 <?php
                 $cardVariant = 'explore';
@@ -32,8 +41,8 @@ require __DIR__ . '/partials/document-start.html.php';
                 ?>
             <?php endforeach; ?>
         </section>
-        <nav class="explore-pagination" id="explore-pagination" aria-label="Stronicowanie spotów" hidden>
-            <label class="explore-page-size" for="spots-page-size">Spotów na stronie
+        <nav class="explore-pagination" id="explore-pagination" aria-label="<?= Lang::text('explore.pagination_label') ?>" hidden>
+            <label class="explore-page-size" for="spots-page-size"><?= Lang::text('explore.page_size') ?>
                 <select id="spots-page-size"><option value="10">10</option><option value="25">25</option><option value="100">100</option></select>
             </label>
             <p class="explore-pagination-status" id="explore-pagination-status" role="status"></p>
@@ -41,7 +50,12 @@ require __DIR__ . '/partials/document-start.html.php';
         </nav>
     </section>
 </main>
-<a class="explore-add-spot" href="/spot/add" aria-label="Dodaj spot" title="Dodaj spot"><?= Icon::svg('plus', 26) ?></a>
+<a
+    class="explore-add-spot"
+    href="/spot/add"
+    aria-label="<?= Lang::text('nav.add_spot') ?>"
+    title="<?= Lang::text('nav.add_spot') ?>"
+><?= Icon::svg('plus', 26) ?></a>
 <?php
 $activeNav = 'explore';
 $pageData = ['explore-map-data' => array_map(static fn (Spot $spot): array => [

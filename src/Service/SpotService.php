@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\DTO\SpotInputDTO;
+use App\Exception\UserFacingException;
+use App\I18n\Message;
 use App\Model\Spot;
 use App\Model\User;
 use App\Repository\NotificationRepositoryInterface;
 use App\Repository\ReportRepositoryInterface;
 use App\Repository\SpotRepositoryInterface;
-use DomainException;
 use InvalidArgumentException;
 
 /**
@@ -79,14 +80,14 @@ final class SpotService
      *
      * @return bool true, gdy zdjęcia są od razu opublikowane
      *
-     * @throws DomainException Gdy spot nie przyjmuje zdjęć albo przekroczono limit. Zapisane pliki są wtedy usuwane.
+     * @throws UserFacingException Gdy spot nie przyjmuje zdjęć albo przekroczono limit (zapisane pliki są usuwane)
      */
     public function contributeImages(Spot $spot, User $contributor, array $imagePaths): bool
     {
         $status = $contributor->isAdmin() ? Spot::STATUS_APPROVED : Spot::STATUS_PENDING;
         try {
             $imageIds = $this->spots->addImageContribution($spot->getId(), $contributor->getId(), $imagePaths, $status);
-        } catch (DomainException $exception) {
+        } catch (UserFacingException $exception) {
             $this->images->deleteAll($imagePaths);
             throw $exception;
         }
@@ -130,7 +131,7 @@ final class SpotService
         if ($ownerId !== null && $ownerId !== $editor->getId() && $editor->isStaff()) {
             $this->notifications->create(
                 $ownerId,
-                'Twój spot „' . $title . '” został zaktualizowany przez moderację. Powód: ' . $reason,
+                new Message('notification.spot_updated_by_moderation', ['title' => $title, 'reason' => $reason]),
             );
         }
 
@@ -155,11 +156,16 @@ final class SpotService
 
         $authorId = $deleted->getAuthorId();
         if ($authorId !== null && $authorId !== $actor->getId()) {
-            $message = 'Jedno ze zdjęć w spocie „' . $spot->getTitle() . '” zostało usunięte';
-            $message .= match (true) {
-                $reason !== '' => ' przez moderację. Powód: ' . $reason,
-                $actor->isStaff() => ' przez moderację.',
-                default => '.',
+            $message = match (true) {
+                $reason !== '' => new Message(
+                    'notification.photo_deleted_with_reason',
+                    ['title' => $spot->getTitle(), 'reason' => $reason],
+                ),
+                $actor->isStaff() => new Message(
+                    'notification.photo_deleted_by_moderation',
+                    ['title' => $spot->getTitle()],
+                ),
+                default => new Message('notification.photo_deleted', ['title' => $spot->getTitle()]),
             };
             $this->notifications->create($authorId, $message);
         }
@@ -204,7 +210,7 @@ final class SpotService
     {
         $this->reports->createEscalatedDelete($spot->getId(), $moderator->getId(), $reason);
         $this->notifications->notifyAdmins(
-            'Spot „' . $spot->getTitle() . '” został oznaczony do usunięcia. Powód: ' . $reason,
+            new Message('notification.spot_flagged_for_deletion', ['title' => $spot->getTitle(), 'reason' => $reason]),
         );
     }
 
@@ -227,7 +233,10 @@ final class SpotService
             if ($spot->getUserId() !== null) {
                 $this->notifications->create(
                     $spot->getUserId(),
-                    'Twój spot „' . $spot->getTitle() . '” został usunięty przez administratora. Powód: ' . $reason,
+                    new Message(
+                        'notification.spot_deleted_by_admin',
+                        ['title' => $spot->getTitle(), 'reason' => $reason],
+                    ),
                 );
             }
         }

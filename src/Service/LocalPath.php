@@ -7,7 +7,7 @@ namespace App\Service;
 /**
  * Sprawdzenie adresu powrotu przed przekierowaniem (ochrona przed otwartym przekierowaniem, open redirect).
  *
- * Wspólne dla powrotu po zalogowaniu (LoginRedirect) i po oznaczeniu powiadomień jako przeczytane:
+ * Wspólne dla powrotu po zalogowaniu (LoginRedirect), po oznaczeniu powiadomień jako przeczytane i po zmianie języka:
  * przyjmowane są wyłącznie ścieżki tej aplikacji, a każde miejsce dodaje własną listę dozwolonych stron.
  */
 final class LocalPath

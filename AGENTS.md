@@ -13,7 +13,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
   - `src/Controller/` – kontrolery dziedziczące po `AppController`.
   - `src/Service/` – logika aplikacji (sesja, moderacja, zapis plików, poczta).
   - `src/Repository/` – dostęp do bazy danych (interfejs i implementacja PDO).
+  - `src/I18n/` – tłumaczenia: wybór języka (`Locale`), teksty z katalogu (`Translator`) i komunikaty do przetłumaczenia (`Message`).
   - `src/Model/`, `src/DTO/`, `src/Exception/`, `src/View/` – modele, obiekty danych, wyjątki i pomocnicy widoków.
+- `translations/` – katalogi tekstów interfejsu: `pl.php` (język domyślny) i `en.php`, te same klucze w obu.
 - `bin/` – skrypty CLI, w tym kontrola jakości kodu.
 
 ## Zasady pracy
@@ -21,6 +23,8 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Używaj czystego PHP. Nie dodawaj zewnętrznych frameworków ani zależności bez wyraźnej zgody.
 - Kontroler pobiera i przygotowuje dane, a widok odpowiada wyłącznie za warstwę prezentacji (HTML/CSS).
 - Zmienne wyświetlane w szablonach HTML zawsze zabezpieczaj przez `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`.
+- Nie wpisuj tekstów interfejsu w kontrolerach, widokach ani skryptach. Dodaj klucz do obu katalogów w `translations/`
+  i pobierz tekst przez `Lang::text()` (widok), `$this->text()` (kontroler) albo `t()` z `public/js/modules/i18n.js`.
 - Wprowadzaj małe, iteracyjne zmiany. Nie modyfikuj plików niezwiązanych z bieżącym zadaniem.
 
 ## Uruchamianie i weryfikacja
@@ -31,6 +35,7 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Formatowanie PHP (PSR-12): `docker run --rm -v "${PWD}:/code" -w /code ghcr.io/php-cs-fixer/php-cs-fixer:3.95-php8.3 check`
 - Czytelność kodu (długość linii i funkcji, białe znaki): `docker compose exec php php bin/check-code-style.php`
 - Powtórzenia kodu: `docker compose exec php php bin/check-duplicates.php`
+- Tłumaczenia (kompletność katalogów, użycie kluczy, brak tekstów na sztywno): `docker compose exec php php bin/check-translations.php`
 - Przed zakończeniem pracy pokaż `git diff` i podsumuj zmienione pliki.
 
 ## Bezpieczeństwo

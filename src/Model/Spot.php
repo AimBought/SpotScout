@@ -109,12 +109,6 @@ final class Spot
         return max(0, $this->upvoteCount);
     }
 
-    /** Kategorie w jednym napisie do etykiety, np. "Nature · Night", albo null, gdy spot nie ma kategorii. */
-    public function getCategory(): ?string
-    {
-        return $this->categories === [] ? null : implode(' · ', $this->categories);
-    }
-
     public function isApproved(): bool
     {
         return $this->status === self::STATUS_APPROVED;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\View\Format;
 use App\View\Icon;
+use App\View\Lang;
 
 /**
  * Kafelek spotu, wspólny dla Explore, profilu i publicznego profilu.
@@ -34,9 +35,9 @@ $variantClasses = [
     'public' => 'spot-card--public',
 ];
 $statuses = [
-    'pending' => ['status-pending', 'Oczekuje na weryfikację'],
-    'rejected' => ['status-rejected', 'Odrzucony'],
-    'approved' => ['status-approved', 'Zatwierdzony'],
+    'pending' => ['status-pending', 'spot.status.pending'],
+    'rejected' => ['status-rejected', 'spot.status.rejected'],
+    'approved' => ['status-approved', 'spot.status.approved'],
 ];
 ?>
 <article
@@ -44,29 +45,34 @@ $statuses = [
     data-spot-id="<?= $spotId ?>"
     data-title="<?= $title ?>"
     data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>"
+    data-category-labels="<?= Lang::categories($spot->getCategories()) ?>"
     data-upvotes="<?= $spot->getUpvoteCount() ?>"
     data-lat="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') : '' ?>"
     data-lng="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') : '' ?>"
 >
     <a class="spot-card-link" href="/spot/details/<?= $spotId ?>">
         <div class="spot-card-visual" style="--spot-card-image: url('<?= htmlspecialchars($spot->getPreviewImageUrl(), ENT_QUOTES, 'UTF-8') ?>')">
-            <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>
+            <?php if ($spot->getCategories() !== []): ?><ul class="tag-list"><li class="badge"><?= Lang::categories($spot->getCategories()) ?></li></ul><?php endif; ?>
         </div>
         <div class="spot-card-body">
             <<?= $cardHeading ?> class="spot-card-title"><?= $title ?></<?= $cardHeading ?>>
-            <p class="spot-meta"><?= htmlspecialchars($coordinates ?? 'Brak współrzędnych', ENT_QUOTES, 'UTF-8') ?></p>
+            <p class="spot-meta"><?= $coordinates !== null ? htmlspecialchars($coordinates, ENT_QUOTES, 'UTF-8') : Lang::text('spot.no_coordinates') ?></p>
             <?php if ($cardVariant === 'owner' && isset($statuses[$spot->getStatus()])): ?>
-                <?php [$statusClass, $statusLabel] = $statuses[$spot->getStatus()]; ?>
+                <?php [$statusClass, $statusLabelKey] = $statuses[$spot->getStatus()]; ?>
                 <div class="spot-card-status">
-                    <p class="spot-status-badge <?= $statusClass ?>"><?= $statusLabel ?></p>
+                    <p class="spot-status-badge <?= $statusClass ?>"><?= Lang::text($statusLabelKey) ?></p>
                     <?php if ($spot->getStatus() === 'rejected' && $spot->getRejectionReason() !== null): ?>
-                        <p class="spot-card-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p>
+                        <p class="spot-card-reason">
+                            <strong><?= Lang::text('spot.reason_label') ?></strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?>
+                        </p>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
             <footer class="spot-card-footer">
-                <span class="spot-card-votes"><?= Icon::svg('thumbs-up') ?><span class="sr-only">Liczba upvote’ów: </span><span data-upvote-count><?= $spot->getUpvoteCount() ?></span></span>
-                <span class="details-link">Zobacz spot <span aria-hidden="true">→</span></span>
+                <span class="spot-card-votes">
+                    <?= Icon::svg('thumbs-up') ?><span class="sr-only"><?= Lang::text('spot.upvote_count_label') ?> </span><span data-upvote-count><?= $spot->getUpvoteCount() ?></span>
+                </span>
+                <span class="details-link"><?= Lang::text('spot.view_spot') ?> <span aria-hidden="true">→</span></span>
             </footer>
         </div>
     </a>
@@ -77,7 +83,7 @@ $statuses = [
             alt=""
             width="24"
             height="24"
-        >Dodano przez <?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></a>
+        ><?= Lang::text('js.spot.added_by', ['name' => $spot->getAuthorName() ?? Lang::plain('js.spot.unknown_author')]) ?></a>
     <?php endif; ?>
     <?php if (in_array($cardVariant, ['explore', 'saved'], true)): ?>
         <?php $toggle = ['type' => 'bookmark', 'spot' => $spot, 'active' => $isBookmarked, 'returnTo' => $returnTo]; require __DIR__ . '/spot-toggle-form.html.php'; ?>
@@ -90,7 +96,12 @@ $statuses = [
     <?php if ($cardVariant === 'owner'): ?>
         <form class="profile-spot-delete" action="/spot/delete/<?= $spotId ?>" method="post">
             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-            <button class="spot-delete-icon" type="submit" aria-label="Usuń spot: <?= $title ?>" title="Usuń spot"><?= Icon::svg('trash', 19) ?></button>
+            <button
+                class="spot-delete-icon"
+                type="submit"
+                aria-label="<?= Lang::text('spot.delete_named', ['title' => $spot->getTitle()]) ?>"
+                title="<?= Lang::text('spot.delete') ?>"
+            ><?= Icon::svg('trash', 19) ?></button>
         </form>
     <?php endif; ?>
 </article>

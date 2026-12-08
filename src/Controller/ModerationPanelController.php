@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\I18n\Translator;
 use App\Service\ModerationQueue;
 use App\Service\UserSession;
 
@@ -16,9 +17,10 @@ abstract class ModerationPanelController extends AppController
     public function __construct(
         protected readonly ModerationQueue $moderationQueue,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function spotsTab(): void

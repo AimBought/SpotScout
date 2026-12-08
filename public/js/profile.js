@@ -10,10 +10,11 @@ import {
     maxLengthRule,
     showFieldError,
 } from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 import {readPageData} from './modules/page-data.js';
 
-const AVATAR_TYPE_ERROR = 'Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.';
-const DELETE_SPOT_CONFIRMATION = 'Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.';
+const AVATAR_TYPE_ERROR = t('validation.image_invalid');
+const DELETE_SPOT_CONFIRMATION = t('js.spot.confirm_delete_spot');
 const KEYBOARD_DIRECTIONS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 
 function initBioDialog() {
@@ -30,7 +31,7 @@ function initBioDialog() {
 
     const bio = document.getElementById('profile-bio');
     initCharCounters(dialog);
-    enableValidation(bio.form, [maxLengthRule(bio, max => `Opis może mieć maksymalnie ${max} znaków.`, {
+    enableValidation(bio.form, [maxLengthRule(bio, max => t('validation.description_too_long', {max}), {
         min: 0,
         after: document.getElementById(bio.dataset.charCounter) ?? bio,
     })]);

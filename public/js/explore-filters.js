@@ -5,14 +5,14 @@
  * wybranego na mapie) ukrywają niepasujące karty i pinezki. Adres strony zapamiętuje frazę
  * i kategorie, więc odświeżenie lub udostępnienie linku zachowuje wyniki.
  */
+import {t} from './modules/i18n.js';
 import {POLAND_VIEW, enableKeyboardPicking, formatPosition} from './modules/map.js';
 
 const FIT_OPTIONS = {padding: [24, 24], maxZoom: 15};
 const PANEL_MARGIN = 8;
-const NO_POINT_SELECTED = 'Punkt nie został wybrany';
-const PICKING_HINT = 'Kliknij mapę albo przesuń ją strzałkami i naciśnij Enter, aby wybrać środek promienia';
-const KEYBOARD_PICKING_HINT = 'Po naciśnięciu w filtrach przycisku „Wybierz punkt na mapie”: '
-    + 'przesuń mapę strzałkami i naciśnij Enter, aby wybrać środek promienia.';
+const NO_POINT_SELECTED = t('js.filter.no_point');
+const PICKING_HINT = t('js.filter.picking_hint');
+const KEYBOARD_PICKING_HINT = t('js.filter.keyboard_picking_hint');
 
 const normalize = text => String(text).trim().toLocaleLowerCase();
 const upvoteCount = card => Number.parseInt(card.dataset.upvotes || '0', 10);
@@ -126,7 +126,7 @@ class SpotFilters {
         enableKeyboardPicking(this.#map, center => {
             if (!this.#isPickingLocation) return null;
             this.#pickCenter(center);
-            return `Wybrano środek promienia: ${formatPosition(center)}. Lista spotów została przefiltrowana.`;
+            return t('js.filter.center_picked', {position: formatPosition(center)});
         }, KEYBOARD_PICKING_HINT);
         this.#map.on('click', event => {
             if (this.#isPickingLocation) this.#pickCenter(event.latlng);
@@ -169,9 +169,12 @@ class SpotFilters {
     #cardMatches(card, spot, criteria) {
         const categories = cardCategories(card, spot);
         const title = (card.dataset.title || spot.title || '').toLocaleLowerCase();
+        // Fraza pasuje do kodu kategorii (Ruins) albo do jej nazwy w języku strony (Ruiny).
+        const categoryLabels = (card.dataset.categoryLabels || '').toLocaleLowerCase();
         const matchesQuery = criteria.query === ''
             || title.includes(criteria.query)
-            || categories.some(category => category.includes(criteria.query));
+            || categories.some(category => category.includes(criteria.query))
+            || categoryLabels.includes(criteria.query);
         const matchesCategories = criteria.categories.length === 0
             || criteria.categories.some(category => categories.includes(category));
         const matchesUpvotes = criteria.minUpvotes === null
@@ -304,9 +307,12 @@ class SpotFilters {
         this.#removeSearchCenter();
         this.#searchCenter = position;
         this.#radiusCircle = L.circle(position, {radius: this.#radiusMeters()}).addTo(this.#map);
-        const markerOptions = {alt: 'Środek promienia', keyboard: false, interactive: false};
+        const markerOptions = {alt: t('js.filter.radius_center'), keyboard: false, interactive: false};
         this.#centerMarker = L.marker(position, markerOptions).addTo(this.#map);
-        this.#setPickStatus(`Wybrano punkt (${position.lat.toFixed(4)}, ${position.lng.toFixed(4)})`);
+        this.#setPickStatus(t('js.filter.point_selected', {
+            latitude: position.lat.toFixed(4),
+            longitude: position.lng.toFixed(4),
+        }));
     }
 
     #removeSearchCenter() {

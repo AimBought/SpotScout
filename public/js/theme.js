@@ -6,6 +6,8 @@
  * od razu obowiązuje w pozostałych. Pierwsze ustawienie motywu, jeszcze przed wyświetleniem strony,
  * wykonuje krótki skrypt w <head> (partials/head.html.php).
  */
+import {t} from './modules/i18n.js';
+
 const STORAGE_KEY = 'theme';
 const DARK = 'dark';
 const LIGHT = 'light';
@@ -40,7 +42,7 @@ function applyTheme(theme, {save}) {
     const toggle = document.querySelector('.theme-toggle');
     const isDark = theme === DARK;
     toggle?.setAttribute('aria-pressed', String(isDark));
-    toggle?.setAttribute('aria-label', isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw');
+    toggle?.setAttribute('aria-label', t(isDark ? 'js.theme.enable_light' : 'js.theme.enable_dark'));
 }
 
 function initThemeToggle() {

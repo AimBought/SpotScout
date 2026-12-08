@@ -5,13 +5,13 @@
 import {createCarousel} from './modules/carousel.js';
 import {bindDialog, confirmBeforeSubmit} from './modules/dialog.js';
 import {enableValidation, imageFilesError, maxLengthRule} from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 import {DEFAULT_SPOT_CENTER, createLocationPicker, createMap, isLeafletAvailable} from './modules/map.js';
 import {readPageData} from './modules/page-data.js';
 import {reasonMessage, spotLocationRule} from './modules/spot-form.js';
 
-const IMAGE_STATUS_LABELS = {pending: 'Oczekuje na weryfikację', rejected: 'Zdjęcie odrzucone'};
-const ownImageLimitError = limit => `Możesz mieć maksymalnie ${limit} własnych zdjęć przy jednym spocie. `
-    + 'Usuń jedno ze swoich zdjęć, aby dodać kolejne.';
+const IMAGE_STATUS_LABELS = {pending: 'js.gallery.image_pending', rejected: 'js.gallery.image_rejected'};
+const ownImageLimitError = limit => t('js.spot.own_image_limit', {max: limit});
 
 /** Okno usuwania spotu; moderacja usuwająca cudzy spot musi podać powód. */
 function initDeleteSpotDialog() {
@@ -71,7 +71,8 @@ function lazyLocationMap(spot, mapElement, {latitudeInput, longitudeInput}) {
             : null;
         map = createMap(mapElement, currentPosition ?? DEFAULT_SPOT_CENTER, 13);
         if (currentPosition) {
-            L.marker(currentPosition, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
+            const currentLabel = t('js.map.current_location');
+            L.marker(currentPosition, {alt: currentLabel}).addTo(map).bindPopup(currentLabel);
         }
         createLocationPicker(map, {latitudeInput, longitudeInput});
     };
@@ -84,7 +85,7 @@ function reportRules({typeSelect, photoPicker, latitudeInput, longitudeInput, de
         {
             name: 'report-type',
             field: typeSelect,
-            validate: () => (typeSelect.value === '' ? 'Wybierz typ zgłoszenia.' : null),
+            validate: () => (typeSelect.value === '' ? t('validation.report_type_required') : null),
         },
         spotLocationRule(latitudeInput, longitudeInput, {
             name: 'report-location',
@@ -99,10 +100,10 @@ function reportRules({typeSelect, photoPicker, latitudeInput, longitudeInput, de
             after: photoPicker.lastElementChild,
             focusTarget: photoCheckboxes[0] ?? typeSelect,
             validate: () => (typeSelect.value === 'photo' && !photoCheckboxes.some(checkbox => checkbox.checked)
-                ? 'Wybierz co najmniej jedno zdjęcie z galerii spotu.'
+                ? t('validation.report_photos_required')
                 : null),
         },
-        maxLengthRule(description, max => `Opisz problem (od 1 do ${max} znaków).`),
+        maxLengthRule(description, max => t('validation.report_description_length', {max})),
     ];
 }
 
@@ -124,9 +125,10 @@ function initGallery(spot) {
     const deleteForm = document.getElementById('delete-gallery-photo-form');
     const carousel = createCarousel(images, (image, index) => {
         galleryImage.src = image.path;
-        galleryImage.alt = `Zdjęcie ${index + 1} z ${images.length}: ${spot.title}`;
+        galleryImage.alt = t('js.gallery.image_alt', {index: index + 1, count: images.length, title: spot.title});
         document.getElementById('gallery-current').textContent = String(index + 1);
-        document.getElementById('gallery-image-status').textContent = IMAGE_STATUS_LABELS[image.status] ?? '';
+        const statusKey = IMAGE_STATUS_LABELS[image.status];
+        document.getElementById('gallery-image-status').textContent = statusKey ? t(statusKey) : '';
         renderContributor(image);
         if (deleteForm) updateDeleteForm(deleteForm, spot, image);
     });
@@ -142,8 +144,8 @@ function initGallery(spot) {
 
 function renderContributor(image) {
     const contributor = document.getElementById('gallery-contributor');
-    const authorName = image.author_name || 'Użytkownik';
-    contributor.replaceChildren(document.createTextNode('Dodano przez '));
+    const authorName = image.author_name || t('js.spot.unknown_author');
+    contributor.replaceChildren(document.createTextNode(`${t('js.spot.added_by_prefix')} `));
     if (image.contributor_user_id !== null) {
         const link = document.createElement('a');
         link.href = `/users/${Number(image.contributor_user_id)}`;
@@ -178,7 +180,7 @@ function initGalleryDeleteForm(form) {
     const dialog = document.getElementById('gallery-delete-dialog');
     const reason = document.getElementById('gallery-delete-reason');
     if (!dialog || !reason) {
-        confirmBeforeSubmit([form], 'Usunąć to zdjęcie?');
+        confirmBeforeSubmit([form], t('js.spot.confirm_delete_photo'));
         return;
     }
 

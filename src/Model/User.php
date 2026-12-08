@@ -16,12 +16,12 @@ final class User
 
     /**
      * Jedyna lista ról w backendzie: kod zapisany w kolumnie users.role (baza pilnuje go ograniczeniem CHECK)
-     * i nazwa pokazywana w interfejsie. Kolejność odpowiada rosnącym uprawnieniom.
+     * i klucz tłumaczenia nazwy pokazywanej w interfejsie. Kolejność odpowiada rosnącym uprawnieniom.
      */
     public const ROLES = [
-        self::ROLE_USER => 'Użytkownik',
-        self::ROLE_MODERATOR => 'Moderator',
-        self::ROLE_ADMIN => 'Administrator',
+        self::ROLE_USER => 'role.user',
+        self::ROLE_MODERATOR => 'role.moderator',
+        self::ROLE_ADMIN => 'role.admin',
     ];
 
     /** @throws \InvalidArgumentException Dla roli spoza User::ROLES */
@@ -74,7 +74,8 @@ final class User
     }
 
     /** Nazwa roli w interfejsie, np. „Administrator”. */
-    public function getRoleLabel(): string
+    /** Klucz tłumaczenia nazwy roli, np. role.moderator. */
+    public function getRoleLabelKey(): string
     {
         return self::ROLES[$this->role];
     }

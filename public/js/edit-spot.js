@@ -4,6 +4,7 @@
  */
 import {confirmBeforeSubmit} from './modules/dialog.js';
 import {enableValidation, maxLengthRule} from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 import {DEFAULT_SPOT_CENTER} from './modules/map.js';
 import {initSpotForm, reasonMessage} from './modules/spot-form.js';
 
@@ -15,7 +16,7 @@ function initEditForm() {
     const moderationReason = document.getElementById('moderation-reason');
     const reasonRule = () => maxLengthRule(
         moderationReason,
-        max => `Podaj powód zmian (maksymalnie ${max} znaków).`,
+        max => t('validation.moderation_reason_required', {max}),
         {name: 'moderation_reason'},
     );
     initSpotForm(form, {
@@ -33,7 +34,7 @@ function initPhotoDeleteForms() {
         if (reason) enableValidation(form, [maxLengthRule(reason, reasonMessage)]);
     });
     // Potwierdzenie podpinane po walidacji, więc nie pojawia się, gdy brakuje powodu.
-    confirmBeforeSubmit(forms, 'Usunąć to zdjęcie?');
+    confirmBeforeSubmit(forms, t('js.spot.confirm_delete_photo'));
 }
 
 initEditForm();

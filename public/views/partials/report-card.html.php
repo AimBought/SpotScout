@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 use App\Model\SpotImage;
 use App\View\Format;
+use App\View\Lang;
 
 /**
  * Karta zgłoszenia w panelu moderacji (partials/reports.html.php): treść zgłoszenia i formularze decyzji.
  * Zmienne $report i $escalated (karta z sekcji eskalowanych do administratora) ustawia pętla w reports.html.php.
  */
 $reportType = $report->getReportType();
-$reporterName = $report->getReporterName() ?? 'Użytkownik';
-$createdAt = $report->getCreatedAt()->format('d.m.Y H:i');
+$reporterName = $report->getReporterName() ?? Lang::plain('js.spot.unknown_author');
 $currentLocation = Format::coordinates($report->getLatitude(), $report->getLongitude());
 $proposedLocation = Format::coordinates($report->getProposedLatitude(), $report->getProposedLongitude());
 $currentCategories = $report->getSpotCategories();
@@ -26,34 +26,39 @@ if ($reportType === 'photo') {
     ));
 }
 $isPhotoReport = $reportType === 'photo';
-$resolveLabel = $isPhotoReport ? 'Usuń wskazane zdjęcia i zamknij' : 'Zastosuj i zamknij zgłoszenie';
-$rejectReasonLabel = $isPhotoReport ? 'Powód pozostawienia zdjęć' : 'Powód odrzucenia';
-$rejectLabel = $isPhotoReport ? 'Pozostaw zdjęcia i odrzuć zgłoszenie' : 'Odrzuć zgłoszenie';
+$resolveLabelKey = $isPhotoReport ? 'reports.resolve_photos' : 'reports.resolve';
+$rejectReasonLabelKey = $isPhotoReport ? 'reports.keep_photos_reason' : 'moderation.rejection_reason';
+$rejectLabelKey = $isPhotoReport ? 'reports.keep_photos' : 'reports.reject';
 ?>
 <article class="report-card">
-    <p class="eyebrow-label">Zgłoszenie #<?= $report->getId() ?> · <?= htmlspecialchars($report->getTypeLabel(), ENT_QUOTES, 'UTF-8') ?></p>
+    <p class="eyebrow-label"><?= Lang::text('reports.card_label', ['id' => $report->getId(), 'type' => Lang::plain($report->getTypeLabelKey())]) ?></p>
     <h3><a href="/spot/details/<?= $report->getSpotId() ?>"><?= htmlspecialchars($report->getSpotTitle(), ENT_QUOTES, 'UTF-8') ?></a></h3>
-    <p class="text-muted">Zgłosił: <?= htmlspecialchars($reporterName, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($createdAt, ENT_QUOTES, 'UTF-8') ?></p>
+    <p class="text-muted"><?= Lang::text('reports.reported_by', ['name' => $reporterName]) ?> · <?= Lang::dateTime($report->getCreatedAt()) ?></p>
     <p><?= nl2br(htmlspecialchars($report->getDescription(), ENT_QUOTES, 'UTF-8')) ?></p>
     <?php if ($currentLocation !== null): ?>
-        <p class="text-muted">Lokalizacja: <?= htmlspecialchars($currentLocation, ENT_QUOTES, 'UTF-8') ?></p>
+        <p class="text-muted"><?= Lang::text('moderation.location', ['coordinates' => $currentLocation]) ?></p>
     <?php endif; ?>
     <?php if ($reportType === 'location' && $proposedLocation !== null): ?>
-        <p class="text-muted">Proponowana lokalizacja: <?= htmlspecialchars($proposedLocation, ENT_QUOTES, 'UTF-8') ?></p>
-        <div class="report-location-map" role="region" id="report-location-map-<?= $report->getId() ?>" aria-label="Mapa obecnej i proponowanej lokalizacji"></div>
+        <p class="text-muted"><?= Lang::text('reports.proposed_location', ['coordinates' => $proposedLocation]) ?></p>
+        <div
+            class="report-location-map"
+            role="region"
+            id="report-location-map-<?= $report->getId() ?>"
+            aria-label="<?= Lang::text('reports.location_map_label') ?>"
+        ></div>
     <?php endif; ?>
     <?php if ($reportType === 'delete' && !$escalated && $viewerIsModerator): ?>
         <form action="/reports/escalate" method="post">
             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="report_id" value="<?= $report->getId() ?>">
-            <button class="btn btn-primary" type="submit">Eskaluj do Admina</button>
+            <button class="btn btn-primary" type="submit"><?= Lang::text('spot.details.escalate') ?></button>
         </form>
     <?php elseif ($reportType === 'delete' && $viewerIsAdmin): ?>
         <form class="report-actions" action="/reports/delete-spot" method="post">
             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="report_id" value="<?= $report->getId() ?>">
-            <label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
-            <button class="btn btn-danger" type="submit">Usuń spot</button>
+            <label><?= Lang::text('reports.owner_message') ?><textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
+            <button class="btn btn-danger" type="submit"><?= Lang::text('spot.delete') ?></button>
         </form>
     <?php elseif ($report->isResolvable()): ?>
         <form class="report-actions" action="/reports/resolve" method="post">
@@ -61,7 +66,7 @@ $rejectLabel = $isPhotoReport ? 'Pozostaw zdjęcia i odrzuć zgłoszenie' : 'Odr
             <input type="hidden" name="report_id" value="<?= $report->getId() ?>">
             <?php if ($reportType === 'category'): ?>
                 <fieldset class="report-category-fieldset">
-                    <legend>Nowe kategorie</legend>
+                    <legend><?= Lang::text('reports.new_categories') ?></legend>
                     <div class="report-category-options">
                         <?php foreach ($spotCategories as $category): ?>
                             <label>
@@ -71,36 +76,36 @@ $rejectLabel = $isPhotoReport ? 'Pozostaw zdjęcia i odrzuć zgłoszenie' : 'Odr
                                     value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>"
                                     <?= in_array($category, $currentCategories, true) ? 'checked' : '' ?>
                                 >
-                                <span><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span>
+                                <span><?= Lang::category($category) ?></span>
                             </label>
                         <?php endforeach; ?>
                     </div>
                 </fieldset>
             <?php elseif ($reportType === 'location'): ?>
-                <p class="text-muted">Zatwierdzenie zastosuje lokalizację wskazaną pinezką przez zgłaszającego.</p>
+                <p class="text-muted"><?= Lang::text('reports.location_resolve_hint') ?></p>
             <?php elseif ($photos === []): ?>
-                <p class="text-muted">To zgłoszenie nie zawiera już dostępnych zdjęć do weryfikacji.</p>
+                <p class="text-muted"><?= Lang::text('reports.no_photos_left') ?></p>
             <?php else: ?>
-                <p>Zdjęcia zgłoszone do usunięcia:</p>
+                <p><?= Lang::text('reports.photos_to_delete') ?></p>
                 <div class="report-selected-photos">
                     <?php foreach ($photos as $photo): ?>
                         <figure>
-                            <img src="<?= htmlspecialchars($photo->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="Zdjęcie wskazane do usunięcia" loading="lazy">
-                            <figcaption><?= $photo->isCover() ? 'Zdjęcie główne' : 'Zdjęcie #' . $photo->getImageId() ?></figcaption>
+                            <img src="<?= htmlspecialchars($photo->getPath(), ENT_QUOTES, 'UTF-8') ?>" alt="<?= Lang::text('reports.photo_to_delete_alt') ?>" loading="lazy">
+                            <figcaption><?= $photo->isCover() ? Lang::text('spot.cover_photo') : Lang::text('spot.photo_number', ['id' => (int) $photo->getImageId()]) ?></figcaption>
                         </figure>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
-            <label>Wiadomość dla właściciela<textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
-            <button class="btn btn-primary" type="submit" <?= $isPhotoReport && $photos === [] ? 'disabled' : '' ?>><?= htmlspecialchars($resolveLabel, ENT_QUOTES, 'UTF-8') ?></button>
+            <label><?= Lang::text('reports.owner_message') ?><textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
+            <button class="btn btn-primary" type="submit" <?= $isPhotoReport && $photos === [] ? 'disabled' : '' ?>><?= Lang::text($resolveLabelKey) ?></button>
         </form>
     <?php endif; ?>
     <?php if (!$escalated || $viewerIsAdmin): ?>
         <form class="report-actions" action="/reports/reject" method="post">
             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="report_id" value="<?= $report->getId() ?>">
-            <label><?= htmlspecialchars($rejectReasonLabel, ENT_QUOTES, 'UTF-8') ?><textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
-            <button class="btn btn-outline" type="submit"><?= htmlspecialchars($rejectLabel, ENT_QUOTES, 'UTF-8') ?></button>
+            <label><?= Lang::text($rejectReasonLabelKey) ?><textarea name="owner_message" maxlength="<?= (int) $reasonMaxLength ?>" required></textarea></label>
+            <button class="btn btn-outline" type="submit"><?= Lang::text($rejectLabelKey) ?></button>
         </form>
     <?php endif; ?>
 </article>

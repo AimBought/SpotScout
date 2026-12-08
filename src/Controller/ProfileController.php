@@ -4,27 +4,30 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\UserFacingException;
+use App\I18n\Translator;
 use App\Model\Spot;
 use App\Model\User;
 use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Service\ImageStorageInterface;
 use App\Service\UserSession;
-use RuntimeException;
 
 /** Profil zalogowanego użytkownika (opis, awatar, spoty, zakładki) i profile publiczne. */
 final class ProfileController extends AppController
 {
     private const FLASH_ERRORS = 'profile_errors';
+    private const BIO_MAX_LENGTH = 500;
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly SpotRepositoryInterface $spots,
         private readonly ImageStorageInterface $images,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function index(): void
@@ -45,7 +48,7 @@ final class ProfileController extends AppController
         $spots = $this->spots->findApprovedByUserId($id);
 
         $this->render('public-profile', [
-            'pageTitle' => $user->getName() . ' | Profil SpotScout',
+            'pageTitle' => $this->text('profile.public_page_title', ['name' => $user->getName()]),
             'user' => $user,
             'spots' => $spots,
             'totalUpvotes' => self::totalUpvotes($spots),
@@ -56,13 +59,16 @@ final class ProfileController extends AppController
     {
         $user = $this->requireLogin();
         if (!$this->hasValidCsrfToken()) {
-            $this->session->flash(self::FLASH_ERRORS, [self::CSRF_ERROR]);
+            $this->session->flash(self::FLASH_ERRORS, [$this->text(self::CSRF_ERROR)]);
             $this->redirect('/profile');
         }
 
         $bio = $this->postString('bio');
-        if (mb_strlen($bio) > 500) {
-            $this->session->flash(self::FLASH_ERRORS, ['Opis może mieć maksymalnie 500 znaków.']);
+        if (mb_strlen($bio) > self::BIO_MAX_LENGTH) {
+            $this->session->flash(
+                self::FLASH_ERRORS,
+                [$this->text('validation.description_too_long', ['max' => self::BIO_MAX_LENGTH])],
+            );
             $this->redirect('/profile');
         }
 
@@ -76,14 +82,14 @@ final class ProfileController extends AppController
         $errors = [];
         if (!$this->hasValidCsrfToken()) {
             http_response_code(403);
-            $errors[] = self::CSRF_ERROR;
+            $errors[] = $this->text(self::CSRF_ERROR);
         } else {
             try {
                 $avatarPath = $this->images->storeAvatar($_FILES['avatar'] ?? null);
-            } catch (RuntimeException $exception) {
+            } catch (UserFacingException $exception) {
                 // Nieprawidłowy plik (typ, rozmiar, treść) to błąd danych od klienta.
                 http_response_code(400);
-                $errors[] = $exception->getMessage();
+                $errors[] = $this->translator->message($exception->userMessage);
             }
         }
 
@@ -99,7 +105,7 @@ final class ProfileController extends AppController
     {
         $spots = $this->spots->findByUserId($user->getId());
         $this->render('profile', [
-            'pageTitle' => $user->getName() . ' | SpotScout',
+            'pageTitle' => $this->text('spot.details_page_title', ['title' => $user->getName()]),
             'user' => $user,
             'spots' => $spots,
             'totalUpvotes' => self::totalUpvotes($spots),

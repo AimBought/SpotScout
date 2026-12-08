@@ -11,7 +11,10 @@
  * - przy wysłaniu formularza sprawdzane są wszystkie pola, a fokus trafia do pierwszego błędnego;
  * - po opuszczeniu zmienionego pola (zdarzenie change) sprawdzane jest to pole;
  * - podczas pisania (zdarzenie input) błąd znika, gdy tylko wartość stanie się poprawna.
+ *
+ * Komunikaty pochodzą z katalogu tłumaczeń (te same klucze validation.* co na serwerze).
  */
+import {t} from './i18n.js';
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGES_PER_UPLOAD = 5;
@@ -65,15 +68,22 @@ export function maxLengthRule(field, messageFor, {min = 1, ...options} = {}) {
  */
 export function imageFilesError(fileList) {
     const files = [...fileList];
-    if (files.length === 0) return 'Dodaj co najmniej jedno zdjęcie.';
-    if (files.length > MAX_IMAGES_PER_UPLOAD) return 'Możesz dodać od 1 do 5 zdjęć.';
+    if (files.length === 0) return t('validation.image_required');
+    if (files.length > MAX_IMAGES_PER_UPLOAD) return t('validation.image_count', {max: MAX_IMAGES_PER_UPLOAD});
 
     for (const file of files) {
-        if (file.size < 1 || file.size > MAX_IMAGE_SIZE) return `${file.name}: Zdjęcie musi mieć maksymalnie 5 MB.`;
-        if (!isJpegOrPng(file)) return `${file.name}: Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.`;
+        if (file.size < 1 || file.size > MAX_IMAGE_SIZE) {
+            return fileError(file, t('validation.image_too_large', {max: MAX_IMAGE_SIZE / (1024 * 1024)}));
+        }
+        if (!isJpegOrPng(file)) return fileError(file, t('validation.image_invalid'));
     }
 
     return null;
+}
+
+/** Komunikat dotyczący jednego z wybranych plików, z jego nazwą, np. „foto.gif: Dozwolone są…”. */
+function fileError(file, message) {
+    return t('js.file_error', {file: file.name, message});
 }
 
 /** Czy rozszerzenie i typ MIME podany przez przeglądarkę wskazują plik JPEG lub PNG. */

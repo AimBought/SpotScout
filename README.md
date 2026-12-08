@@ -65,7 +65,7 @@ W bazie status spotu to `pending`, `approved` albo `rejected`. Stany „zgłoszo
 Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych. Najpierw uruchom aplikację według [Uruchomienie przez Docker](#uruchomienie-przez-docker). Przy pierwszym starcie baza dostaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, 15 spotów, zgłoszenia i powiadomienia. Wszystkie konta mają hasło `Demo1234!`. Jeśli w trakcie scenariusza chcesz pokazywać zapytania SQL wykonywane przez aplikację, przed startem przygotuj podgląd logu według [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo). W krokach 1–4 log pokaże kolejno logowanie, dodanie spotu, akceptację i upvote.
 
 1. **Logowanie.** Zaloguj się jako `ola` (użytkownik). Explore pokazuje mapę, wyszukiwarkę, filtry i paginację, a dzwonek w nagłówku informuje o odrzuconym spocie.
-2. **Autor dodaje spot.** Przez „+ New Spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
+2. **Autor dodaje spot.** Przez „+ Nowy spot” dodaj zdjęcia, opis, kategorie i pinezkę. Po zapisie profil pokazuje komunikat, że spot czeka na moderację.
 3. **Moderator zatwierdza.** Zaloguj się jako `moderator`. W panelu moderatora oprócz nowego spotu czekają już spoty „Połonina Wetlińska jesienią” i „Elektrownia Szombierki”. Zatwierdź spot dodany przez `ola`. Autorka dostaje powiadomienie, a spot pojawia się w Explore i na mapie.
 4. **Społeczność.** Jako `marek` oddaj głos (licznik zmienia się bez przeładowania strony), zapisz spot w zakładkach i dodaj do niego zdjęcie. Zdjęcie trafia do zakładki „Oczekujące zdjęcia” moderatora, gdzie czeka już zdjęcie bramy zamku Ogrodzieniec.
 5. **Zgłoszenia.** W zakładce „Zgłoszenia” moderatora czekają trzy zgłoszenia: zmiana kategorii, poprawka lokalizacji z proponowaną pinezką i zdjęcie do usunięcia. Rozwiąż zgłoszenie kategorii. Właściciel spotu dostaje powiadomienie z powodem zmiany.
@@ -240,6 +240,7 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── database/               # migracje SQL i dane demonstracyjne (demo-data.sql) ładowane przy pierwszym starcie
 ├── database-export.sql     # eksport schematu i danych demonstracyjnych
 ├── docker/                 # Dockerfile'e i konfiguracja nginx
+├── translations/           # katalogi tekstów interfejsu: pl.php (domyślny) i en.php (patrz Tłumaczenia)
 ├── public/                 # katalog publiczny serwera (document root)
 │   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
 │   ├── css/                # arkusze stylów: tokens, base, layout, components, pages (patrz Design)
@@ -259,7 +260,8 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── Model/              # modele domeny i enum kategorii (App\Model)
 │   ├── DTO/                # obiekty wejściowe (App\DTO)
 │   ├── Exception/          # wyjątki domenowe (App\Exception)
-│   └── View/               # pomocnicze klasy widoków: błędy formularzy, ikony, JSON w HTML, formatowanie (App\View)
+│   ├── I18n/               # tłumaczenia: wybór języka, teksty z katalogu, komunikaty do przetłumaczenia (App\I18n)
+│   └── View/               # pomocnicze klasy widoków: teksty z katalogu, błędy formularzy, ikony, JSON w HTML, formatowanie (App\View)
 ├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw)
 └── docker-compose.yaml
 ```
@@ -284,13 +286,13 @@ Powtarzające się części stron są wydzielone do wspólnych szablonów w [pub
 | `panel-tabs.html.php`, `moderation-queue.html.php` | Zakładki panelu z liczbami z kolejki i zawartość zakładki kolejki | Panel administratora i moderatora |
 | `pending-spots.html.php`, `pending-image-contributions.html.php`, `reports.html.php`, `spot-mini-map.html.php` | Kolejka moderacji: spoty, zdjęcia, zgłoszenia, mała mapa spotu | Panel administratora i moderatora |
 
-W szablonach pomagają klasy z [src/View/](src/View): [FormErrors](src/View/FormErrors.php) (błędy przy polach), [Icon](src/View/Icon.php) (ikony SVG), [Json](src/View/Json.php) (JSON bezpieczny w HTML) i [Format](src/View/Format.php) (współrzędne jako tekst).
+W szablonach pomagają klasy z [src/View/](src/View): [Lang](src/View/Lang.php) (teksty z katalogu tłumaczeń, patrz [Tłumaczenia](#tłumaczenia)), [FormErrors](src/View/FormErrors.php) (błędy przy polach), [Icon](src/View/Icon.php) (ikony SVG), [Json](src/View/Json.php) (JSON bezpieczny w HTML) i [Format](src/View/Format.php) (współrzędne jako tekst).
 
 **Zasady w widokach:**
 - Każda strona ma jeden `h1` i jeden `main`. Do budowy służą elementy semantyczne: `header`, `nav`, `main`, `section`, `article`, `footer`, `dialog`, `time`, `figure`.
 - Obrazy mają tekst alternatywny.
 - Mapy są regionami z nazwą (`role="region"` i `aria-label`).
-- Język dokumentu (`<html lang>`) ustawia jedna zmienna `$pageLang`.
+- Język dokumentu (`<html lang>`) to język wybrany przełącznikiem ([Lang::locale()](src/View/Lang.php)), więc zawsze zgadza się z językiem tekstów.
 
 **Formularze:**
 - Każde pole ma etykietę `label` i typ odpowiedni do danych: `email`, `password`, `search`, `number` dla współrzędnych, `file` z `accept`.
@@ -330,10 +332,10 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
 | Argumenty nazwane | [mapRowToSpot()](src/Repository/SpotRepository.php#L575) | Czytelne tworzenie obiektu z wieloma polami |
-| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L72) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L78) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/Service/SpotService.php#L159) | Wybór treści powiadomienia bez łańcucha `if` |
-| Typ `never` | [AppController::abort()](src/Controller/AppController.php#L70) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
-| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L9), [AppController](src/Controller/AppController.php#L238) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
+| Typ `never` | [AppController::abort()](src/Controller/AppController.php#L86) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
+| Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L10), [AppController](src/Controller/AppController.php#L263) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
 | Interfejs `JsonSerializable` | [SpotImage](src/Model/SpotImage.php#L13) | Jawnie wybrane pola przekazywane do JavaScriptu |
 | Atrybut `#[\SensitiveParameter]` | [Database](src/Database.php#L17) | Hasło do bazy nie trafia do śladu stosu w logu |
 | Funkcje strzałkowe `static fn` | widoki i repozytoria | Krótkie przekształcenia w `array_map` i `array_filter` |
@@ -344,14 +346,14 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 
 | Sytuacja | Przykład | Co się dzieje |
 |---|---|---|
-| Błąd po stronie klienta | nieistniejący adres, brak uprawnień, zły identyfikator | Kontroler albo router rzuca `HttpException`, a [ErrorController::show()](src/Controller/ErrorController.php#L25) pokazuje stronę błędu 400–409 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
-| Błąd danych w formularzu | zajęty e-mail, za krótkie hasło, zły plik | Kontroler przechwytuje wyjątek domenowy (`DomainException`, `RuntimeException`) i pokazuje komunikat przy polu |
-| Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L33) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
-| Podrobione ciasteczko sesji | niedozwolone znaki w `spotscout_session` | [UserSession](src/Service/UserSession.php#L76) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
+| Błąd po stronie klienta | nieistniejący adres, brak uprawnień, zły identyfikator | Kontroler albo router rzuca `HttpException`, a [ErrorController::show()](src/Controller/ErrorController.php#L27) pokazuje stronę błędu 400–409 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
+| Błąd danych w formularzu | zajęty e-mail, za krótkie hasło, zły plik | Kontroler przechwytuje `UserFacingException` (komunikat jako klucz tłumaczenia) i pokazuje komunikat przy polu |
+| Niepoprawne UTF-8 w adresie lub formularzu | bajt `%FF` w polu | [RequestGuard](src/RequestGuard.php#L34) odrzuca żądanie przed routerem: błąd 400 zamiast błędu bazy |
+| Podrobione ciasteczko sesji | niedozwolone znaki w `spotscout_session` | [UserSession](src/Service/UserSession.php#L77) pomija ciasteczko i zakłada nową sesję zamiast ostrzeżenia PHP |
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
-| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/Service/MailService.php#L73), [LocalImageStorage](src/Service/LocalImageStorage.php#L92)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
+| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/Service/MailService.php#L81), [LocalImageStorage](src/Service/LocalImageStorage.php#L94)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
 
 Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji: `@getimagesize()` dla uszkodzonego obrazu i `@fsockopen()` dla niedostępnego serwera SMTP. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
 
@@ -362,11 +364,11 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 | Funkcja | Gdzie | Dlaczego |
 |---|---|---|
 | `password_hash()`, `password_verify()`, `password_needs_rehash()` | [Authenticator](src/Service/Authenticator.php#L29) (rejestracja i logowanie), [UserCredentials](src/Model/UserCredentials.php#L28) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane ani porównywane jawnie. Hash ze starszymi ustawieniami jest przeliczany po zalogowaniu (patrz [Logowanie i sesja](#logowanie-i-sesja)) |
-| `random_bytes()`, `bin2hex()` | [nazwy plików](src/Service/LocalImageStorage.php#L117), token CSRF | Kryptograficznie bezpieczne losowanie |
-| `finfo`, `getimagesize()` | [upload](src/Service/LocalImageStorage.php#L142) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
+| `random_bytes()`, `bin2hex()` | [nazwy plików](src/Service/LocalImageStorage.php#L119), token CSRF | Kryptograficznie bezpieczne losowanie |
+| `finfo`, `getimagesize()` | [upload](src/Service/LocalImageStorage.php#L146) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
-| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/Controller/SecurityController.php#L204), [RequestGuard](src/RequestGuard.php#L33) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
+| `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/Controller/SecurityController.php#L214), [RequestGuard](src/RequestGuard.php#L34) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
 | `json_encode(…, JSON_THROW_ON_ERROR \| JSON_HEX_*)` | [Json::encode()](src/View/Json.php#L19) (dane dla JavaScriptu i odpowiedzi API) | Błąd kodowania rzuca wyjątek; znaki `<`, `>`, `&` i cudzysłowy są zakodowane |
 | `DateTimeImmutable` | modele | Daty niezmienne po utworzeniu |
 
@@ -448,31 +450,31 @@ flowchart LR
 
 | Zdarzenie | Gdzie | Do czego |
 |---|---|---|
-| `submit` | [walidacja](public/js/modules/form-validation.js#L124), [upvote i zakładki](public/js/modules/toggle-button.js#L36), [oznaczanie powiadomień](public/js/site-header.js#L175), [potwierdzenia](public/js/modules/dialog.js#L35) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
-| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L142), [filtry Explore](public/js/explore-filters.js#L112), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
+| `submit` | [walidacja](public/js/modules/form-validation.js#L134), [upvote i zakładki](public/js/modules/toggle-button.js#L36), [oznaczanie powiadomień](public/js/site-header.js#L176), [potwierdzenia](public/js/modules/dialog.js#L35) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L152), [filtry Explore](public/js/explore-filters.js#L112), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
 | `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
-| `toggle` | [powiadomienia](public/js/site-header.js#L81), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
-| `visibilitychange` | [powiadomienia](public/js/site-header.js#L87) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
-| `keydown` | [panel moderacji](public/js/admin-moderation.js#L77), [mapy](public/js/modules/map.js#L79), [kadr awatara](public/js/profile.js#L95), [menu nagłówka](public/js/site-header.js#L208) | podgląd zdjęcia klawiszem Enter lub spacją, wybór punktu na mapie klawiszem Enter, przesuwanie kadru strzałkami, zamknięcie menu klawiszem Escape |
-| `focusin`, `focusout` | [pinezki](public/js/modules/map.js#L52) | pinezka z fokusem wysuwa się nad sąsiednie |
-| `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L91) | przeciąganie kadru myszą, palcem lub rysikiem |
+| `toggle` | [powiadomienia](public/js/site-header.js#L82), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
+| `visibilitychange` | [powiadomienia](public/js/site-header.js#L88) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
+| `keydown` | [panel moderacji](public/js/admin-moderation.js#L80), [mapy](public/js/modules/map.js#L78), [kadr awatara](public/js/profile.js#L96), [menu nagłówka](public/js/site-header.js#L209) | podgląd zdjęcia klawiszem Enter lub spacją, wybór punktu na mapie klawiszem Enter, przesuwanie kadru strzałkami, zamknięcie menu klawiszem Escape |
+| `focusin`, `focusout` | [pinezki](public/js/modules/map.js#L51) | pinezka z fokusem wysuwa się nad sąsiednie |
+| `pointerdown`, `pointermove`, `pointerup`, `pointercancel` | [kadrowanie awatara](public/js/profile.js#L92) | przeciąganie kadru myszą, palcem lub rysikiem |
 | `resize`, `scroll` (`passive`) | [panel filtrów](public/js/explore-filters.js#L99) | pozycja panelu pod przyciskiem |
-| `change` na `matchMedia` | [motyw](public/js/theme.js#L54) | motyw systemowy zmieniony przy otwartej stronie |
-| `storage` | [motyw](public/js/theme.js#L60) | motyw zmieniony w innej karcie tej samej witryny |
-| `pageshow` (`persisted`) | [nagłówek](public/js/site-header.js#L226) | strona zalogowanego użytkownika przywrócona przyciskiem Wstecz z bfcache wczytuje się ponownie (patrz [Wylogowanie](#wylogowanie)) |
-| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L32), [odbierane](public/js/explore-filters.js#L88) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
-| własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L29), [odbierane](public/js/profile.js#L249) | licznik w nagłówku „Saved spots” na profilu |
+| `change` na `matchMedia` | [motyw](public/js/theme.js#L56) | motyw systemowy zmieniony przy otwartej stronie |
+| `storage` | [motyw](public/js/theme.js#L62) | motyw zmieniony w innej karcie tej samej witryny |
+| `pageshow` (`persisted`) | [nagłówek](public/js/site-header.js#L227) | strona zalogowanego użytkownika przywrócona przyciskiem Wstecz z bfcache wczytuje się ponownie (patrz [Wylogowanie](#wylogowanie)) |
+| własne zdarzenie `spot-upvote-updated` | [wysyłane](public/js/upvotes.js#L37), [odbierane](public/js/explore-filters.js#L88) | po głosie filtry i sortowanie uwzględniają nową liczbę głosów, bez wiązania modułów ze sobą |
+| własne zdarzenie `spot-bookmark-updated` | [wysyłane](public/js/bookmarks.js#L30), [odbierane](public/js/profile.js#L250) | licznik w nagłówku „Zapisane spoty” na profilu |
 
 ### Manipulacja DOM
 
 - Treść od użytkowników trafia do strony wyłącznie przez `textContent` i `document.createElement()`. W kodzie nie ma `innerHTML`, więc tytuł spotu ani treść powiadomienia nie mogą wstrzyknąć HTML.
 - Skrypty budują z elementów DOM:
-  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L94));
-  - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L66));
+  - listę powiadomień z ukrytymi polami formularza „oznacz jako przeczytane” ([site-header.js](public/js/site-header.js#L95));
+  - przyciski paginacji z `aria-current` ([explore-pagination.js](public/js/explore-pagination.js#L67));
   - komunikaty błędów pól;
   - podpis autora zdjęcia z linkiem do profilu;
   - dymki na mapie.
-- Sortowanie przestawia istniejące karty przez `appendChild()` ([explore-filters.js](public/js/explore-filters.js#L243)), bez ponownego tworzenia HTML. Filtry i paginacja ukrywają karty atrybutem `hidden`.
+- Sortowanie przestawia istniejące karty przez `appendChild()` ([explore-filters.js](public/js/explore-filters.js#L246)), bez ponownego tworzenia HTML. Filtry i paginacja ukrywają karty atrybutem `hidden`.
 - Stan interfejsu jest widoczny dla czytników ekranu dzięki atrybutom:
   - `aria-invalid` i `aria-describedby` przy błędach;
   - `aria-pressed` na przyciskach upvote i zakładki oraz na przełączniku motywu;
@@ -482,7 +484,7 @@ flowchart LR
 
 ### Walidacja po stronie klienta
 
-[enableValidation()](public/js/modules/form-validation.js#L113) przyjmuje formularz i listę reguł. Komunikat błędu jest tym samym elementem, który renderuje serwer ([FormErrors](src/View/FormErrors.php)):
+[enableValidation()](public/js/modules/form-validation.js#L123) przyjmuje formularz i listę reguł. Komunikat błędu jest tym samym elementem, który renderuje serwer ([FormErrors](src/View/FormErrors.php)):
 
 - `<p class="field-error" id="{pole}-error">` pod polem;
 - `aria-invalid="true"` na polu;
@@ -497,22 +499,22 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 
   Komunikat z serwera, którego przeglądarka nie może sprawdzić (np. „Ta nazwa użytkownika jest już zajęta”), znika dopiero po zmianie pola.
 - **Te same reguły co na serwerze:**
-  - długość liczona w znakach przez [charLength()](public/js/modules/form-validation.js#L21), czyli `[...value].length` zamiast `length`. Emoji to 1 znak, jak w `mb_strlen()`;
-  - tekst przycinany tymi samymi znakami co `trim()` w PHP ([fieldText()](public/js/modules/form-validation.js#L29));
+  - długość liczona w znakach przez [charLength()](public/js/modules/form-validation.js#L24), czyli `[...value].length` zamiast `length`. Emoji to 1 znak, jak w `mb_strlen()`;
+  - tekst przycinany tymi samymi znakami co `trim()` w PHP ([fieldText()](public/js/modules/form-validation.js#L32));
   - te same komunikaty co w kontrolerach;
-  - limity długości reguły czytają z atrybutu `maxlength` ([maxLengthRule()](public/js/modules/form-validation.js#L50)), który widok ustawia ze stałej kontrolera. Limit jest więc zapisany tylko w PHP.
+  - limity długości reguły czytają z atrybutu `maxlength` ([maxLengthRule()](public/js/modules/form-validation.js#L53)), który widok ustawia ze stałej kontrolera. Limit jest więc zapisany tylko w PHP.
 - **Działanie bez JavaScriptu:** skrypt sam dodaje `novalidate`. Bez JavaScriptu działają więc atrybuty HTML (`required`, `maxlength`, `type="email"`) i walidacja na serwerze. Serwer zawsze sprawdza wszystkie dane, a walidacja w przeglądarce tylko pokazuje błąd przed wysłaniem.
 
 | Formularz | Reguły w przeglądarce | Odpowiednik na serwerze |
 |---|---|---|
-| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło od 8 znaków do 72 bajtów (`TextEncoder`); zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/Controller/SecurityController.php#L96) |
-| Logowanie | login i hasło niepuste; `maxlength` 255 i 4096 | [SecurityController::login()](src/Controller/SecurityController.php#L57) (dane sprawdza tylko serwer) |
-| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/Controller/SpotController.php#L558), [LocalImageStorage](src/Service/LocalImageStorage.php#L114) |
-| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/Controller/SpotController.php#L132) |
-| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/Controller/SpotController.php#L179) |
-| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/Controller/SpotController.php#L201) |
-| Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/Controller/ProfileController.php#L55) |
-| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/Controller/SpotController.php#L156), [ModerationController](src/Controller/ModerationController.php#L57) |
+| Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło od 8 znaków do 72 bajtów (`TextEncoder`); zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/Controller/SecurityController.php#L99) |
+| Logowanie | login i hasło niepuste; `maxlength` 255 i 4096 | [SecurityController::login()](src/Controller/SecurityController.php#L60) (dane sprawdza tylko serwer) |
+| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/Controller/SpotController.php#L552), [LocalImageStorage](src/Service/LocalImageStorage.php#L116) |
+| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/Controller/SpotController.php#L134) |
+| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/Controller/SpotController.php#L181) |
+| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/Controller/SpotController.php#L200) |
+| Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/Controller/ProfileController.php#L58) |
+| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/Controller/SpotController.php#L158), [ModerationController](src/Controller/ModerationController.php#L58) |
 
 Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem, sprawdza serwer (`finfo`, `getimagesize()`). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
 
@@ -550,12 +552,12 @@ Formularze z plikami i dłuższe procesy (dodanie spotu, edycja, moderacja) wysy
 
 | Akcja | Żądanie | Dane wysyłane | Odpowiedź 200 (JSON) | Co się zmienia w interfejsie |
 |---|---|---|---|---|
-| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L148)) |
-| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L175)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
-| Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L36)) |
-| Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Saved spots” na profilu ([bookmarks.js](public/js/bookmarks.js#L16)) |
+| Lista powiadomień | `GET /notifications/unread` | brak | `{"count": 2, "notifications": [{"id": 7, "message": "…", "createdAt": "2026-12-04T10:00:00+00:00", "createdAtLabel": "04.12.2026 10:00"}]}` | lista w menu i licznik na dzwonku ([site-header.js](public/js/site-header.js#L149)) |
+| Oznaczenie jako przeczytane | `POST /notifications/read` | `_csrf_token`, `notification_ids[]` | `{"marked": 2, "count": 0}` | pusta lista i ukryty licznik ([site-header.js](public/js/site-header.js#L176)). Gdy `count > 0` (w międzyczasie przyszło nowe powiadomienie), menu od razu je pobiera |
+| Upvote | `POST /spot/upvote/{id}` | `_csrf_token` | `{"upvoted": true, "count": 4}` | przycisk, licznik głosów, filtr i sortowanie Explore ([upvotes.js](public/js/upvotes.js#L41)) |
+| Zakładka | `POST /spot/bookmark/{id}` | `_csrf_token` | `{"bookmarked": true}` | przycisk i licznik „Zapisane spoty” na profilu ([bookmarks.js](public/js/bookmarks.js#L17)) |
 
-Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json` ([AppController::wantsJson()](src/Controller/AppController.php#L79)). Te same adresy obsługują zwykłe formularze. Bez JavaScriptu akcje działają przez POST z przekierowaniem, a lista powiadomień jest renderowana w nagłówku przez serwer.
+Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json` ([AppController::wantsJson()](src/Controller/AppController.php#L99)). Te same adresy obsługują zwykłe formularze. Bez JavaScriptu akcje działają przez POST z przekierowaniem, a lista powiadomień jest renderowana w nagłówku przez serwer.
 
 ### Statusy HTTP i to, co widzi użytkownik
 
@@ -567,16 +569,16 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 | 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
 | 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
 | 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
-| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L47)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L56)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
 | brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
 | brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
 | 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
 
 ### Jak działa żądanie
 
-- **Wspólna funkcja:** wszystkie żądania przechodzą przez [requestJson()](public/js/modules/http.js#L39), która:
+- **Wspólna funkcja:** wszystkie żądania przechodzą przez [requestJson()](public/js/modules/http.js#L40), która:
   - ustawia `Accept: application/json`, `credentials: 'same-origin'` i `cache: 'no-store'`;
-  - odczytuje JSON i przy statusie spoza 2xx rzuca `HttpError` ze statusem i komunikatem z powyższej tabeli ([errorMessage()](public/js/modules/http.js#L94)).
+  - odczytuje JSON i przy statusie spoza 2xx rzuca `HttpError` ze statusem i komunikatem z powyższej tabeli ([errorMessage()](public/js/modules/http.js#L95)).
 
   Każdy plik sprawdza jeszcze strukturę danych przed użyciem, np. czy `upvoted` to wartość logiczna, a `count` liczba całkowita.
 - **Stan ładowania:**
@@ -821,11 +823,11 @@ Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, da
 
 | Zapytanie | Gdzie | Co zmienia i dlaczego |
 |---|---|---|
-| `width < 48rem` | [layout.css](public/css/layout.css#L786), [components.css](public/css/components.css#L1121), [pages.css](public/css/pages.css#L1171) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
-| `width >= 48rem` | [layout.css](public/css/layout.css#L731), [pages.css](public/css/pages.css#L1158) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
-| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L759) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
-| `width < 30rem` | [layout.css](public/css/layout.css#L1027), [components.css](public/css/components.css#L1220), [pages.css](public/css/pages.css#L1315) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
-| `height < 30rem` | [layout.css](public/css/layout.css#L1068) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
+| `width < 48rem` | [layout.css](public/css/layout.css#L828), [components.css](public/css/components.css#L1121), [pages.css](public/css/pages.css#L1171) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
+| `width >= 48rem` | [layout.css](public/css/layout.css#L772), [pages.css](public/css/pages.css#L1158) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
+| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L801) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
+| `width < 30rem` | [layout.css](public/css/layout.css#L1069), [components.css](public/css/components.css#L1220), [pages.css](public/css/pages.css#L1315) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
+| `height < 30rem` | [layout.css](public/css/layout.css#L1110) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
 
 ### Weryfikacja responsywności
 
@@ -1029,7 +1031,6 @@ Pomiar można powtórzyć w Chrome: DevTools → Lighthouse → kategoria Access
 
 ### Znane ograniczenia
 
-- Część napisów jest po angielsku na stronach z `lang="pl"` (WCAG 3.1.2). Poprawią to tłumaczenia interfejsu.
 - Kafelki mapy to obraz bez opisu tekstowego. Mapa uzupełnia listę spotów, która podaje te same informacje (tytuł, współrzędne).
 - W oknie `<dialog>` po ostatnim elemencie klawisz Tab przechodzi do paska przeglądarki. To standardowe zachowanie przeglądarki; strona pod oknem pozostaje wtedy nieaktywna.
 
@@ -1132,9 +1133,9 @@ Repozytorium zwraca wyłącznie modele, listy modeli albo wartości skalarne (`i
 | Krok demo | Metoda | Zapytanie |
 |---|---|---|
 | Logowanie | [UserRepository::findCredentialsByEmailOrName()](src/Repository/UserRepository.php#L21) | `SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(:email) OR LOWER(name) = LOWER(:name) …` |
-| Lista spotów w Explore | [SpotRepository::findAll()](src/Repository/SpotRepository.php#L33) | `SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id` (widok dodaje autora, kategorie, liczbę głosów i zdjęcie kafelka) |
-| Dodanie spotu | [SpotRepository::save()](src/Repository/SpotRepository.php#L175) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
-| Upvote | [SpotRepository::toggleUpvote()](src/Repository/SpotRepository.php#L130) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
+| Lista spotów w Explore | [SpotRepository::findAll()](src/Repository/SpotRepository.php#L35) | `SELECT s.* FROM spot_overview s WHERE s.status = 'approved' ORDER BY s.id` (widok dodaje autora, kategorie, liczbę głosów i zdjęcie kafelka) |
+| Dodanie spotu | [SpotRepository::save()](src/Repository/SpotRepository.php#L177) | Transakcja: `INSERT INTO spots (…) VALUES (:title, …) RETURNING id`, potem zapis kategorii |
+| Upvote | [SpotRepository::toggleUpvote()](src/Repository/SpotRepository.php#L132) | Transakcja: `SELECT … FOR UPDATE`, `DELETE FROM spot_upvotes …`, a gdy głosu nie było: `INSERT … ON CONFLICT DO NOTHING` |
 | Akceptacja spotu przez moderatora | [SpotRepository::approve()](src/Repository/SpotRepository.php#L298) | `UPDATE spots SET status = 'approved', rejection_reason = NULL WHERE id = :id AND status = 'pending'` (datę zmiany ustawia wyzwalacz) |
 | Akceptacja zdjęcia | [SpotRepository::moderateImageContribution()](src/Repository/SpotRepository.php#L278) | `WITH updated AS (UPDATE spot_images SET status = :status … RETURNING …) SELECT … FROM updated si JOIN spots s …` |
 
@@ -1199,13 +1200,13 @@ Każdy krok to jedna akcja w przeglądarce i fragment, który pojawi się w logu
    ```
 
    `FOR UPDATE` blokuje spot do końca transakcji. `DELETE` cofa głos, jeśli już był; w przeciwnym razie `INSERT` go dodaje.
-4. **Dodanie spotu.** Zapisz formularz „+ New Spot”. Między `BEGIN` i `COMMIT` pojawi się `INSERT INTO spots (…) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`. W `DETAIL` widać tytuł, status `pending`, współrzędne i ścieżkę zdjęcia. Potem następuje zapis kategorii (`INSERT … SELECT json_array_elements_text($1) … ON CONFLICT DO NOTHING`), a po transakcji `INSERT INTO notifications …` z powiadomieniem dla moderatorów.
+4. **Dodanie spotu.** Zapisz formularz „+ Nowy spot”. Między `BEGIN` i `COMMIT` pojawi się `INSERT INTO spots (…) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`. W `DETAIL` widać tytuł, status `pending`, współrzędne i ścieżkę zdjęcia. Potem następuje zapis kategorii (`INSERT … SELECT json_array_elements_text($1) … ON CONFLICT DO NOTHING`), a po transakcji `INSERT INTO notifications …` z powiadomieniem dla moderatorów.
 5. **Akceptacja przez moderatora.** Na koncie moderatora zatwierdź spot w panelu. W logu pojawi się:
 
    ```text
    LOG:  execute pdo_stmt_00000005: UPDATE spots SET status = 'approved', rejection_reason = NULL WHERE id = $1 AND status = 'pending'
    DETAIL:  parameters: $1 = '51'
-   LOG:  execute pdo_stmt_00000006: INSERT INTO notifications (user_id, message) VALUES ($1, $2) RETURNING id
+   LOG:  execute pdo_stmt_00000006: INSERT INTO notifications (user_id, message_key, message_params) VALUES ($1, $2, CAST($3 AS jsonb)) RETURNING id
    ```
 
    Warunek `AND status = 'pending'` sprawia, że dwóch moderatorów nie zatwierdzi tego samego spotu dwa razy. Zapytanie nie ustawia `updated_at`: datę zmiany wpisuje [wyzwalacz `spots_set_updated_at`](#wyzwalacz-spots_set_updated_at-i-funkcja-set_updated_at).
@@ -1252,12 +1253,12 @@ Widok nie filtruje statusu, bo ten sam spot widzą różne osoby: Explore pokazu
 
 | Metoda | Warunek dodany do widoku |
 |---|---|
-| [SpotRepository::findAll()](src/Repository/SpotRepository.php#L33) | `status = 'approved'` |
-| [find()](src/Repository/SpotRepository.php#L38) | `id = :id`. O tym, czy oczekujący spot można pokazać, decyduje kontroler. |
-| [findFeaturedSpot()](src/Repository/SpotRepository.php#L43) | `status = 'approved'`, sortowanie po `upvote_count` |
-| [findByUserId()](src/Repository/SpotRepository.php#L52), [findApprovedByUserId()](src/Repository/SpotRepository.php#L61) | autor, w drugiej metodzie tylko zatwierdzone |
-| [findBookmarkedByUserId()](src/Repository/SpotRepository.php#L71) | złączenie z `spot_bookmarks`, tylko zatwierdzone |
-| [findPendingSpots()](src/Repository/SpotRepository.php#L199), [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L212) | kolejka moderacji: oczekujące spoty albo zdjęcia |
+| [SpotRepository::findAll()](src/Repository/SpotRepository.php#L35) | `status = 'approved'` |
+| [find()](src/Repository/SpotRepository.php#L40) | `id = :id`. O tym, czy oczekujący spot można pokazać, decyduje kontroler. |
+| [findFeaturedSpot()](src/Repository/SpotRepository.php#L45) | `status = 'approved'`, sortowanie po `upvote_count` |
+| [findByUserId()](src/Repository/SpotRepository.php#L54), [findApprovedByUserId()](src/Repository/SpotRepository.php#L63) | autor, w drugiej metodzie tylko zatwierdzone |
+| [findBookmarkedByUserId()](src/Repository/SpotRepository.php#L73) | złączenie z `spot_bookmarks`, tylko zatwierdzone |
+| [findPendingSpots()](src/Repository/SpotRepository.php#L201), [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L214) | kolejka moderacji: oczekujące spoty albo zdjęcia |
 | [ReportRepository::findByStatus()](src/Repository/ReportRepository.php#L102) | złączenie ze zgłoszeniami (tytuł, autor i kategorie spotu) |
 
 PostgreSQL wkleja definicję widoku do zapytania, więc nie liczy go dla wszystkich spotów. Dla `WHERE s.id = 4` plan zawiera `Index Scan using spots_pkey on spots s` z `Index Cond: (id = 4)`, a spoty autora korzystają z indeksu `spots_user_id_idx`.
@@ -1305,11 +1306,11 @@ Aplikacja nie wyświetla jeszcze daty zmiany. Wartość jest w bazie i w modelu 
 
 | Metoda | Zapytania w jednej transakcji | Co by się stało bez transakcji |
 |---|---|---|
-| [SpotRepository::save()](src/Repository/SpotRepository.php#L175) | `INSERT INTO spots … RETURNING id`, zapis kategorii | Spot bez kategorii, gdy zapis kategorii się nie uda |
+| [SpotRepository::save()](src/Repository/SpotRepository.php#L177) | `INSERT INTO spots … RETURNING id`, zapis kategorii | Spot bez kategorii, gdy zapis kategorii się nie uda |
 | [updateMetadata()](src/Repository/SpotRepository.php#L454) | `UPDATE spots`, zapis kategorii | Nowy tytuł ze starymi kategoriami |
 | [updateCategories()](src/Repository/SpotRepository.php#L430) | `SELECT … FOR UPDATE`, zapis kategorii | Dwie równoczesne zmiany kategorii tego samego spotu mieszają się |
-| [toggleUpvote()](src/Repository/SpotRepository.php#L130) | `SELECT … FOR UPDATE`, `DELETE` albo `INSERT` w `spot_upvotes` | Podwójne kliknięcie mogłoby dodać i od razu usunąć głos w złej kolejności |
-| [addImageContribution()](src/Repository/SpotRepository.php#L244) | `SELECT … FOR UPDATE`, liczenie zdjęć, `INSERT INTO spot_images` | Dwa równoczesne żądania przekroczyłyby limit 5 własnych zdjęć |
+| [toggleUpvote()](src/Repository/SpotRepository.php#L132) | `SELECT … FOR UPDATE`, `DELETE` albo `INSERT` w `spot_upvotes` | Podwójne kliknięcie mogłoby dodać i od razu usunąć głos w złej kolejności |
+| [addImageContribution()](src/Repository/SpotRepository.php#L246) | `SELECT … FOR UPDATE`, liczenie zdjęć, `INSERT INTO spot_images` | Dwa równoczesne żądania przekroczyłyby limit 5 własnych zdjęć |
 | [ReportRepository::create()](src/Repository/ReportRepository.php#L33) | `INSERT INTO reports`, `INSERT INTO report_photos` | Zgłoszenie zdjęcia bez wskazanych zdjęć |
 | [UserRepository::promoteFirstAdminByEmail()](src/Repository/UserRepository.php#L50) | `LOCK TABLE users`, liczenie administratorów, `UPDATE users` | Dwa równoczesne wywołania utworzyłyby dwóch „pierwszych” administratorów |
 | [UserRepository::changeRoleAsAdmin()](src/Repository/UserRepository.php#L139) | `SELECT … FOR UPDATE` obu kont, `UPDATE users` | Dwóch administratorów odbierających sobie nawzajem role zostawiłoby system bez administratora |
@@ -1446,9 +1447,9 @@ Obie akcje blokują usunięcie wiersza, na który coś wskazuje. `RESTRICT` spra
 
 ### Co aplikacja robi wokół kaskady
 
-- **Pliki zdjęć.** Kaskada usuwa wiersze, ale nie pliki na dysku. [SpotService::delete()](src/Service/SpotService.php#L217) najpierw zbiera ścieżki zdjęć spotu ([findImagePaths()](src/Repository/SpotRepository.php#L416)), potem usuwa spot (kaskada w bazie), a na końcu pliki. [LocalImageStorage::delete()](src/Service/LocalImageStorage.php#L74) usuwa tylko pliki z katalogu `/uploads/`.
-- **Usunięcie zgłoszonego spotu.** [deleteReportedSpot()](src/Controller/ModerationController.php#L123) nie zmienia statusu zgłoszenia, bo zgłoszenie znika razem ze spotem. Wcześniejszy kod oznaczał je jako rozwiązane przed usunięciem. Przy nieudanym usunięciu zostawało „rozwiązane” zgłoszenie przy istniejącym spocie.
-- **Zgłoszenie usuniętego konta.** Kolejka moderacji pokazuje je z podpisem „Użytkownik”. [rejectReport()](src/Controller/ModerationController.php#L141) nie wysyła wtedy powiadomienia o odrzuceniu, bo nie ma odbiorcy.
+- **Pliki zdjęć.** Kaskada usuwa wiersze, ale nie pliki na dysku. [SpotService::delete()](src/Service/SpotService.php#L223) najpierw zbiera ścieżki zdjęć spotu ([findImagePaths()](src/Repository/SpotRepository.php#L416)), potem usuwa spot (kaskada w bazie), a na końcu pliki. [LocalImageStorage::delete()](src/Service/LocalImageStorage.php#L76) usuwa tylko pliki z katalogu `/uploads/`.
+- **Usunięcie zgłoszonego spotu.** [deleteReportedSpot()](src/Controller/ModerationController.php#L130) nie zmienia statusu zgłoszenia, bo zgłoszenie znika razem ze spotem. Wcześniejszy kod oznaczał je jako rozwiązane przed usunięciem. Przy nieudanym usunięciu zostawało „rozwiązane” zgłoszenie przy istniejącym spocie.
+- **Zgłoszenie usuniętego konta.** Kolejka moderacji pokazuje je z podpisem „Użytkownik”. [rejectReport()](src/Controller/ModerationController.php#L148) nie wysyła wtedy powiadomienia o odrzuceniu, bo nie ma odbiorcy.
 - **Usuwanie konta.** Aplikacja nie ma tej funkcji. Akcje kluczy wskazujących `users` działają tylko przy ręcznym `DELETE FROM users`, np. przez administratora bazy. Takie usunięcie nie kasuje plików zdjęć z dysku. To ograniczenie do rozwiązania razem z funkcją usuwania konta.
 
 ### `JOIN` w zapytaniach
@@ -1458,9 +1459,9 @@ Zasada: `INNER JOIN` tam, gdzie klucz obcy z `NOT NULL` gwarantuje dopasowanie. 
 | Zapytanie | Złączenie | Dlaczego taki rodzaj |
 |---|---|---|
 | [Widok `spot_overview`](database/23-spot-overview-and-updated-at-trigger.sql#L8) | `spots LEFT JOIN users`, w podzapytaniu `spot_categories JOIN categories` | Spot może nie mieć autora. Każde przypisanie kategorii ma kategorię (`NOT NULL`). |
-| [findBookmarkedByUserId()](src/Repository/SpotRepository.php#L71) | `spot_bookmarks JOIN spot_overview` | Zakładka zawsze wskazuje istniejący spot |
-| [findPendingImageContribution()](src/Repository/SpotRepository.php#L231), [moderateImageContribution()](src/Repository/SpotRepository.php#L278), [findOwnUnpublishedImages()](src/Repository/SpotRepository.php#L356) | `spot_images JOIN spots LEFT JOIN users` | Zdjęcie zawsze należy do spotu, ale autor zdjęcia może być pusty (`SET NULL`) |
-| [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L212) | `spot_overview JOIN spot_images LEFT JOIN users` | Jak wyżej, z danymi spotu z widoku |
+| [findBookmarkedByUserId()](src/Repository/SpotRepository.php#L73) | `spot_bookmarks JOIN spot_overview` | Zakładka zawsze wskazuje istniejący spot |
+| [findPendingImageContribution()](src/Repository/SpotRepository.php#L233), [moderateImageContribution()](src/Repository/SpotRepository.php#L278), [findOwnUnpublishedImages()](src/Repository/SpotRepository.php#L356) | `spot_images JOIN spots LEFT JOIN users` | Zdjęcie zawsze należy do spotu, ale autor zdjęcia może być pusty (`SET NULL`) |
+| [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L214) | `spot_overview JOIN spot_images LEFT JOIN users` | Jak wyżej, z danymi spotu z widoku |
 | [findGalleryImages()](src/Repository/SpotRepository.php#L331) | `spot_images LEFT JOIN users` | Galeria pokazuje też zdjęcia bez autora |
 | [ReportRepository::findByStatus()](src/Repository/ReportRepository.php#L102) | `reports JOIN spot_overview LEFT JOIN users` | Zgłoszenie zawsze ma spot. Zgłaszający może być pusty: przy `INNER JOIN` zgłoszenie usuniętego konta zniknęłoby z kolejki. |
 
@@ -1597,7 +1598,8 @@ erDiagram
     notifications {
         bigint id PK
         bigint user_id FK
-        text message
+        text message_key
+        jsonb message_params
         boolean is_read
         timestamptz created_at
     }
@@ -1772,6 +1774,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 | GET | `/notifications` | `NotificationController::index` | Zalogowany |
 | GET | `/notifications/unread` | `NotificationController::unread` (JSON dla Fetch API) | Zalogowany |
 | POST | `/notifications/read` | `NotificationController::markRead` (JSON dla Fetch API) | Zalogowany |
+| POST | `/language` | `LanguageController::change` (zmiana języka, powrót na tę samą stronę) | Publiczny, z tokenem CSRF |
 
 Wszystkie trasy POST wymagają poprawnego tokenu CSRF.
 
@@ -1862,7 +1865,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `25-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach), a 25 dodaje tabelę [limitu prób logowania](#limit-prób-logowania-i-dziennik));
+- migracje `01-…` – `26-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach), 25 dodaje tabelę [limitu prób logowania](#limit-prób-logowania-i-dziennik), a 26 zapisuje [powiadomienia jako klucz tłumaczenia](#powiadomienia-w-języku-czytającego));
 - `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
@@ -1870,7 +1873,7 @@ Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć baz�
 Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql 25-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql 25-*.sql 26-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
 
 Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
@@ -2053,16 +2056,16 @@ sequenceDiagram
 |---|---|---|
 | Dane z bazy | Zapytanie parametryzowane po e-mailu albo nazwie, `LOWER()` po obu stronach. Do logowania pobierany jest tylko identyfikator i hash | [UserRepository::findCredentialsByEmailOrName()](src/Repository/UserRepository.php#L21) |
 | Hasło bez tekstu jawnego | Przy rejestracji `password_hash()` (bcrypt z solą), przy logowaniu `password_verify()`. Hash jest w osobnym obiekcie `UserCredentials`, więc nie trafia do widoków ani do sesji. `#[\SensitiveParameter]` ukrywa hasło w śladach stosu | [Authenticator](src/Service/Authenticator.php#L29), [UserCredentials](src/Model/UserCredentials.php#L28) |
-| Bezpieczny komunikat | „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” ze statusem 401, bez względu na to, czy konto istnieje. Wpisany e-mail lub nazwa wraca do pola, hasło nie | [SecurityController::login()](src/Controller/SecurityController.php#L57) |
+| Bezpieczny komunikat | „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” ze statusem 401, bez względu na to, czy konto istnieje. Wpisany e-mail lub nazwa wraca do pola, hasło nie | [SecurityController::login()](src/Controller/SecurityController.php#L60) |
 | Ten sam czas odpowiedzi | Dla nieznanego konta `password_hash()` o tym samym koszcie co sprawdzenie hasła, więc po czasie nie da się poznać, czy konto istnieje | [Authenticator::authenticate()](src/Service/Authenticator.php#L29) |
 | Aktualne hashe | `password_needs_rehash()` po udanym logowaniu. Gdy PHP zmieni domyślny algorytm albo koszt (np. PHP 8.4 podnosi koszt bcrypt z 10 do 12), hash zapisze się ponownie | [UserCredentials::needsRehash()](src/Model/UserCredentials.php#L32) |
 | CSRF | Token w formularzu porównywany przez `hash_equals()`. Zły albo brakujący token daje 403 | [UserSession::isCsrfTokenValid()](src/Service/UserSession.php) |
-| Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/Service/UserSession.php#L54), [login()](src/Service/UserSession.php#L95) |
-| Ciasteczko i czas sesji | `__Host-spotscout_session` z `HttpOnly`, `SameSite=Lax` i `Secure` (aplikacja działa przez HTTPS). Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/Service/UserSession.php#L54) |
+| Przejęcie sesji (session fixation) | `session_regenerate_id(true)` przy logowaniu. Tryb ścisły (`session.use_strict_mode`): PHP nie przyjmuje identyfikatora sesji, którego sam nie utworzył | [UserSession::start()](src/Service/UserSession.php#L55), [login()](src/Service/UserSession.php#L96) |
+| Ciasteczko i czas sesji | `__Host-spotscout_session` z `HttpOnly`, `SameSite=Lax` i `Secure` (aplikacja działa przez HTTPS). Zalogowanie wygasa po 60 minutach bezczynności albo 12 godzinach (szczegóły w [Sesji użytkownika](#sesja-użytkownika)) | [UserSession::start()](src/Service/UserSession.php#L55) |
 | Odtworzenie tożsamości | W sesji jest tylko identyfikator użytkownika. Dane i rola są wczytywane z bazy przy każdym żądaniu, więc zmiana roli działa od razu, a sesja usuniętego konta wygasa. Strony chronione mają `Cache-Control: no-store` | [UserSession](src/Service/UserSession.php), [AppController::requireLogin()](src/Controller/AppController.php) |
-| Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/Service/UserSession.php#L108) |
+| Wylogowanie | Tylko `POST /logout` z tokenem CSRF. Czyści dane sesji, wygasza ciasteczko i niszczy sesję po stronie serwera (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/Service/UserSession.php#L109) |
 | Limit prób i dziennik | Po 5 nieudanych próbach dla pary konto i adres IP albo 20 z jednego adresu IP logowanie jest blokowane na 15 minut (429 z `Retry-After`). Każda nieudana i zablokowana próba trafia do logu PHP bez hasła (szczegóły w [Limicie prób logowania i dzienniku](#limit-prób-logowania-i-dziennik)) | [LoginThrottle](src/Service/LoginThrottle.php) |
-| Długość danych | Identyfikator do 255 znaków, hasło do 4096 znaków. Dłuższe dane dają 400 bez sprawdzania hasła | [SecurityController::login()](src/Controller/SecurityController.php#L142) |
+| Długość danych | Identyfikator do 255 znaków, hasło do 4096 znaków. Dłuższe dane dają 400 bez sprawdzania hasła | [SecurityController::login()](src/Controller/SecurityController.php#L144) |
 
 ### Przekierowanie po zalogowaniu
 
@@ -2120,11 +2123,11 @@ Sesję obsługuje wyłącznie [UserSession](src/Service/UserSession.php): to jed
 
 | Moment | Co się dzieje |
 |---|---|
-| Każde żądanie | [start()](src/Service/UserSession.php#L54) ustawia parametry ciasteczka i wznawia sesję. Gdy w sesji jest użytkownik, [expireIfNeeded()](src/Service/UserSession.php#L171) sprawdza limity czasu i zapisuje czas żądania, a [refreshFromDatabase()](src/Service/UserSession.php#L224) wczytuje z bazy dane i rolę |
-| Logowanie | [login()](src/Service/UserSession.php#L95): nowy identyfikator sesji (`session_regenerate_id(true)`, stary jest usuwany), zapis `user_id` oraz czasów zalogowania i ostatniego żądania, nowy token CSRF |
+| Każde żądanie | [start()](src/Service/UserSession.php#L55) ustawia parametry ciasteczka i wznawia sesję. Gdy w sesji jest użytkownik, [expireIfNeeded()](src/Service/UserSession.php#L172) sprawdza limity czasu i zapisuje czas żądania, a [refreshFromDatabase()](src/Service/UserSession.php#L227) wczytuje z bazy dane i rolę |
+| Logowanie | [login()](src/Service/UserSession.php#L96): nowy identyfikator sesji (`session_regenerate_id(true)`, stary jest usuwany), zapis `user_id` oraz czasów zalogowania i ostatniego żądania, nowy token CSRF |
 | 60 minut bez żądań | Zalogowanie wygasa: sesja dostaje nowy identyfikator i traci użytkownika oraz token CSRF. Strona chroniona odpowiada 401 z komunikatem „Sesja wygasła po 60 minutach bezczynności. Zaloguj się ponownie.” (dla Fetch ten sam komunikat w JSON), a formularz logowania pokazuje go raz |
 | 12 godzin od zalogowania | To samo, nawet przy ciągłej aktywności. Komunikat: „Sesja wygasła 12 godzin po zalogowaniu.” |
-| Wylogowanie | [logout()](src/Service/UserSession.php#L108), tylko `POST /logout` z tokenem CSRF: czyści dane sesji, wygasza ciasteczko i niszczy sesję na serwerze (patrz [Wylogowanie](#wylogowanie)) |
+| Wylogowanie | [logout()](src/Service/UserSession.php#L109), tylko `POST /logout` z tokenem CSRF: czyści dane sesji, wygasza ciasteczko i niszczy sesję na serwerze (patrz [Wylogowanie](#wylogowanie)) |
 | Usunięcie konta | Przy następnym żądaniu `refreshFromDatabase()` nie znajduje użytkownika, więc usuwa go z sesji i nadaje nowy identyfikator |
 
 PHP sam usuwa stare pliki sesji tylko losowo (domyślnie przy 1% żądań) i nie sprawdza ich wieku przy odczycie. Dlatego limity czasu liczy aplikacja, a `session.gc_maxlifetime` jest ustawione na 60 minut, żeby PHP nie usunął aktywnej sesji wcześniej.
@@ -2194,7 +2197,7 @@ Wylogowanie kończy sesję na serwerze i w przeglądarce. Ani przycisk Wstecz, a
 
 ### Co się dzieje po kliknięciu „Wyloguj”
 
-Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem CSRF. Obsługują to [SecurityController::logout()](src/Controller/SecurityController.php#L304) i [UserSession::logout()](src/Service/UserSession.php#L108).
+Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem CSRF. Obsługują to [SecurityController::logout()](src/Controller/SecurityController.php#L308) i [UserSession::logout()](src/Service/UserSession.php#L109).
 
 | Co | Jak | Efekt |
 |---|---|---|
@@ -2212,10 +2215,10 @@ Przycisk w nagłówku (na telefonie w profilu) wysyła `POST /logout` z tokenem 
 ### Przycisk Wstecz i ponowione żądania
 
 - **Ponowione żądanie.** Każda chroniona trasa (`GET` i `POST`, także przez Fetch) z ciasteczkiem i tokenem sprzed wylogowania daje 401 i nie zmienia danych. Strony publiczne pokazują widok gościa.
-- **Wstecz z pamięci podręcznej HTTP.** Nie działa, bo strony mają `Cache-Control: no-store`: chronione strony z [requireLogin()](src/Controller/AppController.php#L101), a pozostałe z domyślnych nagłówków sesji PHP. Przycisk Wstecz pobiera więc stronę z serwera, który widzi już gościa: `/profile` daje 401 „Zaloguj się, aby kontynuować”, a szczegóły spotu wyświetlają się bez menu konta.
+- **Wstecz z pamięci podręcznej HTTP.** Nie działa, bo strony mają `Cache-Control: no-store`: chronione strony z [requireLogin()](src/Controller/AppController.php#L121), a pozostałe z domyślnych nagłówków sesji PHP. Przycisk Wstecz pobiera więc stronę z serwera, który widzi już gościa: `/profile` daje 401 „Zaloguj się, aby kontynuować”, a szczegóły spotu wyświetlają się bez menu konta.
 - **Wstecz z bfcache.** Przeglądarka może przywrócić całą stronę z pamięci (bfcache) w stanie z chwili jej opuszczenia.
   - Chrome 158 wpuszcza do bfcache także strony z `no-store`. Po wylogowaniu nie przywraca ich tylko dlatego, że zmieniło się ciasteczko `HttpOnly` (w CDP powód `CacheControlNoStoreHTTPOnlyCookieModified`).
-  - To heurystyka jednej przeglądarki, więc aplikacja ma własne zabezpieczenie. [site-header.js](public/js/site-header.js#L223) wczytuje ponownie stronę zalogowanego użytkownika, którą przeglądarka przywróciła z bfcache (zdarzenie `pageshow` z `persisted`). O dostępie decyduje wtedy serwer. Strony gościa nie są przeładowywane.
+  - To heurystyka jednej przeglądarki, więc aplikacja ma własne zabezpieczenie. [site-header.js](public/js/site-header.js#L224) wczytuje ponownie stronę zalogowanego użytkownika, którą przeglądarka przywróciła z bfcache (zdarzenie `pageshow` z `persisted`). O dostępie decyduje wtedy serwer. Strony gościa nie są przeładowywane.
 
 ### Przypadki brzegowe
 
@@ -2288,14 +2291,14 @@ Pełna lista operacji jest w [Funkcjach według ról](#funkcje-według-ról) i w
 
 ### Mapowanie w backendzie
 
-- **Jedna lista ról.** [User::ROLES](src/Model/User.php#L21) to jedyna lista ról w PHP: kod z bazy i nazwa w interfejsie. Korzystają z niej:
-  - walidacja w [AdminPanelController::changeRole()](src/Controller/AdminPanelController.php#L39) i w repozytorium;
+- **Jedna lista ról.** [User::ROLES](src/Model/User.php#L21) to jedyna lista ról w PHP: kod z bazy i klucz tłumaczenia nazwy w interfejsie (`role.user`, `role.moderator`, `role.admin`). Korzystają z niej:
+  - walidacja w [AdminPanelController::changeRole()](src/Controller/AdminPanelController.php#L43) i w repozytorium;
   - lista wyboru w panelu administratora.
 
   Konstruktor `User` odrzuca rolę spoza tej listy.
 - **Metody modelu.** Uprawnienia sprawdzają metody `isAdmin()`, `isModerator()`, `isStaff()` (moderator albo administrator) i `hasRole()`. Widoki nie porównują nazw ról jako tekstu. Dostają wynik tych metod od kontrolera, np. `currentUserIsStaff`.
-- **Kontrolery.** Żądanie bez wymaganej roli zatrzymuje [requireRole()](src/Controller/AppController.php#L125): gość dostaje 401, zła rola 403 (patrz [Uprawnienia użytkowników](#uprawnienia-użytkowników)).
-- **Rola zawsze z bazy.** Rola nie jest zapisana w sesji ani w ciasteczku. [UserSession](src/Service/UserSession.php#L224) wczytuje ją z bazy przy każdym żądaniu. Dlatego zmiana roli działa od następnego wczytania strony, bez ponownego logowania.
+- **Kontrolery.** Żądanie bez wymaganej roli zatrzymuje [requireRole()](src/Controller/AppController.php#L145): gość dostaje 401, zła rola 403 (patrz [Uprawnienia użytkowników](#uprawnienia-użytkowników)).
+- **Rola zawsze z bazy.** Rola nie jest zapisana w sesji ani w ciasteczku. [UserSession](src/Service/UserSession.php#L227) wczytuje ją z bazy przy każdym żądaniu. Dlatego zmiana roli działa od następnego wczytania strony, bez ponownego logowania.
 
 ### Nadawanie ról
 
@@ -2312,7 +2315,7 @@ Wszystkie konta mają hasło `Demo1234!` (patrz [Konta demonstracyjne](#konta-de
 | Co sprawdzić | `ola` (Użytkownik) | `moderator` | `admin` |
 |---|---|---|---|
 | Odznaka przy nazwie w nagłówku | brak | Moderator | Admin |
-| Przycisk w profilu | brak | Moderator Panel | Admin Panel |
+| Przycisk w profilu | brak | Panel moderatora | Panel administratora |
 | `/moderator` | 403 | ✓ kolejka moderacji | 403 (ma własny panel z tymi samymi zakładkami) |
 | `/admin` | 403 | 403 | ✓ użytkownicy i role |
 | Cudzy spot, np. [Przędzalnia przy Księżym Młynie](https://localhost:8443/spot/details/2) (autor: `marek`) | „Zgłoś Spot” | „Oznacz spot do usunięcia” (wniosek do administratora) | „Usuń spot” z powodem |
@@ -2321,7 +2324,7 @@ Wszystkie konta mają hasło `Demo1234!` (patrz [Konta demonstracyjne](#konta-de
 Zmiana roli na żywo:
 
 1. Zaloguj się jako `marek` w jednym oknie i jako `admin` w drugim.
-2. Jako `admin` otwórz Profil, potem Admin Panel. W wierszu `marek` wybierz „Moderator” i kliknij Zapisz.
+2. Jako `admin` otwórz Profil, potem Panel administratora. W wierszu `marek` wybierz „Moderator” i kliknij Zapisz.
 3. Jako `marek` odśwież stronę. Bez ponownego logowania marek ma odznakę Moderator i dostęp do `/moderator`.
 4. Jako `admin` przywróć rolę „Użytkownik”. Po odświeżeniu marek znowu dostaje 403 na `/moderator`.
 
@@ -2388,12 +2391,12 @@ Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tr
 
 ### Jak serwer sprawdza uprawnienia
 
-1. **Najpierw tożsamość i rola.** Każda chroniona akcja zaczyna się od [requireLogin()](src/Controller/AppController.php#L101) albo [requireRole()](src/Controller/AppController.php#L125), jeszcze przed sprawdzeniem tokenu CSRF i odczytem danych. Rola pochodzi z bazy (patrz [Sesja użytkownika](#sesja-użytkownika)).
+1. **Najpierw tożsamość i rola.** Każda chroniona akcja zaczyna się od [requireLogin()](src/Controller/AppController.php#L121) albo [requireRole()](src/Controller/AppController.php#L145), jeszcze przed sprawdzeniem tokenu CSRF i odczytem danych. Rola pochodzi z bazy (patrz [Sesja użytkownika](#sesja-użytkownika)).
 2. **Potem konkretny obiekt.** Akcja wczytuje spot, zdjęcie albo zgłoszenie i sprawdza, czy użytkownik jest właścicielem lub członkiem zespołu moderacji. Przykłady:
-   - [SpotController::edit()](src/Controller/SpotController.php#L132) i [canView()](src/Controller/SpotController.php#L347);
-   - [deleteImage()](src/Controller/SpotController.php#L227);
-   - [ModerationController::validatedPendingSpot()](src/Controller/ModerationController.php#L220) (moderator nie zatwierdzi własnego spotu);
-   - [validatedReport()](src/Controller/ModerationController.php#L258).
+   - [SpotController::edit()](src/Controller/SpotController.php#L134) i [canView()](src/Controller/SpotController.php#L340);
+   - [deleteImage()](src/Controller/SpotController.php#L220);
+   - [ModerationController::validatedPendingSpot()](src/Controller/ModerationController.php#L228) (moderator nie zatwierdzi własnego spotu);
+   - [validatedReport()](src/Controller/ModerationController.php#L266).
 3. **Dopiero potem operacja.** Gdy operacja sama sprawdza autora w bazie (np. `DELETE … WHERE contributor_user_id = :user_id`), przy braku zmian serwer rozróżnia, czy obiektu nie ma (404), czy należy do kogoś innego (403).
 
 | Odpowiedź | Kiedy |
@@ -2440,29 +2443,29 @@ Wszystkie 25 pól karty Security Bingo jest zaznaczonych. Kolumna „Sprawdzenie
 | Pole | Zabezpieczenie | Jak jest zrealizowane | Dowód w kodzie | Sprawdzenie |
 |---|---|---|---|---|
 | A1 | Ochrona przed SQL injection | Każde zapytanie z danymi użytkownika to `prepare()` z parametrami `:nazwa`. `ATTR_EMULATE_PREPARES => false`, więc wartości idą do bazy osobno od treści zapytania | [UserRepository::findCredentialsByEmailOrName()](src/Repository/UserRepository.php#L21), [Database](src/Database.php#L25) | Logowanie z `' OR '1'='1' --` daje 401. Wyszukiwanie `'; DROP TABLE users; --` nie zmienia bazy. Nazwa z apostrofem zapisuje się dosłownie. W `src/` żadne zapytanie nie dokleja zmiennej |
-| B1 | Nie zdradzam, czy e-mail istnieje | Wspólny komunikat „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” (401) i ten sam czas odpowiedzi dla nieznanego konta | [SecurityController::login()](src/Controller/SecurityController.php#L57), [Authenticator::authenticate()](src/Service/Authenticator.php#L29) | Nieznane konto i złe hasło: ten sam komunikat i status |
-| C1 | Walidacja formatu e-maila po stronie serwera | `filter_var(…, FILTER_VALIDATE_EMAIL)` i limit 100 znaków przy rejestracji | [SecurityController::register()](src/Controller/SecurityController.php#L96) | `zly@` daje 400 z komunikatem przy polu |
-| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L73) | `new UserRepository(` występuje w kodzie dokładnie raz |
+| B1 | Nie zdradzam, czy e-mail istnieje | Wspólny komunikat „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” (401) i ten sam czas odpowiedzi dla nieznanego konta | [SecurityController::login()](src/Controller/SecurityController.php#L60), [Authenticator::authenticate()](src/Service/Authenticator.php#L29) | Nieznane konto i złe hasło: ten sam komunikat i status |
+| C1 | Walidacja formatu e-maila po stronie serwera | `filter_var(…, FILTER_VALIDATE_EMAIL)` i limit 100 znaków przy rejestracji | [SecurityController::register()](src/Controller/SecurityController.php#L99) | `zly@` daje 400 z komunikatem przy polu |
+| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L79) | `new UserRepository(` występuje w kodzie dokładnie raz |
 | E1 | Logowanie i rejestracja tylko przez HTTPS | nginx z certyfikatem na porcie 443. HTTP odpowiada 301 na ten sam adres przez HTTPS, zanim żądanie trafi do PHP | [default.conf.template](docker/nginx/default.conf.template#L21), [docker-compose.yaml](docker-compose.yaml) | `GET` i `POST /login` oraz `GET /register` przez HTTP: 301 na HTTPS bez przetwarzania danych. Certyfikat dla `localhost` i `127.0.0.1` |
-| A2 | Login i rejestracja przyjmują dane tylko przez POST | Router rejestruje dla `/login` i `/register` tylko GET (formularz) i POST (obsługa). Inna metoda daje 405 z nagłówkiem `Allow` | [public/index.php](public/index.php), [Routing](src/Routing.php#L99) | `PUT /login`: 405, `Allow: GET, POST, HEAD`. `DELETE /register`: 405 |
-| B2 | Token CSRF w formularzu logowania | Ukryte pole `_csrf_token` porównywane przez `hash_equals()` | [UserSession::isCsrfTokenValid()](src/Service/UserSession.php#L136), [login.html.php](public/views/login.html.php) | `POST /login` bez tokenu: 403 |
-| C2 | Token CSRF w formularzu rejestracji | Jak w B2 | [SecurityController::register()](src/Controller/SecurityController.php#L96) | `POST /register` bez tokenu: 403 |
-| D2 | Ograniczam długość wejścia | Logowanie: identyfikator do 255 znaków, hasło do 4096. Rejestracja: nazwa i e-mail do 100 znaków, hasło do 72 bajtów (limit bcrypt). Te same limity w `maxlength` i walidacji JS | [SecurityController](src/Controller/SecurityController.php#L142), [register.js](public/js/register.js) | Za długi identyfikator, hasło, nazwa i e-mail dają 400. 37 × „ą” (74 bajty) jest odrzucone, 72 bajty przechodzą |
+| A2 | Login i rejestracja przyjmują dane tylko przez POST | Router rejestruje dla `/login` i `/register` tylko GET (formularz) i POST (obsługa). Inna metoda daje 405 z nagłówkiem `Allow` | [public/index.php](public/index.php), [Routing](src/Routing.php#L100) | `PUT /login`: 405, `Allow: GET, POST, HEAD`. `DELETE /register`: 405 |
+| B2 | Token CSRF w formularzu logowania | Ukryte pole `_csrf_token` porównywane przez `hash_equals()` | [UserSession::isCsrfTokenValid()](src/Service/UserSession.php#L137), [login.html.php](public/views/login.html.php) | `POST /login` bez tokenu: 403 |
+| C2 | Token CSRF w formularzu rejestracji | Jak w B2 | [SecurityController::register()](src/Controller/SecurityController.php#L99) | `POST /register` bez tokenu: 403 |
+| D2 | Ograniczam długość wejścia | Logowanie: identyfikator do 255 znaków, hasło do 4096. Rejestracja: nazwa i e-mail do 100 znaków, hasło do 72 bajtów (limit bcrypt). Te same limity w `maxlength` i walidacji JS | [SecurityController](src/Controller/SecurityController.php#L144), [register.js](public/js/register.js) | Za długi identyfikator, hasło, nazwa i e-mail dają 400. 37 × „ą” (74 bajty) jest odrzucone, 72 bajty przechodzą |
 | E2 | Hasła jako hash (bcrypt) | `password_hash($password, PASSWORD_DEFAULT)` i `password_verify()`, przeliczenie hasha po zmianie ustawień PHP | [Authenticator::hashPassword()](src/Service/Authenticator.php#L51), [UserCredentials](src/Model/UserCredentials.php#L26) | Każdy hash w bazie zaczyna się od `$2y$` i ma 60 znaków |
 | A3 | Hasła nigdy w logach | `#[\SensitiveParameter]` na parametrach z hasłem, `zend.exception_ignore_args = On`, `ErrorHandler` loguje tylko komunikat, plik i linię. Dziennik logowań zapisuje identyfikator i IP, nigdy hasło | [ErrorHandler::describe()](src/ErrorHandler.php#L55), [docker/php/Dockerfile](docker/php/Dockerfile) | Hasło użyte w nieudanym logowaniu i w rejestracji nie występuje w logu PHP ani w tabeli `login_attempts` |
-| B3 | Nowy identyfikator sesji po logowaniu | `session_regenerate_id(true)` i tryb ścisły sesji (`session.use_strict_mode`) | [UserSession::login()](src/Service/UserSession.php#L98) | Po zalogowaniu inny identyfikator. Stary nie daje dostępu (401) |
-| C3 | Ciasteczko sesji z `HttpOnly` | `session_set_cookie_params(['httponly' => true, …])` | [UserSession::start()](src/Service/UserSession.php#L65) | Nagłówek `Set-Cookie` ma `HttpOnly` |
-| D3 | Ciasteczko sesji z `Secure` | Przez HTTPS `secure => true` i prefiks `__Host-`, z którym przeglądarka przyjmie ciasteczko tylko z `Secure` | [UserSession::start()](src/Service/UserSession.php#L65) | `__Host-spotscout_session=…; path=/; secure; HttpOnly; SameSite=Lax` |
-| E3 | Ciasteczko z `SameSite` | `SameSite=Lax`: ciasteczko nie idzie z formularzy i Fetch z innych witryn. `Strict` wylogowywałby przy wejściu z linku na innej stronie, a formularze chronią tokeny CSRF | [UserSession::start()](src/Service/UserSession.php#L65) | `SameSite=Lax`, bez `Domain`, `Path=/` |
+| B3 | Nowy identyfikator sesji po logowaniu | `session_regenerate_id(true)` i tryb ścisły sesji (`session.use_strict_mode`) | [UserSession::login()](src/Service/UserSession.php#L99) | Po zalogowaniu inny identyfikator. Stary nie daje dostępu (401) |
+| C3 | Ciasteczko sesji z `HttpOnly` | `session_set_cookie_params(['httponly' => true, …])` | [UserSession::start()](src/Service/UserSession.php#L66) | Nagłówek `Set-Cookie` ma `HttpOnly` |
+| D3 | Ciasteczko sesji z `Secure` | Przez HTTPS `secure => true` i prefiks `__Host-`, z którym przeglądarka przyjmie ciasteczko tylko z `Secure` | [UserSession::start()](src/Service/UserSession.php#L66) | `__Host-spotscout_session=…; path=/; secure; HttpOnly; SameSite=Lax` |
+| E3 | Ciasteczko z `SameSite` | `SameSite=Lax`: ciasteczko nie idzie z formularzy i Fetch z innych witryn. `Strict` wylogowywałby przy wejściu z linku na innej stronie, a formularze chronią tokeny CSRF | [UserSession::start()](src/Service/UserSession.php#L66) | `SameSite=Lax`, bez `Domain`, `Path=/` |
 | A4 | Limit prób logowania | 5 nieudanych prób na parę konto i IP albo 20 z jednego IP w 15 minut. Potem 429 z `Retry-After`, bez sprawdzania hasła | [LoginThrottle](src/Service/LoginThrottle.php#L33), [migracja 25](database/25-login-attempts.sql) | Szósta próba (nawet z dobrym hasłem): 429 i `Retry-After` ≈ 900 s. Inne konto działa. Sukces zeruje licznik. Limit IP. Stare próby nie blokują |
-| B4 | Walidacja złożoności hasła | Co najmniej 8 znaków, najwyżej 72 bajty | [SecurityController::register()](src/Controller/SecurityController.php#L96) | 7 znaków daje 400 z komunikatem |
-| C4 | Sprawdzenie, czy e-mail jest już w bazie | Unikalny indeks `LOWER(email)`. Zajęty adres daje tę samą odpowiedź co rejestracja, a właściciel adresu dostaje e-mail o próbie (opis niżej) | [SecurityController::register()](src/Controller/SecurityController.php#L249), [MailService::sendAccountExistsEmail()](src/Service/MailService.php#L36) | Ten sam status, `Location` i treść. Konto nie powstaje. E-mail do właściciela w Mailpit. Mediana czasu zajęty/nowy: 0,87 i 1,31 w dwóch przebiegach (po 4 próby, w granicach szumu) |
-| D4 | Escapowanie danych w widokach (XSS) | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` w każdym widoku, `textContent` w JavaScripcie. Do tego Content-Security-Policy z nonce | [spot-card.html.php](public/views/partials/spot-card.html.php), [site-header.js](public/js/site-header.js#L31), [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33) | Nazwa `<script>alert("xss")</script>` wyświetla się jako tekst. Żadna z 17 stron nie zgłasza naruszeń CSP, a wstrzyknięty skrypt jest blokowany |
+| B4 | Walidacja złożoności hasła | Co najmniej 8 znaków, najwyżej 72 bajty | [SecurityController::register()](src/Controller/SecurityController.php#L99) | 7 znaków daje 400 z komunikatem |
+| C4 | Sprawdzenie, czy e-mail jest już w bazie | Unikalny indeks `LOWER(email)`. Zajęty adres daje tę samą odpowiedź co rejestracja, a właściciel adresu dostaje e-mail o próbie (opis niżej) | [SecurityController::register()](src/Controller/SecurityController.php#L253), [MailService::sendAccountExistsEmail()](src/Service/MailService.php#L45) | Ten sam status, `Location` i treść. Konto nie powstaje. E-mail do właściciela w Mailpit. Mediana czasu zajęty/nowy: 0,87 i 1,31 w dwóch przebiegach (po 4 próby, w granicach szumu) |
+| D4 | Escapowanie danych w widokach (XSS) | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` w każdym widoku, `textContent` w JavaScripcie. Do tego Content-Security-Policy z nonce | [spot-card.html.php](public/views/partials/spot-card.html.php), [site-header.js](public/js/site-header.js#L32), [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33) | Nazwa `<script>alert("xss")</script>` wyświetla się jako tekst. Żadna z 17 stron nie zgłasza naruszeń CSP, a wstrzyknięty skrypt jest blokowany |
 | E4 | Brak stack trace w produkcji | `display_errors = Off`, `ErrorHandler` pokazuje stronę 500, szczegóły trafiają do logu. `expose_php = Off` i `server_tokens off` ukrywają wersje | [docker/php/Dockerfile](docker/php/Dockerfile), [ErrorHandler](src/ErrorHandler.php#L24) | Strona 404 bez śladu stosu i ścieżek. Brak `X-Powered-By`, nagłówek `Server: nginx` bez wersji |
-| A5 | Sensowne kody HTTP | 400, 401, 403, 404, 405, 409, 429 (tabela kodów w sekcji [Routing / endpointy](#routing--endpointy)) | [AppController](src/Controller/AppController.php#L101) | Każdy kod sprawdzony na prawdziwej trasie |
-| B5 | Hasło nie trafia do widoków | Po błędzie formularz zwraca nazwę i e-mail, nigdy hasło. Hash jest tylko w `UserCredentials` używanym przy logowaniu | [SecurityController](src/Controller/SecurityController.php#L57) | Hasło z nieudanego logowania i rejestracji nie występuje w odpowiedzi |
+| A5 | Sensowne kody HTTP | 400, 401, 403, 404, 405, 409, 429 (tabela kodów w sekcji [Routing / endpointy](#routing--endpointy)) | [AppController](src/Controller/AppController.php#L121) | Każdy kod sprawdzony na prawdziwej trasie |
+| B5 | Hasło nie trafia do widoków | Po błędzie formularz zwraca nazwę i e-mail, nigdy hasło. Hash jest tylko w `UserCredentials` używanym przy logowaniu | [SecurityController](src/Controller/SecurityController.php#L60) | Hasło z nieudanego logowania i rejestracji nie występuje w odpowiedzi |
 | C5 | Z bazy tylko minimalne dane o użytkowniku | Logowanie pobiera `id` i `password_hash`, pozostałe zapytania pobierają konto bez hasha. Nigdzie nie ma `SELECT *` | [UserRepository::findById()](src/Repository/UserRepository.php#L39) | `password_hash` pobiera tylko zapytanie logowania |
-| D5 | Poprawne wylogowanie | Czyszczenie danych sesji, wygaszenie ciasteczka, `session_destroy()` (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/Service/UserSession.php#L108) | Po wylogowaniu stary identyfikator daje 401 |
+| D5 | Poprawne wylogowanie | Czyszczenie danych sesji, wygaszenie ciasteczka, `session_destroy()` (szczegóły w [Wylogowaniu](#wylogowanie)) | [UserSession::logout()](src/Service/UserSession.php#L109) | Po wylogowaniu stary identyfikator daje 401 |
 | E5 | Log nieudanych logowań (bez haseł) | Wpis w logu PHP przy każdej nieudanej i zablokowanej próbie: identyfikator w cudzysłowie (znaki sterujące zakodowane) i adres IP | [LoginThrottle::recordFailure()](src/Service/LoginThrottle.php#L60) | Wpisy obecne, bez hasła. Znak nowej linii w identyfikatorze nie tworzy fałszywego wpisu |
 
 ### HTTPS w środowisku lokalnym
@@ -2519,7 +2522,7 @@ Adres IP pochodzi z `REMOTE_ADDR`. W Dockerze wszystkie połączenia z hosta maj
 
 | Nagłówek | Wartość | Po co | Gdzie |
 |---|---|---|---|
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L41) |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L45) |
 | `X-Content-Type-Options` | `nosniff` | Przeglądarka nie zgaduje typu pliku, np. nie uruchomi przesłanego pliku jako skryptu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Inne witryny nie dostają ścieżki ani parametrów adresu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `X-Frame-Options` | `DENY` | Strony nie da się osadzić w ramce (clickjacking), także w starszych przeglądarkach | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
@@ -2530,7 +2533,7 @@ Nagłówki z nginx dotyczą każdej odpowiedzi, także plików statycznych i bł
 
 ### Bezpieczny upload
 
-[LocalImageStorage::store()](src/Service/LocalImageStorage.php#L114) przyjmuje plik dopiero po spełnieniu wszystkich warunków:
+[LocalImageStorage::store()](src/Service/LocalImageStorage.php#L116) przyjmuje plik dopiero po spełnieniu wszystkich warunków:
 1. Plik przyszedł przez formularz (`is_uploaded_file`) bez błędu.
 2. Rozmiar to od 1 B do 5 MB.
 3. Rozszerzenie jest na liście JPEG i PNG, a typ MIME odczytany z treści pliku (`finfo`) mu odpowiada.
@@ -2540,7 +2543,7 @@ Plik dostaje losową nazwę (`random_bytes`) z rozszerzeniem z listy, więc nie 
 
 ### Autoryzacja po stronie serwera
 
-Każda chroniona akcja zaczyna się od `requireLogin()` albo `requireRole()` w [AppController](src/Controller/AppController.php#L101). Ukrycie przycisku w widoku niczego nie zabezpiecza. Macierz uprawnień wszystkich tras opisuje sekcja [Uprawnienia użytkowników](#uprawnienia-użytkowników).
+Każda chroniona akcja zaczyna się od `requireLogin()` albo `requireRole()` w [AppController](src/Controller/AppController.php#L121). Ukrycie przycisku w widoku niczego nie zabezpiecza. Macierz uprawnień wszystkich tras opisuje sekcja [Uprawnienia użytkowników](#uprawnienia-użytkowników).
 
 ### Świadomie pominięte
 
@@ -2594,10 +2597,10 @@ Skrypt [bin/check-duplicates.php](bin/check-duplicates.php) wyszukuje powtórzon
 | Usunięcie zdjęcia z galerii przez moderację | [deletePublishedPhoto()](src/Repository/SpotRepository.php#L491) | edycja spotu, galeria na stronie spotu, rozpatrzenie zgłoszenia zdjęć. Wcześniej rozpatrzenie miało osobną kopię tej metody (`deleteReportedPhoto()`). |
 | Klucz zdjęcia (`cover` albo numer) | [SpotImage::isValidPhotoKey()](src/Model/SpotImage.php#L22), [imageIdFromKey()](src/Model/SpotImage.php#L28) | `SpotController`, `SpotRepository`, `ReportRepository` |
 | Blokada zatwierdzonego spotu (`SELECT … FOR UPDATE`) | [lockApprovedSpot()](src/Repository/SpotRepository.php#L541) | głosowanie, dodawanie zdjęć |
-| Zdjęcia oczekujące na moderację | jedno zapytanie [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L212); liczba na zakładce liczona z jego wyniku w [ModerationQueue](src/Service/ModerationQueue.php#L47) | panel administratora i moderatora. Wcześniej te same wiersze pobierało drugie zapytanie, tylko po to, żeby je policzyć. |
-| Zdjęcie z galerii z tytułem spotu i autorem | szablon zapytania `IMAGE_CONTRIBUTION_SELECT` w [SpotRepository](src/Repository/SpotRepository.php#L24) | 3 zapytania, w tym `UPDATE … RETURNING` przy decyzji moderatora |
-| Powiadomienie moderacji z pominięciem osoby, której zdarzenie dotyczy | [NotificationRepository::notifyStaffExcept()](src/Repository/NotificationRepository.php#L87) | nowy spot, nowe zdjęcie, nowe zgłoszenie |
-| Powiadomienia użytkownika i mapowanie wiersza | [NotificationRepository::findByUserId()](src/Repository/NotificationRepository.php#L107) | menu powiadomień (nieprzeczytane), strona powiadomień (wszystkie) |
+| Zdjęcia oczekujące na moderację | jedno zapytanie [findPendingImageContributionGroups()](src/Repository/SpotRepository.php#L214); liczba na zakładce liczona z jego wyniku w [ModerationQueue](src/Service/ModerationQueue.php#L47) | panel administratora i moderatora. Wcześniej te same wiersze pobierało drugie zapytanie, tylko po to, żeby je policzyć. |
+| Zdjęcie z galerii z tytułem spotu i autorem | szablon zapytania `IMAGE_CONTRIBUTION_SELECT` w [SpotRepository](src/Repository/SpotRepository.php#L26) | 3 zapytania, w tym `UPDATE … RETURNING` przy decyzji moderatora |
+| Powiadomienie moderacji z pominięciem osoby, której zdarzenie dotyczy | [NotificationRepository::notifyStaffExcept()](src/Repository/NotificationRepository.php#L98) | nowy spot, nowe zdjęcie, nowe zgłoszenie |
+| Powiadomienia użytkownika i mapowanie wiersza | [NotificationRepository::findByUserId()](src/Repository/NotificationRepository.php#L133) | menu powiadomień (nieprzeczytane), strona powiadomień (wszystkie) |
 | Mapowanie wiersza na `User` i na `Spot` | [UserRepository::mapRowToUser()](src/Repository/UserRepository.php#L169), [SpotRepository::findSpots()](src/Repository/SpotRepository.php#L530) | `findById()` i `findAll()`; 8 metod zwracających spoty |
 | Liczba nieudanych prób logowania | [LoginAttemptRepository::countRecent()](src/Repository/LoginAttemptRepository.php#L60) | limit dla pary konto i IP oraz dla samego IP |
 
@@ -2605,16 +2608,16 @@ Skrypt [bin/check-duplicates.php](bin/check-duplicates.php) wyszukuje powtórzon
 
 | Powtarzająca się logika | Jedna implementacja | Kto korzysta |
 |---|---|---|
-| Odczyt pól formularza (tekst przycięty, lista, liczba, identyfikator) | [AppController::postString()](src/Controller/AppController.php#L168), `postStringList()`, `postFloat()`, `positiveInt()`, `requirePostId()` | wszystkie kontrolery z formularzami |
-| Powód lub wiadomość od moderacji: od 1 do 1000 znaków | [AppController::REASON_MAX_LENGTH](src/Controller/AppController.php#L32), [isValidReason()](src/Controller/AppController.php#L211), [requireReason()](src/Controller/AppController.php#L217) | 7 akcji w `SpotController` i `ModerationController`; widoki dostają limit jako `$reasonMaxLength`, a JavaScript czyta go z `maxlength` |
-| Token CSRF i komunikat o jego błędzie | [requireCsrfToken()](src/Controller/AppController.php#L136), [hasValidCsrfToken()](src/Controller/AppController.php#L147), stała `CSRF_ERROR` | wszystkie formularze. Wcześniej komunikat miał 5 brzmień w 7 miejscach. |
+| Odczyt pól formularza (tekst przycięty, lista, liczba, identyfikator) | [AppController::postString()](src/Controller/AppController.php#L188), `postStringList()`, `postFloat()`, `positiveInt()`, `requirePostId()` | wszystkie kontrolery z formularzami |
+| Powód lub wiadomość od moderacji: od 1 do 1000 znaków | [AppController::REASON_MAX_LENGTH](src/Controller/AppController.php#L35), [isValidReason()](src/Controller/AppController.php#L231), [requireReason()](src/Controller/AppController.php#L240) | 7 akcji w `SpotController` i `ModerationController`; widoki dostają limit jako `$reasonMaxLength`, a JavaScript czyta go z `maxlength` |
+| Token CSRF i komunikat o jego błędzie | [requireCsrfToken()](src/Controller/AppController.php#L156), [hasValidCsrfToken()](src/Controller/AppController.php#L167), stała `CSRF_ERROR` | wszystkie formularze. Wcześniej komunikat miał 5 brzmień w 7 miejscach. |
 | Kategorie: co najmniej jedna i tylko z listy | [SpotCategory::isValidSelection()](src/Model/SpotCategory.php#L43) i komunikat `SELECTION_ERROR` | formularz spotu, rozpatrzenie zgłoszenia kategorii |
-| Zakres współrzędnych | [SpotController::areValidCoordinates()](src/Controller/SpotController.php#L354) | formularz spotu, zgłoszenie nowej lokalizacji |
-| Spot widoczny dla użytkownika albo 404 | [findViewableSpot()](src/Controller/SpotController.php#L325), [findApprovedSpot()](src/Controller/SpotController.php#L336) | strona spotu, upvote, zakładka, zgłoszenie, dodawanie zdjęć |
-| Typy zgłoszeń i ich etykiety | [Report::TYPES](src/Model/Report.php#L12), `RESOLVABLE_TYPES` | walidacja zgłoszenia, rozpatrzenie, lista w oknie zgłoszenia, karta zgłoszenia w panelu |
-| Bezpieczny adres powrotu (bez otwartego przekierowania) | [LocalPath::isSafe()](src/Service/LocalPath.php#L18) | powrót po zalogowaniu ([LoginRedirect](src/Service/LoginRedirect.php#L22)) i po oznaczeniu powiadomień ([NotificationController](src/Controller/NotificationController.php#L79)). Druga, słabsza kopia nie sprawdzała ukośnika wstecznego. |
+| Zakres współrzędnych | [SpotController::areValidCoordinates()](src/Controller/SpotController.php#L347) | formularz spotu, zgłoszenie nowej lokalizacji |
+| Spot widoczny dla użytkownika albo 404 | [findViewableSpot()](src/Controller/SpotController.php#L318), [findApprovedSpot()](src/Controller/SpotController.php#L329) | strona spotu, upvote, zakładka, zgłoszenie, dodawanie zdjęć |
+| Typy zgłoszeń i klucze ich etykiet | [Report::TYPES](src/Model/Report.php#L12), `RESOLVABLE_TYPES` | walidacja zgłoszenia, rozpatrzenie, lista w oknie zgłoszenia, karta zgłoszenia w panelu |
+| Bezpieczny adres powrotu (bez otwartego przekierowania) | [LocalPath::isSafe()](src/Service/LocalPath.php#L18) | powrót po zalogowaniu ([LoginRedirect](src/Service/LoginRedirect.php#L22)) i po oznaczeniu powiadomień ([NotificationController](src/Controller/NotificationController.php#L82)). Druga, słabsza kopia nie sprawdzała ukośnika wstecznego. |
 | Adresy zakładek paneli moderacji | [ModerationPanel](src/Service/ModerationPanel.php) | zakładki paneli, przekierowanie po decyzji moderacji, lista dozwolonych adresów powrotu |
-| Reguły walidacji w przeglądarce | [maxLengthRule()](public/js/modules/form-validation.js#L50), [spot-form.js](public/js/modules/spot-form.js) (`initSpotForm()`, reguły lokalizacji i powodu) | dodawanie i edycja spotu, szczegóły spotu, panel moderacji, profil, rejestracja |
+| Reguły walidacji w przeglądarce | [maxLengthRule()](public/js/modules/form-validation.js#L53), [spot-form.js](public/js/modules/spot-form.js) (`initSpotForm()`, reguły lokalizacji i powodu) | dodawanie i edycja spotu, szczegóły spotu, panel moderacji, profil, rejestracja |
 
 ### HTML, JavaScript i CSS
 
@@ -2715,23 +2718,23 @@ Katalogi w `src/` odpowiadają przestrzeniom nazw (PSR-4): `src/Controller/` to 
 | `.spot-report-dialog`, `.spot-report-form`, `.spot-report-close` | `.spot-dialog`, `.spot-dialog-form`, `.spot-dialog-close` | z klas korzysta też okno usuwania spotu |
 | `.admin-tabs`, `.admin-tab` | `.panel-tabs`, `.panel-tab` | zakładki ma też panel moderatora |
 | `.report-submitted` | `.form-success` | ten sam komunikat sukcesu co w innych formularzach (miał identyczne style) |
-| `initSpotFilters()`, `initAvatarEditor()`, `initNotificationMenu()` (funkcje po 150–265 linii z zagnieżdżonymi funkcjami) | klasy [SpotFilters](public/js/explore-filters.js#L42), [AvatarEditor](public/js/profile.js#L51), [NotificationMenu](public/js/site-header.js#L56) | stan (np. wybrany punkt na mapie) jest w prywatnych polach, a każda czynność to osobna metoda |
+| `initSpotFilters()`, `initAvatarEditor()`, `initNotificationMenu()` (funkcje po 150–265 linii z zagnieżdżonymi funkcjami) | klasy [SpotFilters](public/js/explore-filters.js#L42), [AvatarEditor](public/js/profile.js#L52), [NotificationMenu](public/js/site-header.js#L57) | stan (np. wybrany punkt na mapie) jest w prywatnych polach, a każda czynność to osobna metoda |
 
 ### Krótkie metody
 
 Długie metody zostały podzielone na metody, które robią jedną rzecz, a nazwa mówi jaką:
 
-- **Logowanie i rejestracja.** `login()` i `register()` w `SecurityController` miały 61 i 76 linii. Teraz sprawdzenie formularza robią [attemptLogin()](src/Controller/SecurityController.php#L137) z [loginBlocked()](src/Controller/SecurityController.php#L170) oraz [attemptRegistration()](src/Controller/SecurityController.php#L184), [registrationErrors()](src/Controller/SecurityController.php#L209) i [createAccount()](src/Controller/SecurityController.php#L243).
-- **Dodawanie i edycja spotu.** [readSubmittedSpotForm()](src/Controller/SpotController.php#L376), [createSpot()](src/Controller/SpotController.php#L395), [editPageData()](src/Controller/SpotController.php#L430) i [saveSpotEdit()](src/Controller/SpotController.php#L464).
+- **Logowanie i rejestracja.** `login()` i `register()` w `SecurityController` miały 61 i 76 linii. Teraz sprawdzenie formularza robią [attemptLogin()](src/Controller/SecurityController.php#L139) z [loginBlocked()](src/Controller/SecurityController.php#L175) oraz [attemptRegistration()](src/Controller/SecurityController.php#L189), [registrationErrors()](src/Controller/SecurityController.php#L214) i [createAccount()](src/Controller/SecurityController.php#L247).
+- **Dodawanie i edycja spotu.** [readSubmittedSpotForm()](src/Controller/SpotController.php#L369), [createSpot()](src/Controller/SpotController.php#L388), [editPageData()](src/Controller/SpotController.php#L423) i [saveSpotEdit()](src/Controller/SpotController.php#L457).
 - **Pozostałe.**
-  - [Routing::methodNotAllowed()](src/Routing.php#L92);
-  - [LocalImageStorage::validatedImageExtension()](src/Service/LocalImageStorage.php#L129) i [moveUploadedFile()](src/Service/LocalImageStorage.php#L154);
+  - [Routing::methodNotAllowed()](src/Routing.php#L93);
+  - [LocalImageStorage::validatedImageExtension()](src/Service/LocalImageStorage.php#L131) i [moveUploadedFile()](src/Service/LocalImageStorage.php#L158);
   - [SpotRepository::groupContributionsBySpot()](src/Repository/SpotRepository.php#L603);
-  - [UserSession::expirationMessage()](src/Service/UserSession.php#L201);
-  - [AdminPanelController::requireRoleChange()](src/Controller/AdminPanelController.php#L63);
-  - rozpatrzenie zgłoszenia w [ModerationController::resolveReport()](src/Controller/ModerationController.php#L84) wybiera zmianę przez `match`.
+  - [UserSession::expirationMessage()](src/Service/UserSession.php#L202);
+  - [AdminPanelController::requireRoleChange()](src/Controller/AdminPanelController.php#L67);
+  - rozpatrzenie zgłoszenia w [ModerationController::resolveReport()](src/Controller/ModerationController.php#L85) wybiera zmianę przez `match`.
 - **JavaScript.** Oprócz trzech klas: paginacja, walidacja formularzy i strona spotu mają małe funkcje modułu zamiast funkcji zagnieżdżonych w jednej dużej.
-- **Widoki.** Karta zgłoszenia w panelu moderacji jest szablonem [report-card](public/views/partials/report-card.html.php), a nie domknięciem PHP w środku widoku. Suma upvote'ów na profilu jest liczona w [ProfileController](src/Controller/ProfileController.php#L115), a nie w szablonie.
+- **Widoki.** Karta zgłoszenia w panelu moderacji jest szablonem [report-card](public/views/partials/report-card.html.php), a nie domknięciem PHP w środku widoku. Suma upvote'ów na profilu jest liczona w [ProfileController](src/Controller/ProfileController.php#L121), a nie w szablonie.
 
 | Miara | Przed (gałąź `main`) | Po zmianach |
 |---|---|---|
@@ -2764,15 +2767,15 @@ W kodzie nie ma `var_dump`, `print_r`, `console.log`, `debugger`, zakomentowaneg
 
 Komentarz stoi tam, gdzie z kodu nie wynika, dlaczego jest napisany tak, a nie inaczej. Przykłady:
 
-- dlaczego głos jest zapisywany w transakcji z blokadą wiersza ([SpotRepository](src/Repository/SpotRepository.php#L127));
-- dlaczego akcje zmieniające dane mają tylko trasy POST ([Routing](src/Routing.php#L44));
-- dlaczego kształt pól formularza spotu jest opisany raz jako typ `SpotForm` ([SpotController](src/Controller/SpotController.php#L26)).
+- dlaczego głos jest zapisywany w transakcji z blokadą wiersza ([SpotRepository](src/Repository/SpotRepository.php#L129));
+- dlaczego akcje zmieniające dane mają tylko trasy POST ([Routing](src/Routing.php#L45));
+- dlaczego kształt pól formularza spotu jest opisany raz jako typ `SpotForm` ([SpotController](src/Controller/SpotController.php#L27)).
 
 Poprawione komentarze:
 
 - dwa docblocki po angielsku przetłumaczone i przepisane tak, żeby mówiły o decyzji;
 - komentarze powtarzające kod usunięte (np. „Zalogowany użytkownik albo null dla gościa.” nad `currentUser(): ?User`) albo zastąpione uzasadnieniem;
-- wszystkie wpisy w logu mają prefiks `[SpotScout]`, także [błąd wysyłki e-maila po rejestracji](src/Controller/SecurityController.php#L272).
+- wszystkie wpisy w logu mają prefiks `[SpotScout]`, także [błąd wysyłki e-maila po rejestracji](src/Controller/SecurityController.php#L276).
 
 ### Weryfikacja czystości kodu
 
@@ -2787,6 +2790,147 @@ Poprawione komentarze:
 - **Walidator W3C** (Nu HTML Checker 24.10.17): 104 strony HTML z porównania odpowiedzi, przed zmianami i po nich. Wynik: 0 błędów, 0 ostrzeżeń.
 - **Lighthouse (dostępność):** 13 stron w jasnym i ciemnym motywie, na telefonie i komputerze. Wszystkie 52 pomiary mają wynik 100.
 - **Regresja.** Na świeżych środowiskach przechodzą wszystkie 22 zestawy testów projektu: 1266 sprawdzeń routingu, uprawnień, ról, sesji, formularzy, JavaScriptu, Fetch API, bazy danych, akcji na referencjach i Security Bingo.
+
+## Tłumaczenia
+
+Interfejs działa po polsku (język domyślny) i po angielsku. Przełącznik „PL | EN” w nagłówku zmienia język wszystkich tekstów: stron, walidacji w przeglądarce i na serwerze, komunikatów błędów (także w odpowiedziach JSON), powiadomień i e-maili. Kontrolery, widoki i skrypty nie zawierają tekstów interfejsu. Wszystkie teksty pochodzą z katalogów w [translations/](translations).
+
+| Widok | Polski | Angielski |
+|---|---|---|
+| Explore po zalogowaniu | <img src="docs/translations/explore-pl.jpg" alt="Strona Explore po polsku: nagłówek Odkrywaj lokalizacje, przełącznik języka z zaznaczonym PL" width="380"> | <img src="docs/translations/explore-en.jpg" alt="Ta sama strona Explore po angielsku: nagłówek Explore locations, zaznaczony EN" width="380"> |
+| Rejestracja z błędami walidacji | <img src="docs/translations/register-errors-pl.jpg" alt="Formularz rejestracji na telefonie z komunikatami błędów po polsku" width="380"> | <img src="docs/translations/register-errors-en.jpg" alt="Ten sam formularz z komunikatami błędów po angielsku" width="380"> |
+
+### Katalog tłumaczeń
+
+- **Dwa pliki, te same klucze.** [translations/pl.php](translations/pl.php) i [translations/en.php](translations/en.php) to tablice PHP „klucz → tekst”. Mają po 501 kluczy w 20 sekcjach, w tej samej kolejności.
+- **Klucz opisuje miejsce i znaczenie tekstu.** Przykłady: `spot.form.title_label`, `validation.title_length`, `notification.spot_approved`. Pierwszy człon to obszar aplikacji (`auth`, `spot`, `profile`, `error`, `validation`, `js` i inne).
+- **Parametry.** Tekst może mieć parametry w nawiasach klamrowych, np. `{max}` albo `{title}`. Wartości podstawia mechanizm tłumaczeń, więc zdanie nie jest sklejane z kawałków w kodzie.
+- **Liczba mnoga.** Tekst zależny od liczby ma formy oddzielone znakiem `|`: po polsku trzy (1 głos, 2 głosy, 5 głosów), po angielsku dwie.
+
+```php
+// translations/pl.php
+'validation.title_length' => 'Podaj nazwę spotu (od 1 do {max} znaków).',
+'featured.upvotes' => '{count} głos|{count} głosy|{count} głosów',
+
+// translations/en.php
+'validation.title_length' => 'Enter the spot name (1 to {max} characters).',
+'featured.upvotes' => '{count} upvote|{count} upvotes',
+```
+
+### Skąd każda warstwa bierze tekst
+
+| Warstwa | Jak pobiera tekst | Przykład |
+|---|---|---|
+| Front Controller | Tworzy jednego tłumacza dla żądania: [Translator::forLocale()](src/I18n/Translator.php#L30) z językiem z [Locale::fromCookie()](src/I18n/Locale.php#L30) | [public/index.php](public/index.php#L50) |
+| Widoki | [Lang::text()](src/View/Lang.php#L35) zwraca tekst zabezpieczony przez `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`. Są też `Lang::plural()`, `Lang::category()`, `Lang::dateTime()` i `Lang::message()` | `<?= Lang::text('auth.login_heading') ?>` |
+| Kontrolery | [AppController::text()](src/Controller/AppController.php#L61) zwraca tekst komunikatu. Błąd HTTP przekazuje do [abort()](src/Controller/AppController.php#L86) tylko klucz, a tekst w języku użytkownika składa `ErrorController` | `$this->abort(404, 'error.spot_not_found')` |
+| Serwisy i repozytoria | Nie znają języka osoby, która przeczyta komunikat. Przekazują dalej [Message](src/I18n/Message.php) (klucz i parametry) albo [UserFacingException](src/Exception/UserFacingException.php#L14) | `new Message('notification.spot_rejected', ['title' => …, 'reason' => …])` |
+| E-maile | [MailService](src/Service/MailService.php) dostaje tłumacza przez konstruktor | wiadomość powitalna w języku osoby, która się rejestruje |
+| Skrypty | Strona dostaje blok danych `i18n-messages` z kluczami `js.*` i `validation.*` ([document-end.html.php](public/views/partials/document-end.html.php#L24)). Moduł [i18n.js](public/js/modules/i18n.js) udostępnia `t()` i `tPlural()` | `t('validation.title_length', {max})` |
+
+### Przełącznik języka
+
+- **Formularz w nagłówku.** Przełącznik ([header.html.php](public/views/partials/header.html.php#L192)) to zwykły formularz `POST /language` z tokenem CSRF i przyciskami PL i EN, więc działa także bez JavaScriptu. Bieżący język ma `aria-current="true"`.
+- **Dostępność.** Przycisk ma atrybut `lang` swojego języka. Jego nazwa dla czytnika ekranu to „PL (polski)” albo „EN (English)”, więc zawiera widoczny tekst (WCAG 2.5.3).
+- **Zapamiętanie wyboru.** [LanguageController::change()](src/Controller/LanguageController.php#L28) przyjmuje tylko obsługiwany język, w innym przypadku odpowiada 400. Wybór zapisuje w ciasteczku `spotscout_lang` ([Locale::remember()](src/I18n/Locale.php#L39)):
+  - ważnym rok;
+  - z flagami `HttpOnly` i `SameSite=Lax`, a przez HTTPS także `Secure`.
+- **Powrót na tę samą stronę.** Po zmianie języka serwer wraca na stronę z parametrami, np. `/spot/details/1?x=1`. Przyjmuje tylko ścieżki tej aplikacji ([LocalPath](src/Service/LocalPath.php)). Adresy `//evil.com`, `https://evil.com` i sam `/language` kończą się powrotem na `/`.
+- **Bez zgadywania języka.** Aplikacja nie czyta nagłówka `Accept-Language`. Bez ciasteczka zawsze obowiązuje polski, więc ta sama strona wygląda tak samo w każdej przeglądarce, dopóki użytkownik sam nie zmieni języka.
+- **Atrybut `lang`.** `<html lang>` zawsze ma język tekstów strony. Zniknęły też polskie wstawki z `lang="pl"` na angielskich stronach logowania.
+
+### Walidacja i komunikaty błędów
+
+- **Te same klucze na serwerze i w przeglądarce.** Na przykład `validation.title_length` sprawdza [SpotController](src/Controller/SpotController.php) i [spot-form.js](public/js/modules/spot-form.js). Komunikat jest identyczny niezależnie od tego, która strona go pokazała.
+- **Błędy HTTP.** Strony błędów 400–429 i strona 500 są w wybranym języku. Odpowiedzi JSON (`{"error": "…"}`) dla Fetch API też.
+- **Pozostałe komunikaty serwera:**
+  - wygasły token CSRF;
+  - limit prób logowania (429);
+  - wygaśnięcie sesji: `UserSession` zapisuje w sesji klucz i parametry, a tekst powstaje przy wyświetleniu.
+- **Błędy zdjęć.** [LocalImageStorage](src/Service/LocalImageStorage.php) zgłasza `UserFacingException` z kluczem komunikatu, a kontroler pokazuje go w formularzu. Inne wyjątki, np. błąd bazy, nie trafiają do widoku.
+
+### Powiadomienia w języku czytającego
+
+Powiadomienie czyta inna osoba niż ta, która je spowodowała, i może używać innego języka. Dlatego baza zapisuje klucz tekstu i parametry, a nie gotowe zdanie ([migracja 26](database/26-notification-message-keys.sql)):
+
+- **Kolumny.** `message_key` to klucz z katalogu, np. `notification.pending_report`. `message_params` to obiekt JSONB z parametrami, np. tytułem spotu i powodem decyzji.
+- **Tekst przy wyświetleniu.** Zdanie powstaje dopiero przy wyświetleniu: w nagłówku, na stronie powiadomień i w odpowiedzi `GET /notifications/unread`. Na przykład moderator z interfejsem po angielsku widzi „New report for the spot “Wiadukt kolejowy nad Bobrem” is awaiting moderation. (#4)”, a administrator z polskim widzi to samo powiadomienie po polsku. Data też ma format języka czytającego.
+- **Istniejące wiersze.** Migracja zamienia stare zdania z 16 znanych szablonów (polskich i angielskich) na klucz i parametry. Tekst spoza szablonów zostaje bez zmian jako parametr klucza `notification.legacy`.
+- **Ograniczenia w bazie i idempotentność.** Ograniczenia `CHECK` pilnują formatu klucza i tego, że parametry są obiektem JSON. Migrację można uruchomić ponownie.
+- **Bez duplikatów.** To samo powiadomienie (klucz i parametry) nie trafia do moderatora dwa razy.
+
+### Liczby, daty i nazwy z bazy
+
+- **Liczba mnoga.** [Translator::plural()](src/I18n/Translator.php#L71) i `tPlural()` w JavaScripcie mają te same reguły: 1 głos, 2–4 głosy (także 22–24), 5–21 głosów (także 12–14). Po oddaniu głosu skrypt zmienia też słowo przy liczniku.
+- **Daty.** Format daty jest w katalogu: `format.date` i `format.datetime`. Po polsku to „08.12.2026 12:13”, po angielsku „Dec 8, 2026, 12:13 PM”.
+- **Kategorie, role i typy zgłoszeń.** Kody w bazie i adresach URL się nie zmieniają (`Nature`, `moderator`, `location`). Nazwy w interfejsie pochodzą z kluczy `category.nature`, `role.moderator` i `report.type.location`.
+- **Wyszukiwanie w Explore.** Fraza pasuje do kodu kategorii i do jej nazwy w języku strony: „Góry” po polsku, „Mountains” po angielsku ([explore-filters.js](public/js/explore-filters.js#L173)).
+
+### Czego się nie tłumaczy
+
+- **Treści od użytkowników.** Tytuły i opisy spotów, bio, powody decyzji moderacji i opisy zgłoszeń wyświetlają się tak, jak je wpisano.
+- **Nazwy własne.** Nazwa serwisu SpotScout i przypis „© OpenStreetMap” na mapie.
+- **Komunikaty dla programisty.** Wpisy w logu (`error_log`), wyjątki programistyczne (np. `InvalidArgumentException` dla nieznanej roli) i komentarze w kodzie.
+
+### Jak dodać tekst albo język
+
+1. **Nowy tekst.** Dodaj klucz do obu katalogów i pobierz tekst:
+   - w widoku przez `Lang::text()`;
+   - w kontrolerze przez `$this->text()`;
+   - w skrypcie przez `t()`. Klucz dla skryptu musi mieć prefiks `js.` albo `validation.`.
+2. **Nowy język:**
+   - dopisz jego kod do `Locale::SUPPORTED`;
+   - dodaj liczbę form liczby mnogiej do `Translator::PLURAL_FORMS` i regułę do `pluralFormIndex()` w PHP i w [i18n.js](public/js/modules/i18n.js);
+   - utwórz katalog `translations/<kod>.php` z tymi samymi kluczami. Przycisk w przełączniku pojawi się sam, bo widok tworzy przyciski z `Locale::SUPPORTED`.
+
+### Kontrola tłumaczeń
+
+Skrypt [bin/check-translations.php](bin/check-translations.php) sprawdza:
+
+- **Katalogi:**
+  - każdy język ma te same klucze i te same parametry;
+  - teksty zależne od liczby mają właściwą liczbę form (polski 3, angielski 2).
+- **Użycie kluczy:**
+  - każdy klucz z kodu (PHP, JavaScript, SQL) istnieje w katalogu;
+  - każdy klucz z katalogu jest używany;
+  - skrypty przeglądarki używają tylko kluczy, które dostają.
+- **Teksty na sztywno:**
+  - w widokach: treść elementów oraz atrybuty `alt`, `title`, `placeholder`, `aria-label` i `data-label`;
+  - w kodzie PHP w `src/` i w skryptach w `public/js`;
+  - komunikaty dla programisty są pomijane.
+
+Skanowanie kodu JavaScript dzieli z [bin/check-code-style.php](bin/check-code-style.php) lekser z [bin/lib/javascript-source.php](bin/lib/javascript-source.php), więc żaden z tych skryptów nie ma własnej kopii.
+
+```bash
+docker compose exec php php bin/check-translations.php
+```
+
+### Weryfikacja tłumaczeń
+
+- **Kontrola [bin/check-translations.php](bin/check-translations.php):** 501 kluczy w obu językach, 106 sprawdzonych plików, 0 naruszeń.
+- **Test tłumaczeń** (97 sprawdzeń na świeżych danych demo):
+  - przełącznik: ciasteczko i jego flagi, powrót na tę samą stronę z parametrami, 403 bez tokenu, 400 dla nieznanego języka, 405 dla GET, odrzucone obce adresy powrotu, brak zgadywania języka z `Accept-Language`;
+  - 16 stron gościa, użytkownika, moderatora i administratora w obu językach: `<html lang>` i tekst z właściwego katalogu, bez tekstu z drugiego;
+  - walidacja na serwerze (rejestracja, logowanie, token CSRF, formularz spotu), strony błędów 400, 401, 403, 404 i 405 oraz błędy JSON w obu językach;
+  - powiadomienie o zgłoszeniu: w bazie klucz i parametry, moderator z angielskim czyta je po angielsku, a administrator z polskim po polsku, z datą w formacie swojego języka;
+  - e-maile w Mailpit: powitalny i o próbie rejestracji na zajęty adres, w języku osoby, która się rejestruje;
+  - liczba mnoga dla 0, 1, 2, 4, 5, 12, 22, 25, 101 i 112;
+  - migracja 26 na kopii starej tabeli: zamiana znanych szablonów, `notification.legacy` dla pozostałych, usunięcie kolumny `message` i ponowne uruchomienie bez błędu;
+  - w przeglądarce: walidacja rejestracji i formularza spotu, licznik znaków, opis przełącznika motywu, stan paginacji, wyszukiwanie po nazwie kategorii, przełączanie z JavaScriptem i bez niego oraz forma słowa przy liczniku po oddaniu głosu.
+- **Migawki stron.** Zapisałem 117 odpowiedzi aplikacji (te same scenariusze co w [Weryfikacji braku replikacji](#weryfikacja-braku-replikacji)) po polsku i po angielsku:
+  - kody odpowiedzi są takie same jak na gałęzi `main`;
+  - `<html lang>` zgadza się z językiem;
+  - nie ma surowych kluczy ani błędów PHP.
+  
+  Na stronach angielskich nie ma tekstów z polskiego katalogu. Jedyny polski tekst to treść od użytkownika: powód odrzucenia spotu w danych demo.
+- **Walidator W3C** (Nu HTML Checker 24.10.17): 104 strony HTML po polsku i 104 po angielsku. Wynik: 0 błędów, 0 ostrzeżeń.
+- **Lighthouse (dostępność):** 13 stron w jasnym i ciemnym motywie, na telefonie i komputerze, w obu językach. Wszystkie 104 pomiary mają wynik 100.
+- **Każdy commit osobno.** Każdy z 3 commitów z kodem nałożyłem po kolei na kod z gałęzi `main`. Pierwszy z nich nakładałem razem z migracją 26 i nowymi danymi demo, na świeżej bazie. Po każdym commicie aplikacja zwracała te same 117 odpowiedzi z tymi samymi kodami i bez błędów PHP. Między pierwszym a drugim commitem strony są już przetłumaczone, a skrypty przeglądarki pokazują jeszcze komunikaty po polsku.
+- **Regresja.** Na świeżych środowiskach przechodzą wszystkie 23 zestawy testów projektu, razem z nowym testem tłumaczeń: 1366 sprawdzeń routingu, uprawnień, ról, sesji, formularzy, JavaScriptu, Fetch API, bazy danych, akcji na referencjach, Security Bingo i tłumaczeń. Testy, które sprawdzały teksty albo kolumnę `notifications.message`, porównują teraz polskie teksty z katalogu oraz klucz i parametry powiadomienia.
+- **Jakość kodu:**
+  - PHP-CS-Fixer: 0 z 76 plików do poprawy;
+  - [bin/check-code-style.php](bin/check-code-style.php): 0 naruszeń w 142 plikach;
+  - [bin/check-duplicates.php](bin/check-duplicates.php): 0 powtórzonych bloków w 139 plikach.
 
 ## Pierwsze konto administratora
 

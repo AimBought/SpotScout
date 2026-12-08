@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Exception\HttpException;
+use App\I18n\Message;
 
 /** Sprawdza dane wejściowe żądania, zanim trafią do routera i kontrolerów. */
 final class RequestGuard
@@ -21,7 +22,7 @@ final class RequestGuard
     {
         foreach ($inputs as $input) {
             if (!self::isValidUtf8($input)) {
-                throw new HttpException(400, 'Żądanie zawiera znaki w nieprawidłowym kodowaniu. Wymagane jest UTF-8.');
+                throw new HttpException(400, new Message('error.invalid_encoding'));
             }
         }
     }

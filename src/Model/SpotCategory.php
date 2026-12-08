@@ -26,8 +26,8 @@ enum SpotCategory: string
     case Street = 'Street';
     case Rural = 'Rural';
 
-    /** Komunikat, gdy wybór kategorii nie spełnia isValidSelection() (formularz spotu i rozpatrzenie zgłoszenia). */
-    public const SELECTION_ERROR = 'Wybierz co najmniej jedną prawidłową kategorię.';
+    /** Klucz komunikatu, gdy wybór nie spełnia isValidSelection() (formularz spotu i rozpatrzenie zgłoszenia). */
+    public const SELECTION_ERROR = 'validation.categories_required';
 
     /** @return array<int, string> */
     public static function values(): array

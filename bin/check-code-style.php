@@ -24,11 +24,12 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/lib/project-files.php';
+require __DIR__ . '/lib/javascript-source.php';
 
 /** Grupy plików: ścieżki, rozszerzenie, limit długości linii i limit linii ciała funkcji (null bez limitu). */
 const FILE_GROUPS = [
     'PHP' => [
-        'paths' => ['src', 'bin', 'public/index.php', 'config.php', '.php-cs-fixer.dist.php'],
+        'paths' => ['src', 'bin', 'translations', 'public/index.php', 'config.php', '.php-cs-fixer.dist.php'],
         'extension' => 'php',
         'maxLineLength' => 120,
         'maxFunctionLines' => 30,
@@ -37,9 +38,6 @@ const FILE_GROUPS = [
     'JavaScript' => ['paths' => ['public/js'], 'extension' => 'js', 'maxLineLength' => 120, 'maxFunctionLines' => 40],
     'CSS' => ['paths' => ['public/css'], 'extension' => 'css', 'maxLineLength' => 120, 'maxFunctionLines' => null],
 ];
-
-/** Znaki, po których ukośnik w JavaScript zaczyna wyrażenie regularne, a nie dzielenie. */
-const REGEX_PRECEDING_CHARACTERS = '(,=:[!&|?{};+-*%<>~^';
 
 /** @return list<string> Naruszenia w liniach pliku: długość, tabulatory, spacje na końcu, znak nowej linii */
 function lineViolations(string $path, string $code, int $maxLength): array
@@ -121,108 +119,6 @@ function phpBodyLines(array $tokens, int $functionIndex): ?array
     }
 
     return null;
-}
-
-/**
- * Kod JavaScript z zamaskowanymi komentarzami, napisami i wyrażeniami regularnymi: ich treść zastępują
- * spacje (końce linii zostają), więc nawiasy w tekście nie zaburzają dopasowania nawiasów kodu.
- */
-function maskJavaScript(string $code): string
-{
-    $masked = '';
-    $length = strlen($code);
-    for ($i = 0; $i < $length;) {
-        $end = javaScriptLiteralEnd($code, $i, $masked);
-        if ($end === null) {
-            $masked .= $code[$i++];
-            continue;
-        }
-        $literal = substr($code, $i, $end - $i);
-        $isComment = $code[$i] === '/' && in_array($code[$i + 1] ?? '', ['/', '*'], true);
-        // Napis zostawia ograniczniki, żeby kolejny ukośnik po nim był dzieleniem, a nie wyrażeniem regularnym.
-        $masked .= $isComment
-            ? preg_replace('/[^\n]/', ' ', $literal)
-            : $literal[0] . preg_replace('/[^\n]/', ' ', substr($literal, 1, -1)) . substr($literal, -1);
-        $i = $end;
-    }
-
-    return $masked;
-}
-
-/** Pozycja za komentarzem, napisem lub wyrażeniem regularnym od pozycji $i (null, gdy to zwykły kod). */
-function javaScriptLiteralEnd(string $code, int $i, string $maskedBefore): ?int
-{
-    $next = $code[$i + 1] ?? '';
-
-    return match (true) {
-        $code[$i] === '/' && $next === '/' => strpos($code, "\n", $i) ?: strlen($code),
-        $code[$i] === '/' && $next === '*' => (strpos($code, '*/', $i + 2) ?: strlen($code) - 2) + 2,
-        $code[$i] === '"', $code[$i] === "'" => quotedEnd($code, $i, $code[$i]),
-        $code[$i] === '`' => templateEnd($code, $i),
-        $code[$i] === '/' && startsRegex($maskedBefore) => regexEnd($code, $i),
-        default => null,
-    };
-}
-
-function quotedEnd(string $code, int $start, string $quote): int
-{
-    for ($i = $start + 1; $i < strlen($code); $i++) {
-        if ($code[$i] === '\\') {
-            $i++;
-        } elseif ($code[$i] === $quote) {
-            return $i + 1;
-        }
-    }
-
-    return strlen($code);
-}
-
-/** Koniec szablonu `...`: nawiasy we wstawkach ${...} nie kończą szablonu. */
-function templateEnd(string $code, int $start): int
-{
-    $depth = 0;
-    for ($i = $start + 1; $i < strlen($code); $i++) {
-        $char = $code[$i];
-        if ($char === '\\') {
-            $i++;
-        } elseif ($char === '{' && ($depth > 0 || ($code[$i - 1] === '$'))) {
-            $depth++;
-        } elseif ($char === '}' && $depth > 0) {
-            $depth--;
-        } elseif ($char === '`' && $depth === 0) {
-            return $i + 1;
-        }
-    }
-
-    return strlen($code);
-}
-
-function startsRegex(string $maskedBefore): bool
-{
-    $before = rtrim($maskedBefore);
-    if ($before === '' || str_contains(REGEX_PRECEDING_CHARACTERS, substr($before, -1))) {
-        return true;
-    }
-
-    return preg_match('/\b(?:return|typeof|case|do|else|in|of|new|delete|void|throw)$/', $before) === 1;
-}
-
-/** Koniec wyrażenia regularnego /.../flagi: ukośnik w klasie znaków [...] go nie kończy. */
-function regexEnd(string $code, int $start): int
-{
-    $inClass = false;
-    for ($i = $start + 1; $i < strlen($code); $i++) {
-        $char = $code[$i];
-        if ($char === '\\') {
-            $i++;
-        } elseif ($char === '[' || $char === ']') {
-            $inClass = $char === '[';
-        } elseif ($char === '/' && !$inClass) {
-            return $i + 1 + strspn($code, 'dgimsuvy', $i + 1);
-        }
-    }
-
-    return strlen($code);
 }
 
 /** @return list<array{line: int, bodyLines: int}> Funkcje JavaScript (zagnieżdżone liczą się też do zewnętrznej) */

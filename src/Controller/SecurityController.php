@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Exception\EmailAlreadyRegisteredException;
 use App\Exception\UsernameTakenException;
+use App\I18n\Translator;
 use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Service\Authenticator;
@@ -30,11 +31,12 @@ final class SecurityController extends AppController
     /** bcrypt bierze pod uwagę tylko pierwsze 72 bajty hasła, więc dłuższego nie przyjmujemy przy rejestracji. */
     private const MAX_PASSWORD_BYTES = 72;
 
-    private const USERNAME_TAKEN = 'Ta nazwa użytkownika jest już zajęta.';
+    /** Limity pól formularza rejestracji (w znakach), te same co atrybuty maxlength i minlength. */
+    private const MAX_NAME_LENGTH = 100;
+    private const MAX_EMAIL_LENGTH = 100;
+    private const MIN_PASSWORD_LENGTH = 8;
 
-    private const LOGIN_INPUT_TOO_LONG = 'Nazwa użytkownika lub e-mail może mieć najwyżej 255 znaków, '
-        . 'a hasło 4096 znaków.';
-    private const LOGIN_BLOCKED = 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za %d min.';
+    private const USERNAME_TAKEN = 'validation.username_taken';
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
@@ -43,9 +45,10 @@ final class SecurityController extends AppController
         private readonly MailerInterface $mailer,
         private readonly SpotRepositoryInterface $spots,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     /**
@@ -71,13 +74,13 @@ final class SecurityController extends AppController
 
         $mailStatus = $_GET['mail'] ?? null;
         $showsMailStatus = ($_GET['registered'] ?? null) === '1' && in_array($mailStatus, ['sent', 'failed'], true);
+        $expiredNotice = $this->session->pullExpiredNotice();
         $this->render('login', [
-            'pageTitle' => 'Log In | SpotScout',
-            'pageLang' => 'en',
+            'pageTitle' => $this->text('auth.login_page_title'),
             'errors' => $errors,
             'submitted' => ['email' => $email],
             'next' => $next,
-            'sessionExpiredNotice' => $this->session->pullExpiredNotice(),
+            'sessionExpiredNotice' => $expiredNotice === null ? null : $this->translator->message($expiredNotice),
             'loggedOut' => ($_GET['logged_out'] ?? null) === '1',
             'featuredSpot' => $this->spots->findFeaturedSpot(),
             'registrationMailStatus' => $showsMailStatus ? $mailStatus : null,
@@ -109,8 +112,7 @@ final class SecurityController extends AppController
         }
 
         $this->render('register', [
-            'pageTitle' => 'Join SpotScout | Create an Account',
-            'pageLang' => 'en',
+            'pageTitle' => $this->text('auth.register_page_title'),
             'errors' => $errors,
             'submitted' => $submitted,
             'featuredSpot' => $this->spots->findFeaturedSpot(),
@@ -137,16 +139,19 @@ final class SecurityController extends AppController
     private function attemptLogin(string $email, string $password, ?string $next): array
     {
         if (!$this->hasValidCsrfToken()) {
-            return [403, ['_form' => self::CSRF_ERROR]];
+            return [403, ['_form' => $this->text(self::CSRF_ERROR)]];
         }
         if (mb_strlen($email) > self::MAX_IDENTIFIER_LENGTH || mb_strlen($password) > self::MAX_LOGIN_PASSWORD_LENGTH) {
-            return [400, ['_form' => self::LOGIN_INPUT_TOO_LONG]];
+            return [400, ['_form' => $this->text('auth.login_input_too_long', [
+                'max_identifier' => self::MAX_IDENTIFIER_LENGTH,
+                'max_password' => self::MAX_LOGIN_PASSWORD_LENGTH,
+            ])]];
         }
 
         $ipAddress = $this->clientIpAddress();
         $retryAfter = $this->loginThrottle->secondsUntilAllowed($email, $ipAddress);
         if ($retryAfter !== null) {
-            return self::loginBlocked($retryAfter);
+            return $this->loginBlocked($retryAfter);
         }
 
         $userId = $this->authenticator->authenticate($email, $password);
@@ -154,7 +159,7 @@ final class SecurityController extends AppController
             // Wspólny komunikat dla nieznanego konta i złego hasła, żeby nie zdradzać, czy konto istnieje.
             $this->loginThrottle->recordFailure($email, $ipAddress);
 
-            return [401, ['credentials' => 'Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.']];
+            return [401, ['credentials' => $this->text('auth.invalid_credentials')]];
         }
 
         $this->loginThrottle->recordSuccess($email, $ipAddress);
@@ -167,12 +172,12 @@ final class SecurityController extends AppController
      *
      * @return array{0: int, 1: array<string, string>}
      */
-    private static function loginBlocked(int $retryAfter): array
+    private function loginBlocked(int $retryAfter): array
     {
         header('Retry-After: ' . $retryAfter);
         $minutes = (int) ceil($retryAfter / 60);
 
-        return [429, ['_form' => sprintf(self::LOGIN_BLOCKED, $minutes)]];
+        return [429, ['_form' => $this->text('auth.login_blocked', ['minutes' => $minutes])]];
     }
 
     /**
@@ -184,17 +189,17 @@ final class SecurityController extends AppController
     private function attemptRegistration(string $name, string $email): array
     {
         if (!$this->hasValidCsrfToken()) {
-            return [403, ['_form' => self::CSRF_ERROR]];
+            return [403, ['_form' => $this->text(self::CSRF_ERROR)]];
         }
 
         $password = $this->postPassword('password');
         $errors = $this->registrationErrors($name, $email, $password, $this->postPassword('password_repeat'));
         if ($errors === [] && $this->users->isNameTaken($name)) {
-            $errors['username'] = self::USERNAME_TAKEN;
+            $errors['username'] = $this->text(self::USERNAME_TAKEN);
         }
         if ($errors === [] && !$this->createAccount($name, $email, $password)) {
             // Ktoś zajął nazwę między sprawdzeniem a zapisem.
-            $errors['username'] = self::USERNAME_TAKEN;
+            $errors['username'] = $this->text(self::USERNAME_TAKEN);
         }
 
         return [400, $errors];
@@ -209,26 +214,25 @@ final class SecurityController extends AppController
     private function registrationErrors(string $name, string $email, string $password, string $passwordRepeat): array
     {
         $errors = [];
-        if ($name === '' || mb_strlen($name) > 100) {
-            $errors['username'] = 'Nazwa musi mieć od 1 do 100 znaków.';
+        if ($name === '' || mb_strlen($name) > self::MAX_NAME_LENGTH) {
+            $errors['username'] = $this->text('validation.username_length', ['max' => self::MAX_NAME_LENGTH]);
         }
-        if (mb_strlen($email) > 100) {
-            $errors['email'] = 'Adres e-mail nie może przekraczać 100 znaków.';
+        if (mb_strlen($email) > self::MAX_EMAIL_LENGTH) {
+            $errors['email'] = $this->text('validation.email_too_long', ['max' => self::MAX_EMAIL_LENGTH]);
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Podaj prawidłowy adres e-mail (maksymalnie 100 znaków).';
+            $errors['email'] = $this->text('validation.email_invalid', ['max' => self::MAX_EMAIL_LENGTH]);
         }
-        if (mb_strlen($password) < 8) {
-            $errors['password'] = 'Hasło musi mieć co najmniej 8 znaków.';
+        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            $errors['password'] = $this->text('validation.password_too_short', ['min' => self::MIN_PASSWORD_LENGTH]);
         } elseif (strlen($password) > self::MAX_PASSWORD_BYTES) {
-            $errors['password'] = 'Hasło może mieć najwyżej 72 bajty '
-                . '(litery spoza alfabetu łacińskiego, np. ą, ł, zajmują po 2).';
+            $errors['password'] = $this->text('validation.password_too_long', ['max' => self::MAX_PASSWORD_BYTES]);
         }
         if ($password !== $passwordRepeat) {
-            $errors['password_repeat'] = 'Podane hasła nie są zgodne.';
+            $errors['password_repeat'] = $this->text('validation.passwords_mismatch');
         }
         // Atrybut required w formularzu można pominąć (np. wysyłając żądanie z pominięciem przeglądarki).
         if (!isset($_POST['terms'])) {
-            $errors['terms'] = 'Zaakceptuj zasady społeczności i regulamin.';
+            $errors['terms'] = $this->text('validation.terms_required');
         }
 
         return $errors;

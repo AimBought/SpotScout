@@ -3,6 +3,7 @@
  * Wspólną obsługę formularza (stan ładowania, komunikaty) zapewnia modules/toggle-button.js.
  */
 import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
+import {t, tPlural} from './modules/i18n.js';
 import {handleToggleForms, setToggleState} from './modules/toggle-button.js';
 
 /** Wysyła głos i zwraca sprawdzoną odpowiedź {upvoted: boolean, count: number}. */
@@ -24,6 +25,10 @@ function renderVote(form, button, {upvoted, count}) {
     countContainer?.querySelectorAll('[data-upvote-count]').forEach(counter => {
         counter.textContent = String(count);
     });
+    // Słowo przy liczniku na stronie spotu ma formę zależną od liczby (1 głos, 2 głosy, 5 głosów).
+    countContainer?.querySelectorAll('[data-upvote-word]').forEach(word => {
+        word.textContent = tPlural('js.spot.upvote_word', count);
+    });
 
     const spotCard = form.closest('.spot-card');
     if (spotCard) {
@@ -37,9 +42,9 @@ handleToggleForms({
     formSelector: '.spot-upvote-form',
     buttonSelector: '.spot-upvote-button',
     feedbackContainer: form => form.closest('.spot-card-vote') || form.closest('.spot-hero-actions'),
-    pendingMessage: 'Zapisywanie głosu…',
+    pendingMessage: t('js.upvote.saving'),
     send: sendVote,
     render: renderVote,
-    successMessage: result => (result.upvoted ? 'Dodano upvote.' : 'Usunięto upvote.'),
-    errorMessage: 'Nie udało się zapisać głosu.',
+    successMessage: result => t(result.upvoted ? 'js.upvote.added' : 'js.upvote.removed'),
+    errorMessage: t('js.upvote.error'),
 });

@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\View\Lang;
+
 require __DIR__ . '/partials/document-start.html.php';
 ?>
 <main id="main-content" class="page error-page">
     <section class="content-card error-card" aria-labelledby="error-heading">
-        <p class="error-code"><span class="sr-only">Kod błędu: </span><?= (int) $statusCode ?></p>
+        <p class="error-code"><span class="sr-only"><?= Lang::text('error.code_label') ?> </span><?= (int) $statusCode ?></p>
         <h1 id="error-heading"><?= htmlspecialchars($errorHeading, ENT_QUOTES, 'UTF-8') ?></h1>
         <p class="text-muted"><?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?></p>
         <div class="form-actions">

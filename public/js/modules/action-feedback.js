@@ -2,6 +2,7 @@
  * Stan ładowania i komunikat o wyniku akcji wykonanej przez Fetch API (upvote, zapisanie spotu).
  */
 import {HttpError} from './http.js';
+import {t} from './i18n.js';
 
 const SUCCESS_VISIBLE_MS = 4000;
 const hideTimers = new WeakMap();
@@ -32,7 +33,7 @@ export function renderMessage(element, text, error = null) {
     if (error instanceof HttpError && error.isUnauthorized) {
         const link = document.createElement('a');
         link.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-        link.textContent = 'Zaloguj się';
+        link.textContent = t('js.feedback.log_in');
         element.append(' ', link);
     }
 }

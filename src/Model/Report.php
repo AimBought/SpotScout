@@ -8,12 +8,12 @@ use DateTimeImmutable;
 
 final class Report
 {
-    /** Typy zgłoszeń (wartość w bazie => etykieta w formularzu i panelu moderacji). */
+    /** Typy zgłoszeń (wartość w bazie => klucz tłumaczenia etykiety w formularzu i panelu moderacji). */
     public const TYPES = [
-        'category' => 'Kategoria',
-        'location' => 'Lokalizacja',
-        'photo' => 'Zdjęcie',
-        'delete' => 'Usunięcie spotu',
+        'category' => 'report.type.category',
+        'location' => 'report.type.location',
+        'photo' => 'report.type.photo',
+        'delete' => 'report.type.delete',
     ];
 
     /** Typy rozwiązywane zmianą spotu. Zgłoszenie usunięcia rozpatruje administrator (eskalacja, usunięcie spotu). */
@@ -63,9 +63,10 @@ final class Report
     {
         return $this->reportType;
     }
-    public function getTypeLabel(): string
+    /** Klucz tłumaczenia nazwy typu zgłoszenia (np. report.type.location). */
+    public function getTypeLabelKey(): string
     {
-        return self::TYPES[$this->reportType] ?? $this->reportType;
+        return self::TYPES[$this->reportType] ?? 'report.type.unknown';
     }
     public function isResolvable(): bool
     {

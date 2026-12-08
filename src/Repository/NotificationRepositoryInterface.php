@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\I18n\Message;
 use App\Model\Notification;
 
-/** Powiadomienia wyświetlane użytkownikom w aplikacji. */
+/** Powiadomienia wyświetlane użytkownikom w aplikacji, zapisane jako klucz tłumaczenia z parametrami. */
 interface NotificationRepositoryInterface
 {
-    public function create(int $userId, string $message): int;
+    public function create(int $userId, Message $message): int;
 
-    public function notifyAdmins(string $message): void;
+    public function notifyAdmins(Message $message): void;
 
     /** Powiadamia moderatorów i administratorów (poza autorem) o spocie czekającym na moderację. */
     public function notifyModeratorsAboutPendingSpot(int $spotId, string $title, int $authorId): void;

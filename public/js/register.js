@@ -1,20 +1,24 @@
 /**
- * Formularz rejestracji: walidacja z tymi samymi regułami i komunikatami co SecurityController::register().
+ * Formularz rejestracji: walidacja z tymi samymi regułami i komunikatami (te same klucze tłumaczeń)
+ * co SecurityController::register().
  */
 import {charLength, enableValidation, fieldText, maxLengthRule} from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 
 /**
  * Część lokalna z niepustych członów rozdzielonych kropkami i domena z co najmniej jedną kropką.
  * Przeglądarka akceptuje dla type="email" np. „a@localhost” albo „a..b@x.pl”, a FILTER_VALIDATE_EMAIL w PHP nie.
  */
 const EMAIL_PATTERN = /^[^\s@.]+(\.[^\s@.]+)*@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 100;
+const MIN_PASSWORD_LENGTH = 8;
 
 function emailError(input) {
     const email = fieldText(input);
-    if (charLength(email) > 100) return 'Adres e-mail nie może przekraczać 100 znaków.';
+    if (charLength(email) > MAX_EMAIL_LENGTH) return t('validation.email_too_long', {max: MAX_EMAIL_LENGTH});
     // validity.typeMismatch to wynik sprawdzenia formatu przez przeglądarkę (Constraint Validation API).
     if (email === '' || input.validity.typeMismatch || !EMAIL_PATTERN.test(email)) {
-        return 'Podaj prawidłowy adres e-mail (maksymalnie 100 znaków).';
+        return t('validation.email_invalid', {max: MAX_EMAIL_LENGTH});
     }
 
     return null;
@@ -25,9 +29,9 @@ const MAX_PASSWORD_BYTES = 72;
 
 function passwordError(value) {
     // Hasło nie jest przycinane, tak jak na serwerze.
-    if (charLength(value) < 8) return 'Hasło musi mieć co najmniej 8 znaków.';
+    if (charLength(value) < MIN_PASSWORD_LENGTH) return t('validation.password_too_short', {min: MIN_PASSWORD_LENGTH});
     if (new TextEncoder().encode(value).length > MAX_PASSWORD_BYTES) {
-        return 'Hasło może mieć najwyżej 72 bajty (litery spoza alfabetu łacińskiego, np. ą, ł, zajmują po 2).';
+        return t('validation.password_too_long', {max: MAX_PASSWORD_BYTES});
     }
 
     return null;
@@ -44,19 +48,19 @@ function initRegisterForm() {
     const terms = document.getElementById('terms');
 
     enableValidation(form, [
-        maxLengthRule(username, max => `Nazwa musi mieć od 1 do ${max} znaków.`),
+        maxLengthRule(username, max => t('validation.username_length', {max})),
         {name: 'email', field: email, validate: () => emailError(email)},
         {name: 'password', field: password, validate: () => passwordError(password.value)},
         {
             name: 'password_repeat',
             field: passwordRepeat,
-            validate: () => (passwordRepeat.value !== password.value ? 'Podane hasła nie są zgodne.' : null),
+            validate: () => (passwordRepeat.value !== password.value ? t('validation.passwords_mismatch') : null),
         },
         {
             name: 'terms',
             field: terms,
             after: terms.closest('label') ?? terms,
-            validate: () => (terms.checked ? null : 'Zaakceptuj zasady społeczności i regulamin.'),
+            validate: () => (terms.checked ? null : t('validation.terms_required')),
         },
     ]);
 }
