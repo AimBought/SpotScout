@@ -46,7 +46,10 @@ RUN { \
         echo 'error_log = /proc/self/fd/2'; \
     } > /usr/local/etc/php/conf.d/spotscout.ini
 
-COPY composer.json ./
-RUN composer dump-autoload --no-interaction --optimize
+# Pakiety z composer.lock (te same wersje u każdego), razem z narzędziami deweloperskimi: obraz służy
+# do pracy lokalnej, a PHPUnit uruchamia testy jednostkowe (composer test). Świeży wolumen php-vendor
+# dostaje katalog vendor z obrazu; w istniejącym wolumenie pakiety instaluje `docker compose exec php composer install`.
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --no-progress --optimize-autoloader
 
 COPY . .

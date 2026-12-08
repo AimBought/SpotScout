@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Testy jednostkowe SpotScout (PHPUnit 12). Uruchomienie w kontenerze php:
+    docker compose exec php composer test
+  Testy nie łączą się z bazą ani siecią: zależności serwisów zastępują atrapy interfejsów.
+  Rygorystyczne opcje kończą przebieg błędem przy ostrzeżeniu PHP, teście bez asercji albo wypisaniu
+  czegokolwiek w trakcie testu. PHPUnit przechwytuje też error_log(): test, który ma zapisać wpis
+  w logu (np. limit prób logowania), deklaruje to przez expectErrorLog().
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheDirectory="/tmp/spotscout-phpunit-cache"
+         executionOrder="depends,defects"
+         requireCoverageMetadata="false"
+         beStrictAboutOutputDuringTests="true"
+         beStrictAboutChangesToGlobalState="true"
+         failOnRisky="true"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
+         failOnPhpunitDeprecation="true"
+         displayDetailsOnTestsThatTriggerWarnings="true"
+         displayDetailsOnTestsThatTriggerNotices="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true">
+    <testsuites>
+        <testsuite name="unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <ini name="error_reporting" value="-1"/>
+        <ini name="date.timezone" value="Europe/Warsaw"/>
+    </php>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>
