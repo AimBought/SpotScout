@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Exception\HttpException;
+use App\I18n\Message;
+use App\I18n\Translator;
 use App\Model\SpotCategory;
 use App\Model\User;
 use App\Service\LoginRedirect;
@@ -18,7 +20,8 @@ use App\View\Json;
  * Dostarcza wspólne metody pomocnicze dla wszystkich kontrolerów: renderowanie widoków,
  * odpowiedzi JSON i błędy HTTP, odczyt i walidację danych formularza, a także dostęp
  * do zalogowanego użytkownika i tokenu CSRF przez UserSession (kontrolery nie czytają
- * $_SESSION ani bezpośrednio nie sprawdzają tokenu).
+ * $_SESSION ani bezpośrednio nie sprawdzają tokenu). Teksty dla użytkownika kontrolery
+ * pobierają z katalogu tłumaczeń przez text(), a błędy HTTP zgłaszają z kluczem komunikatu.
  */
 abstract class AppController
 {
@@ -31,12 +34,11 @@ abstract class AppController
      */
     protected const REASON_MAX_LENGTH = 1000;
 
-    /** Jeden komunikat dla każdego formularza wysłanego bez prawidłowego tokenu CSRF. */
-    protected const CSRF_ERROR = 'Formularz wygasł lub token bezpieczeństwa jest nieprawidłowy. '
-        . 'Odśwież stronę i spróbuj ponownie.';
+    /** Klucz jednego komunikatu dla każdego formularza wysłanego bez prawidłowego tokenu CSRF. */
+    protected const CSRF_ERROR = 'error.csrf';
 
-    protected const SPOT_NOT_FOUND = 'Spot o tym identyfikatorze nie istnieje.';
-    protected const USER_NOT_FOUND = 'Użytkownik o tym identyfikatorze nie istnieje.';
+    protected const SPOT_NOT_FOUND = 'error.spot_not_found';
+    protected const USER_NOT_FOUND = 'error.user_not_found';
 
     /**
      * @param array{
@@ -46,8 +48,19 @@ abstract class AppController
      */
     public function __construct(
         protected readonly UserSession $session,
+        protected readonly Translator $translator,
         private readonly array $sharedViewData,
     ) {
+    }
+
+    /**
+     * Tekst dla użytkownika z katalogu tłumaczeń w języku bieżącego żądania.
+     *
+     * @param array<string, string|int> $params
+     */
+    protected function text(string $key, array $params = []): string
+    {
+        return $this->translator->translate($key, $params);
     }
 
     protected function isPost(): bool
@@ -65,10 +78,17 @@ abstract class AppController
      * Przerywa obsługę żądania błędem HTTP. Front Controller pokaże stronę błędu
      * albo, dla żądań Fetch API, zwróci JSON `{"error": "..."}`.
      *
+     * @param string|Message $message Klucz tłumaczenia (bez parametrów) albo komunikat z parametrami;
+     *                                pusty klucz oznacza domyślny komunikat dla kodu HTTP
+     *
      * @throws HttpException
      */
-    protected function abort(int $statusCode, string $message = ''): never
+    protected function abort(int $statusCode, string|Message $message = ''): never
     {
+        if (is_string($message)) {
+            $message = $message === '' ? null : new Message($message);
+        }
+
         throw new HttpException($statusCode, $message);
     }
 
@@ -107,7 +127,7 @@ abstract class AppController
         // Po wygaśnięciu sesji komunikat mówi, dlaczego trzeba zalogować się ponownie.
         return $this->currentUser() ?? $this->abort(
             401,
-            $this->session->expiredMessage() ?? 'Ta funkcja jest dostępna po zalogowaniu.',
+            $this->session->expiredMessage() ?? 'error.401.message',
         );
     }
 
@@ -126,7 +146,7 @@ abstract class AppController
     {
         $user = $this->requireLogin();
         if (!$user->hasRole(...(array) $roles)) {
-            $this->abort(403, 'Twoja rola nie pozwala na wykonanie tej operacji.');
+            $this->abort(403, 'error.role_forbidden');
         }
 
         return $user;
@@ -201,7 +221,7 @@ abstract class AppController
         return $number === false ? null : $number;
     }
 
-    /** Identyfikator z pola formularza. Nieprawidłowy kończy żądanie kodem 400 z podanym komunikatem. */
+    /** Identyfikator z pola formularza. Nieprawidłowy kończy żądanie kodem 400 z komunikatem o podanym kluczu. */
     protected function requirePostId(string $field, string $error): int
     {
         return self::positiveInt($_POST[$field] ?? null) ?? $this->abort(400, $error);
@@ -213,12 +233,17 @@ abstract class AppController
         return $reason !== '' && mb_strlen($reason) <= self::REASON_MAX_LENGTH;
     }
 
-    /** Powód z pola formularza. Pusty albo za długi kończy żądanie kodem 400 z podanym komunikatem. */
-    protected function requireReason(string $field, string $error): string
+    /**
+     * Powód z pola formularza. Pusty albo za długi kończy żądanie kodem 400 z komunikatem o podanym kluczu
+     * (tekst komunikatu dostaje limit długości jako parametr {max}).
+     */
+    protected function requireReason(string $field, string $errorKey): string
     {
         $reason = $this->postString($field);
 
-        return self::isValidReason($reason) ? $reason : $this->abort(400, $error);
+        return self::isValidReason($reason)
+            ? $reason
+            : $this->abort(400, new Message($errorKey, ['max' => self::REASON_MAX_LENGTH]));
     }
 
     /**
@@ -237,8 +262,6 @@ abstract class AppController
     {
         $variables['csrfToken'] ??= $this->csrfToken();
         $variables['currentUser'] ??= $this->currentUser();
-        // Język dokumentu (<html lang>) ustawiany w jednym miejscu; kontroler może go nadpisać.
-        $variables['pageLang'] ??= 'pl';
         $variables['formErrors'] ??= new FormErrors(is_array($variables['errors'] ?? null) ? $variables['errors'] : []);
         $variables['reasonMaxLength'] ??= self::REASON_MAX_LENGTH;
         $variables += $this->sharedViewData + $this->layoutViewData();

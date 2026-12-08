@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\I18n\Translator;
 use ErrorException;
 use RuntimeException;
 
-/** Wysyłka e-maili protokołem SMTP (lokalnie przez Mailpit). */
+/**
+ * Wysyłka e-maili protokołem SMTP (lokalnie przez Mailpit). Treść wiadomości pochodzi z katalogu
+ * tłumaczeń, w języku interfejsu osoby, która się rejestruje.
+ */
 final class MailService implements MailerInterface
 {
+    /** Odstęp między akapitami wiadomości (SMTP wymaga końców linii CRLF). */
+    private const PARAGRAPH = "\r\n\r\n";
+
     public function __construct(
+        private readonly Translator $translator,
         private readonly string $host,
         private readonly int $port,
         private readonly string $from,
@@ -24,13 +32,14 @@ final class MailService implements MailerInterface
             throw new RuntimeException('Nieprawidłowy adres odbiorcy wiadomości.');
         }
 
-        $subject = 'Witamy w SpotScout — cieszymy się, że jesteś!';
-        $body = "Cześć {$fullName},\r\n\r\n"
-            . 'Witamy w SpotScout! Twoje konto jest gotowe. Odkrywaj wyjątkowe lokacje '
-            . "i dziel się nimi z innymi fotografami oraz filmowcami.\r\n\r\n"
-            . "Do zobaczenia w terenie,\r\nZespół SpotScout";
+        $body = implode(self::PARAGRAPH, [
+            $this->translator->translate('mail.welcome.greeting', ['name' => $fullName]),
+            $this->translator->translate('mail.welcome.body'),
+            $this->translator->translate('mail.welcome.closing')
+                . "\r\n" . $this->translator->translate('mail.signature'),
+        ]);
 
-        $this->sendEmail($to, $subject, $body);
+        $this->sendEmail($to, $this->translator->translate('mail.welcome.subject'), $body);
     }
 
     public function sendAccountExistsEmail(string $to): void
@@ -39,15 +48,14 @@ final class MailService implements MailerInterface
             throw new RuntimeException('Nieprawidłowy adres odbiorcy wiadomości.');
         }
 
-        $subject = 'SpotScout: próba rejestracji na Twój adres e-mail';
-        $body = "Cześć,\r\n\r\n"
-            . 'ktoś (być może Ty) próbował założyć konto SpotScout na ten adres e-mail. '
-            . "Konto z tym adresem już istnieje, więc nic nie zostało zmienione.\r\n\r\n"
-            . 'Jeśli to Ty, zaloguj się adresem e-mail albo nazwą użytkownika. '
-            . "Jeśli to nie Ty, możesz zignorować tę wiadomość.\r\n\r\n"
-            . 'Zespół SpotScout';
+        $body = implode(self::PARAGRAPH, [
+            $this->translator->translate('mail.account_exists.greeting'),
+            $this->translator->translate('mail.account_exists.body'),
+            $this->translator->translate('mail.account_exists.hint'),
+            $this->translator->translate('mail.signature'),
+        ]);
 
-        $this->sendEmail($to, $subject, $body);
+        $this->sendEmail($to, $this->translator->translate('mail.account_exists.subject'), $body);
     }
 
     private function sendEmail(string $to, string $subject, string $body): void

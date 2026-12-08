@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\View\Icon;
+use App\View\Lang;
 
 /**
  * Przycisk przełącznika spotu: upvote albo zapisanie w zakładkach. Ten sam formularz stoi
@@ -18,8 +19,8 @@ $toggleTypes = [
         'form' => 'spot-upvote-form',
         'button' => 'spot-upvote-button',
         'activeClass' => 'is-upvoted',
-        'label' => 'Upvote spot',
-        'activeLabel' => 'Usuń swój upvote',
+        'label' => Lang::plain('spot.upvote'),
+        'activeLabel' => Lang::plain('spot.remove_upvote'),
         'icon' => 'thumbs-up',
     ],
     'bookmark' => [
@@ -27,8 +28,8 @@ $toggleTypes = [
         'form' => 'spot-bookmark-form',
         'button' => 'spot-bookmark-button',
         'activeClass' => 'is-bookmarked',
-        'label' => 'Zapisz spot',
-        'activeLabel' => 'Usuń z zapisanych',
+        'label' => Lang::plain('spot.bookmark'),
+        'activeLabel' => Lang::plain('spot.remove_bookmark'),
         'icon' => 'bookmark',
     ],
 ];
@@ -48,7 +49,7 @@ $toggleAction = $toggleType['action'] . (int) $toggle['spot']->getId();
         data-active-class="<?= htmlspecialchars($toggleType['activeClass'], ENT_QUOTES, 'UTF-8') ?>"
         data-label="<?= htmlspecialchars($toggleType['label'], ENT_QUOTES, 'UTF-8') ?>"
         data-active-label="<?= htmlspecialchars($toggleType['activeLabel'], ENT_QUOTES, 'UTF-8') ?>"
-        aria-label="<?= htmlspecialchars($toggleLabel . ': ' . $toggleSpotTitle, ENT_QUOTES, 'UTF-8') ?>"
+        aria-label="<?= Lang::text('js.toggle.named', ['label' => $toggleLabel, 'title' => $toggleSpotTitle]) ?>"
         aria-pressed="<?= $toggle['active'] ? 'true' : 'false' ?>"
         title="<?= htmlspecialchars($toggleLabel, ENT_QUOTES, 'UTF-8') ?>"
     ><?= Icon::svg($toggleType['icon'], 20) ?></button>

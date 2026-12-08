@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\UserFacingException;
+use App\I18n\Message;
+use App\I18n\Translator;
 use App\Model\Report;
 use App\Model\Spot;
 use App\Model\SpotCategory;
@@ -13,8 +16,6 @@ use App\Repository\SpotRepositoryInterface;
 use App\Service\ImageStorageInterface;
 use App\Service\SpotService;
 use App\Service\UserSession;
-use DomainException;
-use RuntimeException;
 
 /**
  * Obsługa żądań dotyczących spotów: odczyt i walidacja danych, uprawnienia i wybór odpowiedzi.
@@ -33,9 +34,9 @@ use RuntimeException;
  */
 final class SpotController extends AppController
 {
-    private const REASON_REQUIRED = 'Podaj powód (od 1 do ' . self::REASON_MAX_LENGTH . ' znaków).';
-    private const OWN_PHOTOS_ONLY = 'Możesz usuwać tylko własne zdjęcia.';
-    private const LOCATION_ERROR = 'Wskaż prawidłową lokalizację na mapie.';
+    private const REASON_REQUIRED = 'validation.reason_required';
+    private const OWN_PHOTOS_ONLY = 'error.own_photos_only';
+    private const LOCATION_ERROR = 'validation.location_required';
     private const TITLE_MAX_LENGTH = 150;
     private const DESCRIPTION_MAX_LENGTH = 2000;
     private const REPORT_DESCRIPTION_MAX_LENGTH = 2000;
@@ -45,9 +46,10 @@ final class SpotController extends AppController
         private readonly SpotService $spotService,
         private readonly ImageStorageInterface $images,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function explore(): void
@@ -55,7 +57,7 @@ final class SpotController extends AppController
         $user = $this->requireLogin();
 
         $this->render('explore', [
-            'pageTitle' => 'SpotScout – Explore Locations',
+            'pageTitle' => $this->text('explore.page_title'),
             'spots' => $this->spots->findAll(),
             'bookmarkedSpotIds' => $this->spots->findBookmarkedIdsByUserId($user->getId()),
             'upvotedSpotIds' => $this->spots->findUpvotedIdsByUserId($user->getId()),
@@ -70,7 +72,7 @@ final class SpotController extends AppController
     {
         $spotCategory = SpotCategory::fromSlug($category);
         if ($spotCategory === null) {
-            $this->abort(404, 'Kategoria „' . $category . '” nie istnieje.');
+            $this->abort(404, new Message('error.category_not_found', ['category' => $category]));
         }
 
         $this->redirect('/explore?categories%5B%5D=' . rawurlencode($spotCategory->value));
@@ -89,7 +91,7 @@ final class SpotController extends AppController
         }
 
         $this->render('add-spot', [
-            'pageTitle' => 'Add New Spot | SpotScout',
+            'pageTitle' => $this->text('spot.add_page_title'),
             'categories' => SpotCategory::values(),
             'errors' => $errors,
             'titleMaxLength' => self::TITLE_MAX_LENGTH,
@@ -108,7 +110,7 @@ final class SpotController extends AppController
         $ownUnpublishedImages = $viewer === null ? [] : $this->spots->findOwnUnpublishedImages($id, $viewer->getId());
 
         $this->render('spot-details', [
-            'pageTitle' => $spot->getTitle() . ' | SpotScout',
+            'pageTitle' => $this->text('spot.details_page_title', ['title' => $spot->getTitle()]),
             'spot' => $spot,
             'images' => $this->spots->findGalleryImages($spot),
             'ownUnpublishedImages' => $ownUnpublishedImages,
@@ -134,12 +136,12 @@ final class SpotController extends AppController
         $user = $this->requireLogin();
         $page = $this->editPageData($this->findSpotToEdit(), $user);
         if (!$page['canEditMetadata'] && !$page['canManageOwnPhotos']) {
-            $this->abort(403, 'Możesz edytować tylko własne spoty i zdjęcia.');
+            $this->abort(403, 'error.edit_own_only');
         }
 
         if ($this->isPost()) {
             if (!$page['canEditMetadata']) {
-                $this->abort(403, 'Możesz edytować tylko własne spoty.');
+                $this->abort(403, 'error.edit_own_spots_only');
             }
             $page['moderationReason'] = $this->postString('moderation_reason');
             [$page['spot'], $page['errors']] = $this->saveSpotEdit(
@@ -180,16 +182,13 @@ final class SpotController extends AppController
     {
         $user = $this->requireRole(User::ROLE_USER);
         $this->requireCsrfToken();
-        $id = $this->requirePostId('spot_id', 'Nieprawidłowy identyfikator spotu.');
+        $id = $this->requirePostId('spot_id', 'error.invalid_spot_id');
         $spot = $this->findApprovedSpot($id);
         $type = $this->postString('report_type');
         $description = $this->postString('description');
         $isValidDescription = $description !== '' && mb_strlen($description) <= self::REPORT_DESCRIPTION_MAX_LENGTH;
         if (!Report::isValidType($type) || !$isValidDescription) {
-            $this->abort(
-                400,
-                'Wybierz typ zgłoszenia i opisz problem (od 1 do ' . self::REPORT_DESCRIPTION_MAX_LENGTH . ' znaków).',
-            );
+            $this->abort(400, new Message('validation.report_invalid', ['max' => self::REPORT_DESCRIPTION_MAX_LENGTH]));
         }
 
         [$latitude, $longitude] = $type === 'location' ? $this->requireProposedLocation() : [null, null];
@@ -204,23 +203,17 @@ final class SpotController extends AppController
         $this->requireCsrfToken();
         $spot = $this->findApprovedSpot($id);
 
+        // Komunikat trafia do użytkownika tylko z UserFacingException; błąd bazy (PDOException) kończy się stroną 500.
         try {
             $imagePaths = $this->images->storeSpotImages($_FILES['images'] ?? null);
-        } catch (RuntimeException $exception) {
-            $this->session->flash('contribution_error', $exception->getMessage());
-            $this->redirect('/spot/details/' . $id);
-        }
-        // Osobny blok: PDOException też dziedziczy po RuntimeException, a błąd bazy nie może trafić do komunikatu.
-        try {
             $published = $this->spotService->contributeImages($spot, $user, $imagePaths);
-        } catch (DomainException $exception) {
-            $this->session->flash('contribution_error', $exception->getMessage());
+        } catch (UserFacingException $exception) {
+            $this->session->flash('contribution_error', $this->translator->message($exception->userMessage));
             $this->redirect('/spot/details/' . $id);
         }
 
-        $this->session->flash('contribution_success', $published
-            ? 'Zdjęcia zostały dodane do galerii.'
-            : 'Zdjęcia zostały wysłane do weryfikacji moderatora.');
+        $successKey = $published ? 'spot.photos_added' : 'spot.photos_sent_for_review';
+        $this->session->flash('contribution_success', $this->text($successKey));
         $this->redirect('/spot/details/' . $id);
     }
 
@@ -235,10 +228,10 @@ final class SpotController extends AppController
         if ($spotId === null) {
             $this->spots->imageExists($id)
                 ? $this->abort(403, self::OWN_PHOTOS_ONLY)
-                : $this->abort(404, 'Zdjęcie o tym identyfikatorze nie istnieje.');
+                : $this->abort(404, 'error.image_not_found');
         }
 
-        $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');
+        $this->session->flash('contribution_success', $this->text('spot.own_photo_deleted'));
         $this->redirect('/spot/details/' . $spotId);
     }
 
@@ -252,10 +245,10 @@ final class SpotController extends AppController
             if (!$spot->isOwnedBy($user->getId())) {
                 $this->abort(403, self::OWN_PHOTOS_ONLY);
             }
-            $this->abort(404, 'Ten spot nie ma zdjęcia głównego.');
+            $this->abort(404, 'error.no_cover_image');
         }
 
-        $this->session->flash('contribution_success', 'Twoje zdjęcie zostało usunięte.');
+        $this->session->flash('contribution_success', $this->text('spot.own_photo_deleted'));
         $this->redirect('/spot/details/' . $id);
     }
 
@@ -267,7 +260,7 @@ final class SpotController extends AppController
         $spot = $this->spots->find($id) ?? $this->abort(404, self::SPOT_NOT_FOUND);
         $isOwner = $spot->isOwnedBy($user->getId());
         if (!$isOwner && !$user->isStaff()) {
-            $this->abort(403, 'Możesz usuwać tylko własne spoty.');
+            $this->abort(403, 'error.delete_own_spots_only');
         }
 
         // Cudzy spot usuwa się (albo zgłasza do usunięcia) tylko z podaniem powodu dla autora.
@@ -275,7 +268,7 @@ final class SpotController extends AppController
 
         if (!$isOwner && !$user->isAdmin()) {
             $this->spotService->requestDeletion($spot, $user, $reason);
-            $this->session->flash('spot_moderation_flash', 'Spot oznaczono do usunięcia. Oczekuje na decyzję Admina.');
+            $this->session->flash('spot_moderation_flash', $this->text('spot.deletion_requested'));
             $this->redirect('/spot/details/' . $id);
         }
 
@@ -310,7 +303,7 @@ final class SpotController extends AppController
             if (!self::wantsJson()) {
                 $this->redirect('/spot/details/' . $id);
             }
-            $this->abort(409, 'Spot oczekuje na weryfikację i nie można go jeszcze oceniać.');
+            $this->abort(409, 'error.upvote_pending');
         }
 
         $upvoted = $this->spots->toggleUpvote($user->getId(), $id);
@@ -379,7 +372,7 @@ final class SpotController extends AppController
         $errors = $this->spotFormErrors($form);
         if (!$this->hasValidCsrfToken()) {
             http_response_code(403);
-            $errors = ['_form' => self::CSRF_ERROR] + $errors;
+            $errors = ['_form' => $this->text(self::CSRF_ERROR)] + $errors;
         }
 
         return [$form, $errors];
@@ -396,8 +389,8 @@ final class SpotController extends AppController
     {
         try {
             $imagePaths = $this->images->storeSpotImages($_FILES['image'] ?? null);
-        } catch (RuntimeException $exception) {
-            return ['image' => $exception->getMessage()];
+        } catch (UserFacingException $exception) {
+            return ['image' => $this->translator->message($exception->userMessage)];
         }
 
         $published = $this->spotService->create(
@@ -416,7 +409,7 @@ final class SpotController extends AppController
     private function findSpotToEdit(): Spot
     {
         $spotId = self::positiveInt($this->isPost() ? ($_POST['spot_id'] ?? null) : ($_GET['id'] ?? null))
-            ?? $this->abort(400, 'Brak lub nieprawidłowy identyfikator spotu (parametr id).');
+            ?? $this->abort(400, 'error.missing_spot_id');
 
         return $this->spots->find($spotId) ?? $this->abort(404, self::SPOT_NOT_FOUND);
     }
@@ -438,7 +431,7 @@ final class SpotController extends AppController
         ) !== [];
 
         return [
-            'pageTitle' => 'Edytuj spot | SpotScout',
+            'pageTitle' => $this->text('spot.edit_page_title'),
             'spot' => $spot,
             'categories' => SpotCategory::values(),
             'images' => $images,
@@ -469,7 +462,8 @@ final class SpotController extends AppController
     ): array {
         [$form, $errors] = $this->readSubmittedSpotForm();
         if ($moderationReasonRequired && !self::isValidReason($moderationReason)) {
-            $errors['moderation_reason'] = 'Podaj powód zmian (maksymalnie ' . self::REASON_MAX_LENGTH . ' znaków).';
+            $reasonError = ['max' => self::REASON_MAX_LENGTH];
+            $errors['moderation_reason'] = $this->text('validation.moderation_reason_required', $reasonError);
         }
         if ($errors !== []) {
             $latitude = $form['latitude'] ?? $spot->getLatitude();
@@ -507,12 +501,12 @@ final class SpotController extends AppController
         $spotId = self::positiveInt($_POST['spot_id'] ?? null);
         $photoKey = $this->postString('photo_key');
         if ($spotId === null || !SpotImage::isValidPhotoKey($photoKey)) {
-            $this->abort(400, 'Nieprawidłowy identyfikator spotu lub zdjęcia.');
+            $this->abort(400, 'error.invalid_photo_key');
         }
         $spot = $this->spots->find($spotId);
         $photo = $spot === null ? null : $this->findGalleryImage($spot, $photoKey);
 
-        return $spot !== null && $photo !== null ? [$spot, $photo] : $this->abort(404, 'Nie znaleziono zdjęcia.');
+        return $spot !== null && $photo !== null ? [$spot, $photo] : $this->abort(404, 'error.photo_not_found');
     }
 
     /**
@@ -544,7 +538,7 @@ final class SpotController extends AppController
             $this->spots->findGalleryImages($spot),
         );
         if ($photoKeys === [] || array_diff($photoKeys, $availablePhotoKeys) !== []) {
-            $this->abort(400, 'Wybierz co najmniej jedno zdjęcie z galerii spotu.');
+            $this->abort(400, 'validation.report_photos_required');
         }
 
         return $photoKeys;
@@ -580,16 +574,19 @@ final class SpotController extends AppController
     {
         $errors = [];
         if ($form['title'] === '' || mb_strlen($form['title']) > self::TITLE_MAX_LENGTH) {
-            $errors['title'] = 'Podaj nazwę spotu (od 1 do ' . self::TITLE_MAX_LENGTH . ' znaków).';
+            $errors['title'] = $this->text('validation.title_length', ['max' => self::TITLE_MAX_LENGTH]);
         }
         if (mb_strlen($form['description'] ?? '') > self::DESCRIPTION_MAX_LENGTH) {
-            $errors['description'] = 'Opis może mieć maksymalnie ' . self::DESCRIPTION_MAX_LENGTH . ' znaków.';
+            $errors['description'] = $this->text(
+                'validation.description_too_long',
+                ['max' => self::DESCRIPTION_MAX_LENGTH],
+            );
         }
         if (!SpotCategory::isValidSelection($form['categories'])) {
-            $errors['categories'] = SpotCategory::SELECTION_ERROR;
+            $errors['categories'] = $this->text(SpotCategory::SELECTION_ERROR);
         }
         if (!self::areValidCoordinates($form['latitude'], $form['longitude'])) {
-            $errors['location'] = self::LOCATION_ERROR;
+            $errors['location'] = $this->text(self::LOCATION_ERROR);
         }
 
         return $errors;

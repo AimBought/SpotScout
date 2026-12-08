@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Exception\UserFacingException;
+use App\I18n\Message;
 use ErrorException;
-use RuntimeException;
 
 /**
  * Przechowywanie zdjęć na lokalnym dysku: weryfikacja, zapis i usuwanie.
  *
  * Pliki trafiają do katalogów public/uploads/spots i public/uploads/avatars,
  * a do bazy zapisywana jest wyłącznie ścieżka publiczna, np. /uploads/spots/spot_<hex>.jpg.
+ * Błędy zgłasza jako UserFacingException z kluczem komunikatu, który kontroler pokazuje w formularzu.
  */
 final class LocalImageStorage implements ImageStorageInterface
 {
@@ -33,17 +35,17 @@ final class LocalImageStorage implements ImageStorageInterface
      *
      * @return array<int, string> Ścieżki publiczne zapisanych zdjęć
      *
-     * @throws RuntimeException Gdy którykolwiek plik jest nieprawidłowy. Pliki zapisane
-     *                          wcześniej w tym samym żądaniu są wtedy usuwane.
+     * @throws UserFacingException Gdy którykolwiek plik jest nieprawidłowy. Pliki zapisane
+     *                             wcześniej w tym samym żądaniu są wtedy usuwane.
      */
     public function storeSpotImages(mixed $files): array
     {
         if (!self::hasUploadFields($files) || !is_array($files['name'])) {
-            throw new RuntimeException('Dodaj co najmniej jedno zdjęcie.');
+            throw new UserFacingException(new Message('validation.image_required'));
         }
         $count = count($files['name']);
         if ($count < 1 || $count > self::MAX_SPOT_IMAGES) {
-            throw new RuntimeException('Możesz dodać od 1 do 5 zdjęć.');
+            throw new UserFacingException(new Message('validation.image_count', ['max' => self::MAX_SPOT_IMAGES]));
         }
 
         $paths = [];
@@ -56,7 +58,7 @@ final class LocalImageStorage implements ImageStorageInterface
                     'size' => $files['size'][$index] ?? 0,
                 ], self::SPOT_DIRECTORY, 'spot_');
             }
-        } catch (RuntimeException $exception) {
+        } catch (UserFacingException $exception) {
             $this->deleteAll($paths);
             throw $exception;
         }
@@ -64,7 +66,7 @@ final class LocalImageStorage implements ImageStorageInterface
         return $paths;
     }
 
-    /** @throws RuntimeException Gdy plik jest nieprawidłowy lub nie udało się go zapisać */
+    /** @throws UserFacingException Gdy plik jest nieprawidłowy lub nie udało się go zapisać */
     public function storeAvatar(mixed $file): string
     {
         return $this->store($file, self::AVATAR_DIRECTORY, 'avatar_');
@@ -124,18 +126,20 @@ final class LocalImageStorage implements ImageStorageInterface
      * Sprawdza rozmiar, rozszerzenie, rzeczywisty typ MIME i treść obrazu.
      *
      * @return string Rozszerzenie pliku: jpg, jpeg albo png
-     * @throws RuntimeException Z komunikatem dla użytkownika, gdy plik nie jest prawidłowym zdjęciem
+     * @throws UserFacingException Gdy plik nie jest prawidłowym zdjęciem
      */
     private function validatedImageExtension(mixed $file): string
     {
         if (!self::hasUploadFields($file) || !is_int($file['error'])) {
-            throw new RuntimeException('Dodaj zdjęcie w formacie JPEG lub PNG.');
+            throw new UserFacingException(new Message('validation.image_format'));
         }
         if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
-            throw new RuntimeException('Przesyłanie zdjęcia nie powiodło się.');
+            throw new UserFacingException(new Message('validation.image_upload_failed'));
         }
         if ((int) $file['size'] < 1 || (int) $file['size'] > self::MAX_FILE_SIZE) {
-            throw new RuntimeException('Zdjęcie musi mieć maksymalnie 5 MB.');
+            throw new UserFacingException(
+                new Message('validation.image_too_large', ['max' => intdiv(self::MAX_FILE_SIZE, 1024 * 1024)]),
+            );
         }
 
         $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
@@ -144,28 +148,28 @@ final class LocalImageStorage implements ImageStorageInterface
         // więc ostrzeżenie jest wyciszone, żeby celowo zepsute pliki nie zaśmiecały logów.
         $isImage = @getimagesize((string) $file['tmp_name']) !== false;
         if (!isset(self::ALLOWED_TYPES[$extension]) || $mime !== self::ALLOWED_TYPES[$extension] || !$isImage) {
-            throw new RuntimeException('Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.');
+            throw new UserFacingException(new Message('validation.image_invalid'));
         }
 
         return $extension;
     }
 
-    /** @throws RuntimeException Gdy katalogu nie da się utworzyć albo pliku przenieść */
+    /** @throws UserFacingException Gdy katalogu nie da się utworzyć albo pliku przenieść */
     private function moveUploadedFile(string $temporaryPath, string $directory, string $filename): void
     {
         $absoluteDirectory = $this->publicDirectory . '/uploads/' . $directory;
         try {
             if (!is_dir($absoluteDirectory) && !mkdir($absoluteDirectory, 0755, true) && !is_dir($absoluteDirectory)) {
-                throw new RuntimeException('Nie można przygotować katalogu na zdjęcia.');
+                throw new UserFacingException(new Message('error.image_directory'));
             }
             if (!move_uploaded_file($temporaryPath, $absoluteDirectory . '/' . $filename)) {
-                throw new RuntimeException('Nie udało się zapisać zdjęcia.');
+                throw new UserFacingException(new Message('error.image_save_failed'));
             }
         } catch (ErrorException $exception) {
             // mkdir() i move_uploaded_file() zgłaszają ostrzeżenie np. przy braku uprawnień do katalogu.
             // Szczegóły trafiają do logu, a użytkownik dostaje komunikat w formularzu zamiast strony 500.
             error_log('[SpotScout] Zapis zdjęcia nie powiódł się: ' . $exception->getMessage());
-            throw new RuntimeException('Nie udało się zapisać zdjęcia. Spróbuj ponownie.', 0, $exception);
+            throw new UserFacingException(new Message('error.image_save_retry'), $exception);
         }
     }
 

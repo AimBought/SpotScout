@@ -16,9 +16,12 @@ declare(strict_types=1);
  * - required: czy pola są wymagane;
  * - errorField: klucz błędu lokalizacji w $formErrors albo null, gdy formularz nie pokazuje błędów przy polach.
  */
+
+use App\View\Lang;
+
 $coordinateFields = [
-    'latitude' => ['label' => 'Szerokość geograficzna', 'range' => 90, 'placeholder' => 'np. 50.06143'],
-    'longitude' => ['label' => 'Długość geograficzna', 'range' => 180, 'placeholder' => 'np. 19.93658'],
+    'latitude' => ['label' => 'location.latitude', 'range' => 90, 'placeholder' => 'location.latitude_placeholder'],
+    'longitude' => ['label' => 'location.longitude', 'range' => 180, 'placeholder' => 'location.longitude_placeholder'],
 ];
 $errorField = $locationPicker['errorField'];
 ?>
@@ -34,7 +37,7 @@ $errorField = $locationPicker['errorField'];
     <?php foreach ($coordinateFields as $coordinate => $field): ?>
         <?php $fieldId = $locationPicker['idPrefix'] . $coordinate; ?>
         <div class="form-group">
-            <label for="<?= htmlspecialchars($fieldId, ENT_QUOTES, 'UTF-8') ?>" class="form-label-row"><?= htmlspecialchars($field['label'], ENT_QUOTES, 'UTF-8') ?></label>
+            <label for="<?= htmlspecialchars($fieldId, ENT_QUOTES, 'UTF-8') ?>" class="form-label-row"><?= Lang::text($field['label']) ?></label>
             <input
                 class="form-input"
                 type="number"
@@ -43,7 +46,7 @@ $errorField = $locationPicker['errorField'];
                 step="any"
                 min="-<?= (int) $field['range'] ?>"
                 max="<?= (int) $field['range'] ?>"
-                placeholder="<?= htmlspecialchars($field['placeholder'], ENT_QUOTES, 'UTF-8') ?>"<?= $locationPicker['required'] ? ' required' : '' ?>
+                placeholder="<?= Lang::text($field['placeholder']) ?>"<?= $locationPicker['required'] ? ' required' : '' ?>
                 value="<?= htmlspecialchars((string) ($locationPicker[$coordinate] ?? ''), ENT_QUOTES, 'UTF-8') ?>"<?= $errorField === null ? '' : $formErrors->attributes($errorField) ?>
             >
         </div>

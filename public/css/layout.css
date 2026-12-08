@@ -586,6 +586,47 @@ main.page {
   user-select: none;
 }
 
+/* ---------- Przełącznik języka ---------- */
+
+/* Stoi obok przełącznika motywu (ta sama wartość order, dalej w kodzie strony). */
+.language-switch {
+  order: 2;
+}
+
+.language-options {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.language-option {
+  min-width: 2.25rem;
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.language-option:hover {
+  color: var(--color-text);
+}
+
+.language-option[aria-current="true"] {
+  background-color: var(--color-brand-fill);
+  color: var(--color-on-brand);
+}
+
+.language-option:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 /* ---------- Dolna nawigacja (telefony) ---------- */
 
 .mobile-bottom-nav {
@@ -749,7 +790,8 @@ main.page {
     display: block;
   }
 
-  .theme-toggle {
+  .theme-toggle,
+  .language-switch {
     order: 4;
     margin-left: 0;
   }

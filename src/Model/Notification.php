@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\I18n\Message;
 use DateTimeImmutable;
 
+/**
+ * Powiadomienie dla użytkownika. Treść jest kluczem tłumaczenia z parametrami (Message),
+ * więc wyświetla się w języku osoby, która je czyta.
+ */
 final class Notification
 {
     public function __construct(
         private int $id,
         private int $userId,
-        private string $message,
+        private Message $message,
         private bool $isRead,
         private DateTimeImmutable $createdAt,
     ) {
@@ -25,7 +30,7 @@ final class Notification
     {
         return $this->userId;
     }
-    public function getMessage(): string
+    public function getMessage(): Message
     {
         return $this->message;
     }

@@ -7,6 +7,7 @@ use App\Controller\AdminPanelController;
 use App\Controller\AppController;
 use App\Controller\ErrorController;
 use App\Controller\HomeController;
+use App\Controller\LanguageController;
 use App\Controller\ModerationController;
 use App\Controller\ModeratorPanelController;
 use App\Controller\NotificationController;
@@ -16,6 +17,8 @@ use App\Controller\SpotController;
 use App\Database;
 use App\ErrorHandler;
 use App\Exception\HttpException;
+use App\I18n\Locale;
+use App\I18n\Translator;
 use App\Repository\LoginAttemptRepository;
 use App\Repository\NotificationRepository;
 use App\Repository\ReportRepository;
@@ -31,6 +34,7 @@ use App\Service\ModerationQueue;
 use App\Service\NotificationViewDataProvider;
 use App\Service\SpotService;
 use App\Service\UserSession;
+use App\View\Lang;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -41,10 +45,15 @@ $contentSecurityPolicy = ContentSecurityPolicy::withRandomNonce();
 header('Content-Security-Policy: ' . $contentSecurityPolicy->headerValue());
 $cspNonce = $contentSecurityPolicy->nonce();
 
+// Język interfejsu wybrany przełącznikiem (ciasteczko) albo domyślny. Jeden tłumacz obsługuje kontrolery,
+// widoki (przez App\View\Lang), e-maile i stronę błędu 500.
+$translator = Translator::forLocale(Locale::fromCookie($_COOKIE[Locale::COOKIE_NAME] ?? null));
+Lang::useTranslator($translator);
+
 // Ostrzeżenia PHP, nieprzechwycone wyjątki i błędy krytyczne kończą się wpisem w logu
 // i stroną błędu 500 zamiast niepełnej strony albo pustej odpowiedzi.
 // Żądanie Fetch API dostaje zamiast strony JSON {"error": "..."}, jak przy pozostałych statusach.
-ErrorHandler::register(static function () use ($cspNonce): void {
+ErrorHandler::register(static function () use ($cspNonce, $translator): void {
     if (ob_get_level() > 0) {
         ob_clean();
     }
@@ -55,10 +64,7 @@ ErrorHandler::register(static function () use ($cspNonce): void {
     }
 
     if ($wantsJson) {
-        echo json_encode(
-            ['error' => 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie za chwilę.'],
-            JSON_THROW_ON_ERROR,
-        );
+        echo json_encode(['error' => $translator->translate('error.500.json')], JSON_THROW_ON_ERROR);
         return;
     }
     require dirname(__DIR__) . '/public/views/server-error.html.php';
@@ -75,7 +81,7 @@ $spotRepository = new SpotRepository($database);
 $notificationRepository = new NotificationRepository($database);
 $reportRepository = new ReportRepository($database);
 $imageStorage = new LocalImageStorage(__DIR__);
-$mailer = new MailService(...$config['mail']);
+$mailer = new MailService($translator, ...$config['mail']);
 
 $userSession = new UserSession($userRepository);
 $userSession->start($isHttps);
@@ -85,8 +91,9 @@ $notificationViewData = new NotificationViewDataProvider($notificationRepository
 $sharedViewData = $notificationViewData->forUser($userSession->currentUser()?->getId());
 $sharedViewData['cspNonce'] = $cspNonce;
 
-$homeController = new HomeController($spotRepository, $userSession, $sharedViewData);
-$errorController = new ErrorController($userSession, $sharedViewData);
+$homeController = new HomeController($spotRepository, $userSession, $translator, $sharedViewData);
+$errorController = new ErrorController($userSession, $translator, $sharedViewData);
+$languageController = new LanguageController($isHttps, $userSession, $translator, $sharedViewData);
 $loginThrottle = new LoginThrottle(new LoginAttemptRepository($database), ...$config['loginThrottle']);
 $securityController = new SecurityController(
     $userRepository,
@@ -95,18 +102,33 @@ $securityController = new SecurityController(
     $mailer,
     $spotRepository,
     $userSession,
+    $translator,
     $sharedViewData,
 );
-$spotController = new SpotController($spotRepository, $spotService, $imageStorage, $userSession, $sharedViewData);
+$spotController = new SpotController(
+    $spotRepository,
+    $spotService,
+    $imageStorage,
+    $userSession,
+    $translator,
+    $sharedViewData,
+);
 $profileController = new ProfileController(
     $userRepository,
     $spotRepository,
     $imageStorage,
     $userSession,
+    $translator,
     $sharedViewData,
 );
-$adminPanelController = new AdminPanelController($userRepository, $moderationQueue, $userSession, $sharedViewData);
-$moderatorPanelController = new ModeratorPanelController($moderationQueue, $userSession, $sharedViewData);
+$adminPanelController = new AdminPanelController(
+    $userRepository,
+    $moderationQueue,
+    $userSession,
+    $translator,
+    $sharedViewData,
+);
+$moderatorPanelController = new ModeratorPanelController($moderationQueue, $userSession, $translator, $sharedViewData);
 $moderationController = new ModerationController(
     $spotRepository,
     $notificationRepository,
@@ -114,9 +136,15 @@ $moderationController = new ModerationController(
     $imageStorage,
     $spotService,
     $userSession,
+    $translator,
     $sharedViewData,
 );
-$notificationController = new NotificationController($notificationRepository, $userSession, $sharedViewData);
+$notificationController = new NotificationController(
+    $notificationRepository,
+    $userSession,
+    $translator,
+    $sharedViewData,
+);
 
 $routing = new Routing();
 
@@ -164,9 +192,11 @@ $routing->post('/reports/reject', $moderationController, 'rejectReport');
 $routing->get('/notifications', $notificationController, 'index');
 $routing->get('/notifications/unread', $notificationController, 'unread');
 $routing->post('/notifications/read', $notificationController, 'markRead');
+$routing->post('/language', $languageController, 'change');
 
 try {
-    // Ciasteczek aplikacja nie czyta poza identyfikatorem sesji, który sprawdza UserSession::start().
+    // Ciasteczek aplikacja nie czyta poza identyfikatorem sesji, który sprawdza UserSession::start(),
+    // i wyborem języka, który Locale::fromCookie() przyjmuje tylko z listy obsługiwanych języków.
     RequestGuard::assertValidUtf8($_GET, $_POST);
     $routing->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
 } catch (HttpException $exception) {

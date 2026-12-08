@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\DTO\SpotInputDTO;
+use App\Exception\UserFacingException;
+use App\I18n\Message;
 use App\Model\ImageContribution;
 use App\Model\ImageContributionGroup;
 use App\Model\RemovedImage;
@@ -245,15 +247,13 @@ final class SpotRepository extends Repository implements SpotRepositoryInterface
     {
         return $this->transaction(function () use ($spotId, $userId, $imagePaths, $status): array {
             if (!$this->lockApprovedSpot($spotId)) {
-                throw new DomainException('Nie można już dodawać zdjęć do tego spotu.');
+                throw new UserFacingException(new Message('error.spot_closed_for_images'));
             }
             // Blokada wiersza spotu sprawia, że dwa równoległe wysłania nie przekroczą razem limitu.
             if ($this->countOwnImages($spotId, $userId) + count($imagePaths) > SpotImage::MAX_OWN_IMAGES_PER_SPOT) {
-                throw new DomainException(sprintf(
-                    'Możesz mieć maksymalnie %d własnych zdjęć przy jednym spocie. '
-                        . 'Usuń jedno ze swoich zdjęć, aby dodać kolejne.',
-                    SpotImage::MAX_OWN_IMAGES_PER_SPOT,
-                ));
+                throw new UserFacingException(
+                    new Message('js.spot.own_image_limit', ['max' => SpotImage::MAX_OWN_IMAGES_PER_SPOT]),
+                );
             }
 
             $insert = $this->database->prepare(

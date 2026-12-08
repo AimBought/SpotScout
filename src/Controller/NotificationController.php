@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\I18n\Translator;
 use App\Model\Notification;
 use App\Repository\NotificationRepositoryInterface;
 use App\Service\LocalPath;
@@ -16,33 +17,35 @@ final class NotificationController extends AppController
     public function __construct(
         private readonly NotificationRepositoryInterface $notifications,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function index(): void
     {
         $user = $this->requireLogin();
         $this->render('notifications', [
-            'pageTitle' => 'Powiadomienia | SpotScout',
+            'pageTitle' => $this->text('notifications.page_title'),
             'notifications' => $this->notifications->findAllByUserId($user->getId()),
         ]);
     }
 
-    /** Endpoint JSON dla Fetch API: nieprzeczytane powiadomienia zalogowanego użytkownika. */
+    /** Endpoint JSON dla Fetch API: nieprzeczytane powiadomienia zalogowanego użytkownika, w jego języku. */
     public function unread(): void
     {
         $user = $this->requireLogin();
 
         $notifications = $this->notifications->findUnreadByUserId($user->getId());
+        $dateFormat = $this->text('format.datetime');
         $this->json([
             'count' => count($notifications),
-            'notifications' => array_map(static fn (Notification $notification): array => [
+            'notifications' => array_map(fn (Notification $notification): array => [
                 'id' => $notification->getId(),
-                'message' => $notification->getMessage(),
+                'message' => $this->translator->message($notification->getMessage()),
                 'createdAt' => $notification->getCreatedAt()->format(DATE_ATOM),
-                'createdAtLabel' => $notification->getCreatedAt()->format('d.m.Y H:i'),
+                'createdAtLabel' => $notification->getCreatedAt()->format($dateFormat),
             ], $notifications),
         ]);
     }

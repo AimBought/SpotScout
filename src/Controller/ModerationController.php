@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\I18n\Message;
+use App\I18n\Translator;
 use App\Model\ImageContribution;
 use App\Model\Report;
 use App\Model\Spot;
@@ -20,10 +22,8 @@ use App\Service\UserSession;
 /** Decyzje moderacji: zatwierdzanie spotów i zdjęć oraz rozpatrywanie zgłoszeń. */
 final class ModerationController extends AppController
 {
-    private const REJECTION_REASON_REQUIRED = 'Podaj powód odrzucenia (od 1 do '
-        . self::REASON_MAX_LENGTH . ' znaków).';
-    private const MESSAGE_REQUIRED = 'Podaj wiadomość dla użytkownika (od 1 do '
-        . self::REASON_MAX_LENGTH . ' znaków).';
+    private const REJECTION_REASON_REQUIRED = 'validation.rejection_reason_required';
+    private const MESSAGE_REQUIRED = 'validation.owner_message_required';
     private const STAFF = [User::ROLE_ADMIN, User::ROLE_MODERATOR];
 
     public function __construct(
@@ -33,9 +33,10 @@ final class ModerationController extends AppController
         private readonly ImageStorageInterface $images,
         private readonly SpotService $spotService,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function approve(): void
@@ -47,7 +48,7 @@ final class ModerationController extends AppController
         if ($spot->getUserId() !== null) {
             $this->notifications->create(
                 $spot->getUserId(),
-                'Twój spot „' . $spot->getTitle() . '” został zaakceptowany!',
+                new Message('notification.spot_approved', ['title' => $spot->getTitle()]),
             );
         }
 
@@ -64,7 +65,7 @@ final class ModerationController extends AppController
         if ($spot->getUserId() !== null) {
             $this->notifications->create(
                 $spot->getUserId(),
-                'Twój spot „' . $spot->getTitle() . '” został odrzucony. Powód: ' . $reason,
+                new Message('notification.spot_rejected', ['title' => $spot->getTitle(), 'reason' => $reason]),
             );
         }
 
@@ -85,7 +86,7 @@ final class ModerationController extends AppController
     {
         [$moderator, $report] = $this->validatedReport(['pending'], self::STAFF);
         if (!$report->isResolvable()) {
-            $this->abort(400, 'Tego typu zgłoszenia nie można rozwiązać zmianą spotu.');
+            $this->abort(400, 'error.report_not_resolvable');
         }
         $message = $this->requireReason('owner_message', self::MESSAGE_REQUIRED);
         $updated = match ($report->getReportType()) {
@@ -99,7 +100,10 @@ final class ModerationController extends AppController
         if ($report->getOwnerId() !== null) {
             $this->notifications->create(
                 $report->getOwnerId(),
-                'Twój spot "' . $report->getSpotTitle() . '" został zmodyfikowany przez moderację. Powód: ' . $message,
+                new Message(
+                    'notification.spot_modified_by_report',
+                    ['title' => $report->getSpotTitle(), 'reason' => $message],
+                ),
             );
         }
         $this->redirect(ModerationPanel::pathFor($moderator, 'reports'));
@@ -109,13 +113,16 @@ final class ModerationController extends AppController
     {
         [$moderator, $report] = $this->validatedReport(['pending'], [User::ROLE_MODERATOR]);
         if ($report->getReportType() !== 'delete') {
-            $this->abort(400, 'Do administratora można eskalować tylko zgłoszenia usunięcia spotu.');
+            $this->abort(400, 'error.report_escalate_delete_only');
         }
         if (!$this->reports->updateStatus($report->getId(), 'escalated')) {
             $this->abort(409);
         }
         $this->notifications->notifyAdmins(
-            'Spot "' . $report->getSpotTitle() . '" został oznaczony do usunięcia. (#' . $report->getSpotId() . ')',
+            new Message(
+                'notification.spot_escalated',
+                ['title' => $report->getSpotTitle(), 'id' => $report->getSpotId()],
+            ),
         );
         $this->redirect(ModerationPanel::pathFor($moderator, 'reports'));
     }
@@ -124,7 +131,7 @@ final class ModerationController extends AppController
     {
         [$admin, $report] = $this->validatedReport(['pending', 'escalated'], [User::ROLE_ADMIN]);
         if ($report->getReportType() !== 'delete') {
-            $this->abort(400, 'To zgłoszenie nie dotyczy usunięcia spotu.');
+            $this->abort(400, 'error.report_not_delete');
         }
         $reason = $this->requireReason('owner_message', self::MESSAGE_REQUIRED);
         $spot = $this->spots->find($report->getSpotId()) ?? $this->abort(404, self::SPOT_NOT_FOUND);
@@ -142,7 +149,7 @@ final class ModerationController extends AppController
     {
         [$moderator, $report] = $this->validatedReport(['pending', 'escalated'], self::STAFF);
         if ($moderator->isModerator() && $report->getStatus() === 'escalated') {
-            $this->abort(403, 'Eskalowane zgłoszenia rozpatruje administrator.');
+            $this->abort(403, 'error.report_escalated_admin_only');
         }
         $message = $this->requireReason('owner_message', self::MESSAGE_REQUIRED);
         if (!$this->reports->updateStatus($report->getId(), 'rejected')) {
@@ -152,8 +159,7 @@ final class ModerationController extends AppController
         if ($report->getReporterId() !== null) {
             $this->notifications->create(
                 $report->getReporterId(),
-                'Twoje zgłoszenie dotyczące spotu "' . $report->getSpotTitle() . '" zostało odrzucone. '
-                    . 'Powód: ' . $message,
+                new Message('notification.report_rejected', ['title' => $report->getSpotTitle(), 'reason' => $message]),
             );
         }
         $this->redirect(ModerationPanel::pathFor($moderator, 'reports'));
@@ -165,10 +171,12 @@ final class ModerationController extends AppController
         [$moderator, $contribution] = $this->validatedPendingImageContribution();
         $moderated = $this->spots->moderateImageContribution($contribution->getId(), $approve) ?? $this->abort(409);
         if ($moderated->getContributorUserId() !== null) {
-            $decision = $approve ? 'approved' : 'rejected';
             $this->notifications->create(
                 $moderated->getContributorUserId(),
-                'Your photo contribution to "' . $moderated->getSpotTitle() . '" was ' . $decision . '.',
+                new Message(
+                    $approve ? 'notification.photo_approved' : 'notification.photo_rejected',
+                    ['title' => $moderated->getSpotTitle()],
+                ),
             );
         }
         $this->redirect(ModerationPanel::pathFor($moderator, 'photos'));
@@ -191,7 +199,7 @@ final class ModerationController extends AppController
         $latitude = $report->getProposedLatitude();
         $longitude = $report->getProposedLongitude();
         if ($latitude === null || $longitude === null) {
-            $this->abort(400, 'Zgłoszenie nie zawiera proponowanej lokalizacji.');
+            $this->abort(400, 'error.report_no_location');
         }
 
         return $this->spots->updateLocation($report->getSpotId(), $latitude, $longitude);
@@ -202,7 +210,7 @@ final class ModerationController extends AppController
     {
         $photoKeys = $report->getProposedPhotoKeys();
         if ($photoKeys === []) {
-            $this->abort(400, 'Zgłoszenie nie wskazuje żadnych zdjęć.');
+            $this->abort(400, 'error.report_no_photos');
         }
         foreach ($photoKeys as $photoKey) {
             $removed = $this->spots->deletePublishedPhoto($report->getSpotId(), $photoKey) ?? $this->abort(409);
@@ -222,13 +230,13 @@ final class ModerationController extends AppController
         $moderator = $this->requireRole(self::STAFF);
         $this->requireCsrfToken();
 
-        $spotId = $this->requirePostId('spot_id', 'Nieprawidłowy identyfikator spotu.');
+        $spotId = $this->requirePostId('spot_id', 'error.invalid_spot_id');
         $spot = $this->spots->find($spotId);
         if ($spot === null || !$spot->isPending()) {
-            $this->abort(404, 'Nie ma oczekującego spotu o tym identyfikatorze.');
+            $this->abort(404, 'error.pending_spot_not_found');
         }
         if (!$moderator->isAdmin() && $spot->isOwnedBy($moderator->getId())) {
-            $this->abort(403, 'Moderator nie może zatwierdzać własnych spotów.');
+            $this->abort(403, 'error.moderator_own_spot');
         }
 
         return [$moderator, $spot];
@@ -239,11 +247,11 @@ final class ModerationController extends AppController
     {
         $moderator = $this->requireRole(self::STAFF);
         $this->requireCsrfToken();
-        $imageId = $this->requirePostId('image_id', 'Nieprawidłowy identyfikator zdjęcia.');
+        $imageId = $this->requirePostId('image_id', 'error.invalid_image_id');
         $contribution = $this->spots->findPendingImageContribution($imageId)
-            ?? $this->abort(404, 'Nie ma oczekującego zdjęcia o tym identyfikatorze.');
+            ?? $this->abort(404, 'error.pending_image_not_found');
         if (!$moderator->isAdmin() && $contribution->getContributorUserId() === $moderator->getId()) {
-            $this->abort(403, 'Moderator nie może zatwierdzać własnych zdjęć.');
+            $this->abort(403, 'error.moderator_own_image');
         }
 
         return [$moderator, $contribution];
@@ -259,10 +267,10 @@ final class ModerationController extends AppController
     {
         $user = $this->requireRole($roles);
         $this->requireCsrfToken();
-        $id = $this->requirePostId('report_id', 'Nieprawidłowy identyfikator zgłoszenia.');
+        $id = $this->requirePostId('report_id', 'error.invalid_report_id');
         $report = $this->reports->find($id);
         if ($report === null || !in_array($report->getStatus(), $statuses, true)) {
-            $this->abort(404, 'Nie ma otwartego zgłoszenia o tym identyfikatorze.');
+            $this->abort(404, 'error.open_report_not_found');
         }
 
         return [$user, $report];

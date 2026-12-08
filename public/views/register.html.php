@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\View\Lang;
+
 require __DIR__ . '/partials/auth-page-start.html.php';
 ?>
     <section aria-labelledby="register-heading">
         <header class="auth-header">
-            <h1 id="register-heading">Create your SpotScout account</h1>
-            <p class="text-muted">Join a community finding and sharing remarkable filming locations.</p>
+            <h1 id="register-heading"><?= Lang::text('auth.register_heading') ?></h1>
+            <p class="text-muted"><?= Lang::text('auth.register_intro') ?></p>
         </header>
 
         <?php require __DIR__ . '/partials/form-error-summary.html.php'; ?>
@@ -15,13 +17,13 @@ require __DIR__ . '/partials/auth-page-start.html.php';
         <form action="/register" method="post" class="form-stack" id="register-form">
             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
             <div class="form-group">
-                <label for="username" class="form-label-row">Username</label>
+                <label for="username" class="form-label-row"><?= Lang::text('auth.username_label') ?></label>
                 <input
                     type="text"
                     id="username"
                     name="username"
                     class="form-input"
-                    placeholder="@lens_explorer"
+                    placeholder="<?= Lang::text('auth.username_placeholder') ?>"
                     autocomplete="username"
                     maxlength="100"
                     required
@@ -30,13 +32,13 @@ require __DIR__ . '/partials/auth-page-start.html.php';
                 <?= $formErrors->message('username') ?>
             </div>
             <div class="form-group">
-                <label for="email" class="form-label-row">E-mail</label>
+                <label for="email" class="form-label-row"><?= Lang::text('auth.email_label') ?></label>
                 <input
                     type="email"
                     id="email"
                     name="email"
                     class="form-input"
-                    placeholder="you@example.com"
+                    placeholder="<?= Lang::text('auth.email_placeholder') ?>"
                     autocomplete="email"
                     maxlength="100"
                     required
@@ -45,13 +47,13 @@ require __DIR__ . '/partials/auth-page-start.html.php';
                 <?= $formErrors->message('email') ?>
             </div>
             <div class="form-group">
-                <label for="password" class="form-label-row">Password</label>
+                <label for="password" class="form-label-row"><?= Lang::text('auth.password_label') ?></label>
                 <input
                     type="password"
                     id="password"
                     name="password"
                     class="form-input"
-                    placeholder="8 to 72 characters"
+                    placeholder="<?= Lang::text('auth.new_password_placeholder', ['min' => 8, 'max' => 72]) ?>"
                     minlength="8"
                     maxlength="72"
                     autocomplete="new-password"
@@ -60,13 +62,13 @@ require __DIR__ . '/partials/auth-page-start.html.php';
                 <?= $formErrors->message('password') ?>
             </div>
             <div class="form-group">
-                <label for="password-repeat" class="form-label-row">Repeat password</label>
+                <label for="password-repeat" class="form-label-row"><?= Lang::text('auth.password_repeat_label') ?></label>
                 <input
                     type="password"
                     id="password-repeat"
                     name="password_repeat"
                     class="form-input"
-                    placeholder="Confirm your password"
+                    placeholder="<?= Lang::text('auth.password_repeat_placeholder') ?>"
                     minlength="8"
                     maxlength="72"
                     autocomplete="new-password"
@@ -80,12 +82,14 @@ require __DIR__ . '/partials/auth-page-start.html.php';
                     id="terms"
                     name="terms"
                     required<?= $formErrors->attributes('terms') ?>
-                ><span>I agree to the Community Scouting Guidelines &amp; Terms</span></label>
+                ><span><?= Lang::text('auth.terms_label') ?></span></label>
                 <?= $formErrors->message('terms') ?>
             </div>
-            <button type="submit" class="btn btn-primary btn-block">Create account <span aria-hidden="true">→</span></button>
+            <button type="submit" class="btn btn-primary btn-block"><?= Lang::text('auth.register_submit') ?> <span aria-hidden="true">→</span></button>
         </form>
-        <footer class="auth-footer"><p>Already have an account? <a href="/login"><strong>Log in</strong></a></p></footer>
+        <footer class="auth-footer">
+            <p><?= Lang::text('auth.has_account') ?> <a href="/login"><strong><?= Lang::text('nav.log_in') ?></strong></a></p>
+        </footer>
     </section>
 <?php
 $pageScripts = ['/js/register.js'];

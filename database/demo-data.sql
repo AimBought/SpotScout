@@ -171,36 +171,37 @@ FROM reports r
 JOIN spots s ON s.id = r.spot_id
 WHERE r.report_type = 'photo' AND s.title = 'Drewniany kościół w Dębnie';
 
--- Powiadomienia w tych samych formatach, które tworzy aplikacja.
-INSERT INTO notifications (user_id, message, is_read, created_at)
-SELECT u.id, n.message, n.is_read, n.created_at
+-- Powiadomienia w tych samych formatach, które tworzy aplikacja: klucz tekstu z katalogu tłumaczeń
+-- i parametry (migracja 26), więc każdy widzi je w języku swojego interfejsu.
+INSERT INTO notifications (user_id, message_key, message_params, is_read, created_at)
+SELECT u.id, n.message_key, n.message_params, n.is_read, n.created_at
 FROM (VALUES
-    ('ola@spotscout.example', 'Twój spot „Morskie Oko o świcie” został zaakceptowany!', TRUE, TIMESTAMPTZ '2026-10-11 10:00:00+02'),
-    ('marek@spotscout.example', 'Your photo contribution to "Zalany kamieniołom Zakrzówek" was approved.', TRUE, '2026-10-09 08:00:00+02'),
-    ('marek@spotscout.example', 'Your photo contribution to "Morskie Oko o świcie" was approved.', FALSE, '2026-10-21 08:00:00+02'),
-    ('ola@spotscout.example', 'Twój spot „Podwórko kamienicy przy Ząbkowskiej” został odrzucony. Powód: Podwórko jest zamknięte i dostępne tylko dla mieszkańców. Dodaj spot w miejscu publicznym.', FALSE, '2026-11-03 09:00:00+01')
-) AS n(email, message, is_read, created_at)
+    ('ola@spotscout.example', 'notification.spot_approved', jsonb_build_object('title', 'Morskie Oko o świcie'), TRUE, TIMESTAMPTZ '2026-10-11 10:00:00+02'),
+    ('marek@spotscout.example', 'notification.photo_approved', jsonb_build_object('title', 'Zalany kamieniołom Zakrzówek'), TRUE, '2026-10-09 08:00:00+02'),
+    ('marek@spotscout.example', 'notification.photo_approved', jsonb_build_object('title', 'Morskie Oko o świcie'), FALSE, '2026-10-21 08:00:00+02'),
+    ('ola@spotscout.example', 'notification.spot_rejected', jsonb_build_object('title', 'Podwórko kamienicy przy Ząbkowskiej', 'reason', 'Podwórko jest zamknięte i dostępne tylko dla mieszkańców. Dodaj spot w miejscu publicznym.'), FALSE, '2026-11-03 09:00:00+01')
+) AS n(email, message_key, message_params, is_read, created_at)
 JOIN users u ON u.email = n.email
 ORDER BY n.created_at;
 
 -- Powiadomienia moderacji o oczekujących spotach, zdjęciu i zgłoszeniach (jak w NotificationRepository).
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New spot "%s" is awaiting moderation. (#%s)', s.title, s.id), s.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_spot', jsonb_build_object('title', s.title, 'id', s.id), s.created_at
 FROM spots s
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> s.user_id
 WHERE s.status = 'pending'
 ORDER BY s.created_at, u.id;
 
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New photo for "%s" is awaiting moderation. (#%s)', s.title, si.id), si.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_photo', jsonb_build_object('title', s.title, 'id', si.id), si.created_at
 FROM spot_images si
 JOIN spots s ON s.id = si.spot_id
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> si.contributor_user_id
 WHERE si.status = 'pending'
 ORDER BY si.created_at, u.id;
 
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New report for spot "%s" is awaiting moderation. (#%s)', s.title, r.id), r.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_report', jsonb_build_object('title', s.title, 'id', r.id), r.created_at
 FROM reports r
 JOIN spots s ON s.id = r.spot_id
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> r.reporter_id

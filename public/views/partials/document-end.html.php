@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\View\Json;
+use App\View\Lang;
 
 /**
  * Koniec każdej strony, para dla partials/document-start.html.php: dolna nawigacja i stopka,
@@ -15,9 +16,12 @@ use App\View\Json;
  * - $pageData: dane dla skryptów, identyfikator => wartość. Każda pozycja to blok
  *   <script type="application/json">, który moduł odczytuje funkcją readPageData();
  * - $pageScripts: adresy modułów JavaScript strony w kolejności uruchamiania.
+ *
+ * Każda strona dostaje też blok 'i18n-messages' z tekstami dla skryptów w języku strony
+ * (moduł public/js/modules/i18n.js), więc komunikaty JavaScript zmieniają się razem z językiem.
  */
 $withSiteNavigation ??= true;
-$pageData ??= [];
+$pageData = ['i18n-messages' => Lang::scriptMessages()] + ($pageData ?? []);
 $pageScripts ??= [];
 ?>
 <?php if ($withSiteNavigation): ?>

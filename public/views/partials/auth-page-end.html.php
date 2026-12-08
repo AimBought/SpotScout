@@ -8,9 +8,12 @@ declare(strict_types=1);
  *
  * Zmienna $pageScripts: moduł JavaScript formularza strony.
  */
+
+use App\View\Lang;
+
 ?>
         </div>
-        <footer class="split-footer"><a href="/">← Back to SpotScout</a></footer>
+        <footer class="split-footer"><a href="/"><?= Lang::text('auth.back_home') ?></a></footer>
     </div>
     <?php require __DIR__ . '/featured-spot-panel.html.php'; ?>
 </main>

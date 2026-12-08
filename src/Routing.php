@@ -6,6 +6,7 @@ namespace App;
 
 use App\Controller\AppController;
 use App\Exception\HttpException;
+use App\I18n\Message;
 
 /**
  * Router HTTP oparty na wyrażeniach regularnych.
@@ -97,7 +98,7 @@ final class Routing
 
         return new HttpException(
             405,
-            'Ten adres nie obsługuje metody ' . $method . '.',
+            new Message('error.method_not_allowed', ['method' => $method]),
             ['Allow' => implode(', ', array_unique($allowedMethods))],
         );
     }
@@ -157,10 +158,7 @@ final class Routing
 
             $id = filter_var($matches[$name], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($id === false) {
-                throw new HttpException(
-                    400,
-                    'Nieprawidłowy identyfikator w adresie. Identyfikator musi być dodatnią liczbą całkowitą.',
-                );
+                throw new HttpException(400, new Message('error.invalid_route_id'));
             }
             $values[$name] = $id;
         }

@@ -92,7 +92,8 @@ interface SpotRepositoryInterface
      *
      * @return array<int, int> Identyfikatory dodanych zdjęć
      *
-     * @throws \DomainException Gdy spot nie przyjmuje zdjęć albo przekroczono SpotImage::MAX_OWN_IMAGES_PER_SPOT
+     * @throws \App\Exception\UserFacingException Gdy spot nie przyjmuje zdjęć albo przekroczono limit
+     *                                            SpotImage::MAX_OWN_IMAGES_PER_SPOT
      */
     public function addImageContribution(int $spotId, int $userId, array $imagePaths, string $status): array;
 

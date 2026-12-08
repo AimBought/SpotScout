@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Model\Report;
+use App\View\Lang;
 
 /**
  * Zgłoszenia w panelu moderacji: oczekujące i (dla administratora) eskalowane. Kartę zgłoszenia
@@ -15,12 +16,12 @@ $viewerIsModerator = $currentUser?->isModerator() ?? false;
 <section aria-labelledby="reports-heading">
     <header class="feed-header">
         <div>
-            <h2 id="reports-heading">Zgłoszenia</h2>
-            <p class="text-muted">Rozpatruj zgłoszenia użytkowników dotyczące spotów.</p>
+            <h2 id="reports-heading"><?= Lang::text('panel.tab.reports') ?></h2>
+            <p class="text-muted"><?= Lang::text('reports.intro') ?></p>
         </div>
     </header>
     <?php if ($pendingReports === []): ?>
-        <div class="content-card text-muted">Brak zgłoszeń oczekujących na rozpatrzenie.</div>
+        <div class="content-card text-muted"><?= Lang::text('reports.none_pending') ?></div>
     <?php else: ?>
         <div class="reports-grid">
             <?php foreach ($pendingReports as $report): ?>
@@ -32,10 +33,10 @@ $viewerIsModerator = $currentUser?->isModerator() ?? false;
 <?php if ($viewerIsAdmin): ?>
     <section aria-labelledby="escalated-reports-heading">
         <header class="feed-header">
-            <div><h2 id="escalated-reports-heading">Eskalowane do administratora</h2></div>
+            <div><h2 id="escalated-reports-heading"><?= Lang::text('reports.escalated_heading') ?></h2></div>
         </header>
         <?php if ($escalatedReports === []): ?>
-            <div class="content-card text-muted">Brak eskalowanych zgłoszeń.</div>
+            <div class="content-card text-muted"><?= Lang::text('reports.none_escalated') ?></div>
         <?php else: ?>
             <div class="reports-grid">
                 <?php foreach ($escalatedReports as $report): ?>

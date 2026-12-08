@@ -15,7 +15,7 @@ final class ModeratorPanelController extends ModerationPanelController
         $moderator = $this->requireRole(User::ROLE_MODERATOR);
 
         $this->render('moderator', [
-            'pageTitle' => ($activeTab === 'photos' ? 'Pending Photos' : 'Moderator Panel') . ' | SpotScout',
+            'pageTitle' => $this->text($activeTab === 'photos' ? 'panel.title.photos' : 'panel.title.moderator'),
             'activeTab' => $activeTab,
             'panelTabs' => ModerationPanel::pathsFor($moderator),
             ...$this->moderationQueue->forViewer($moderator),

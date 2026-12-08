@@ -7,13 +7,16 @@ declare(strict_types=1);
  * $activeTab 'spots' (oczekujące spoty), 'photos' (oczekujące zdjęcia) albo 'reports' (zgłoszenia).
  * Dane kolejki pochodzą z App\Service\ModerationQueue.
  */
+
+use App\View\Lang;
+
 ?>
 <?php if ($activeTab === 'spots'): ?>
     <section aria-labelledby="pending-spots-heading">
         <header class="feed-header">
             <div>
-                <h2 id="pending-spots-heading">Oczekujące spoty</h2>
-                <p class="text-muted">Sprawdź nowe zgłoszenia społeczności.</p>
+                <h2 id="pending-spots-heading"><?= Lang::text('panel.tab.spots') ?></h2>
+                <p class="text-muted"><?= Lang::text('moderation.pending_spots_intro') ?></p>
             </div>
         </header>
         <?php require __DIR__ . '/pending-spots.html.php'; ?>

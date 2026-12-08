@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\I18n\Translator;
 use App\Repository\SpotRepositoryInterface;
 use App\Service\UserSession;
 
@@ -13,9 +14,10 @@ final class HomeController extends AppController
     public function __construct(
         private readonly SpotRepositoryInterface $spots,
         UserSession $session,
+        Translator $translator,
         array $sharedViewData,
     ) {
-        parent::__construct($session, $sharedViewData);
+        parent::__construct($session, $translator, $sharedViewData);
     }
 
     public function index(): void
@@ -25,8 +27,7 @@ final class HomeController extends AppController
         }
 
         $this->render('home', [
-            'pageTitle' => 'SpotScout – Discover Photography & Video Locations',
-            'pageLang' => 'en',
+            'pageTitle' => $this->text('home.page_title'),
             'featuredSpot' => $this->spots->findFeaturedSpot(),
         ]);
     }
