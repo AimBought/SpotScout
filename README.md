@@ -262,7 +262,10 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── Exception/          # wyjątki domenowe (App\Exception)
 │   ├── I18n/               # tłumaczenia: wybór języka, teksty z katalogu, komunikaty do przetłumaczenia (App\I18n)
 │   └── View/               # pomocnicze klasy widoków: teksty z katalogu, błędy formularzy, ikony, JSON w HTML, formatowanie (App\View)
-├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw)
+├── tests/                  # testy jednostkowe PHPUnit (App\Tests): Unit/ i pomocnicy w Support/
+├── phpunit.xml.dist        # konfiguracja testów jednostkowych
+├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw), PHPUnit jako zależność deweloperska
+├── composer.lock           # dokładne wersje pakietów (te same u każdego)
 └── docker-compose.yaml
 ```
 
@@ -1901,6 +1904,7 @@ docker compose logs -f php                             # logi PHP (tu trafiają 
 docker compose logs -f db                              # logi bazy (zapytania SQL przy POSTGRES_LOG_STATEMENT=all)
 docker compose exec db psql -U wdpai_user -d wdpai_db  # konsola SQL
 docker compose exec php composer dump-autoload         # po dodaniu nowej klasy lub przestrzeni nazw
+docker compose exec php composer test                  # testy jednostkowe (PHPUnit)
 docker compose down                                    # zatrzymanie (dane zostają)
 ```
 
@@ -1909,7 +1913,7 @@ docker compose down                                    # zatrzymanie (dane zosta
 - **`port is already allocated`.** Port jest zajęty przez inny program. Zmień `APP_PORT`, `APP_HTTPS_PORT`, `POSTGRES_PORT`, `MAILPIT_PORT` lub `PGADMIN_PORT` w `.env` i uruchom ponownie `docker compose up -d`.
 - **Przeglądarka ostrzega o certyfikacie.** To oczekiwane przy certyfikacie self-signed. Zaakceptuj wyjątek albo użyj zaufanego certyfikatu (patrz [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym)).
 - **Po aktualizacji projektu `http://localhost:8080` nie przekierowuje na HTTPS.** Konfiguracja nginx jest w obrazie, więc trzeba go przebudować: `docker compose up --build -d`.
-- **Zmiany w `composer.json` nie działają.** Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer dump-autoload`.
+- **Zmiany w `composer.json` nie działają albo brakuje `vendor/bin/phpunit`.** Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer install`.
 - **pgAdmin nie odpowiada zaraz po starcie.** Przy pierwszym uruchomieniu inicjalizuje się 1–2 minuty, mimo że kontener ma już stan `running`.
 - **Kontener pgAdmin kończy pracę z błędem `does not appear to be a valid email address`.** Ustaw w `PGADMIN_DEFAULT_EMAIL` zwykły adres, np. `admin@example.com`.
 - **Zmiany w `database/` nie są widoczne.** Skrypty inicjalizacyjne działają tylko na pustej bazie (patrz [Inicjalizacja bazy danych](#inicjalizacja-bazy-danych)).
@@ -2931,6 +2935,89 @@ docker compose exec php php bin/check-translations.php
   - PHP-CS-Fixer: 0 z 76 plików do poprawy;
   - [bin/check-code-style.php](bin/check-code-style.php): 0 naruszeń w 142 plikach;
   - [bin/check-duplicates.php](bin/check-duplicates.php): 0 powtórzonych bloków w 139 plikach.
+
+## Testy jednostkowe
+
+Repozytorium zawiera 182 testy jednostkowe istotnej logiki backendu w 20 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
+
+### Uruchomienie
+
+```bash
+docker compose exec php composer install                         # raz, po pobraniu zmian (nowe środowisko ma pakiety z obrazu)
+docker compose exec php composer test                            # wszystkie testy
+docker compose exec php composer test -- --testdox               # lista testów z opisami
+docker compose exec php composer test -- --filter SpotServiceTest  # jedna klasa
+docker compose exec php composer test -- --order-by=random       # losowa kolejność
+```
+
+Oczekiwany wynik:
+
+```text
+OK (182 tests, 378 assertions)
+```
+
+PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dokładne wersje pakietów zapisuje [composer.lock](composer.lock), więc każdy uruchamia testy z tymi samymi wersjami. Konfiguracja jest w [phpunit.xml.dist](phpunit.xml.dist), a [Dockerfile](docker/php/Dockerfile) instaluje pakiety przy budowaniu obrazu.
+
+### Co jest testowane
+
+| Obszar | Klasa testów (przypadki) | Przypadki poprawne | Przypadki błędne |
+|---|---|---|---|
+| Reguły spotów | [SpotServiceTest](tests/Unit/Service/SpotServiceTest.php) (19) | spot administratora publikowany od razu; zdjęcia użytkownika czekają na moderację i powiadamiają moderatorów; autor dostaje powiadomienie z powodem | spot bez zdjęć odrzucony przed zapisem; po przekroczeniu limitu zdjęć pliki są usuwane, a błąd idzie dalej; spot albo zdjęcie usunięte w międzyczasie: `false` bez kasowania plików |
+| Logowanie | [LoginThrottleTest](tests/Unit/Service/LoginThrottleTest.php) (7), [AuthenticatorTest](tests/Unit/Service/AuthenticatorTest.php) (5), [UserCredentialsTest](tests/Unit/Model/UserCredentialsTest.php) (3) | logowanie poniżej limitów; dobre hasło; stary hash przeliczony po zalogowaniu | blokada po limicie konta i IP z czasem odblokowania; złe hasło; nieznane konto |
+| Routing i żądania | [RoutingTest](tests/Unit/RoutingTest.php) (15), [RequestGuardTest](tests/Unit/RequestGuardTest.php) (5) | parametr `{id}` jako `int`, HEAD obsługiwane jak GET, parametr tekstowy, poprawny UTF-8 | 404; 405 z nagłówkiem `Allow`; 400 dla `0`, `007` i liczby poza zakresem; bajty spoza UTF-8 w wartości i w nazwie pola |
+| Adresy powrotu | [LocalPathTest](tests/Unit/Service/LocalPathTest.php) (15), [LoginRedirectTest](tests/Unit/Service/LoginRedirectTest.php) (9) | ścieżki tej aplikacji z parametrami | `//evil.com`, `https://…`, odwrotny ukośnik, nowa linia, za długi adres, powrót na stronę logowania |
+| Pliki zdjęć | [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (10) | usunięcie pliku z katalogu uploadów | brak plików, 6 zdjęć, błąd uploadu, plik spoza formularza; ścieżki poza katalogiem uploadów są pomijane |
+| Modele | [UserTest](tests/Unit/Model/UserTest.php) (9), [SpotCategoryTest](tests/Unit/Model/SpotCategoryTest.php) (13), [SpotImageTest](tests/Unit/Model/SpotImageTest.php) (14), [ReportTest](tests/Unit/Model/ReportTest.php) (8), [SpotTest](tests/Unit/Model/SpotTest.php) (5) | role i uprawnienia, wybór kategorii, klucze zdjęć, typy zgłoszeń, niemutowalna kopia spotu | nieznana rola, nieznana kategoria, zły klucz zdjęcia i nieznany typ zgłoszenia |
+| Tłumaczenia | [TranslatorTest](tests/Unit/I18n/TranslatorTest.php) (21), [LocaleTest](tests/Unit/I18n/LocaleTest.php) (8), [LangTest](tests/Unit/View/LangTest.php) (5) | parametry, liczba mnoga (3 formy po polsku, 2 po angielsku), formaty dat, escapowanie | brakujący klucz (zwraca sam klucz i zapisuje wpis w logu), nieobsługiwany język, zła wartość ciasteczka |
+| Bezpieczeństwo widoków | [FormErrorsTest](tests/Unit/View/FormErrorsTest.php) (4), [JsonAndFormatTest](tests/Unit/View/JsonAndFormatTest.php) (4), [ContentSecurityPolicyTest](tests/Unit/ContentSecurityPolicyTest.php) (3) | atrybuty `aria-*` przy błędach, współrzędne, losowy nonce | escapowanie komunikatu; JSON bez znaków `<`, `>`, `&` i `'`; błąd przy niepoprawnym UTF-8; `script-src` bez `'unsafe-inline'` |
+
+Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integracyjna z bazą i HTTP. Sprawdzają je scenariusze opisane w sekcjach o bazie danych, routingu i uprawnieniach.
+
+### Izolacja i powtarzalność
+
+- **Atrapy zamiast zależności.** Serwisy dostają zależności przez interfejsy, więc test podstawia atrapy:
+  - `createMock()` sprawdza, czy i z jakimi argumentami wywołano metodę;
+  - `createStub()` tylko zwraca wartości.
+
+  ```php
+  $notifications = $this->createMock(NotificationRepositoryInterface::class);
+  $notifications->expects($this->once())->method('notifyModeratorsAboutPendingSpot')->with(7, 'Hala', 3);
+  ```
+
+- **Bez stanu zewnętrznego:**
+  - testy nie łączą się z bazą ani siecią i nie używają sesji ani superglobali;
+  - [RecordingController](tests/Support/RecordingController.php) zapisuje wywołane akcje i nie uruchamia sesji;
+  - `LocalImageStorageTest` tworzy własny katalog tymczasowy przed każdym testem i usuwa go po teście;
+  - `LangTest` przywraca w `tearDown()` statyczne pole tłumacza.
+- **Bez zależności od czasu.** Limit prób logowania dostaje liczby prób z repozytorium, więc test podaje je wprost zamiast czekać.
+- **Rygorystyczna konfiguracja.** Ostrzeżenie PHP, przestarzała funkcja, test bez asercji i wypisanie czegokolwiek w trakcie testu kończą przebieg błędem. Wpis w `error_log()` jest dozwolony tylko w teście, który deklaruje go przez `expectErrorLog()`, np. przy brakującym tłumaczeniu albo zablokowanym logowaniu.
+
+### Jak dodać test
+
+- **Miejsce i klasa.** Plik trafia do `tests/Unit` w katalogu odpowiadającym `src/`, np. `tests/Unit/Service/NazwaTest.php`. Klasa jest `final` i dziedziczy po `TestCase`.
+- **Przypadki.** Każdy test ma przypadek poprawny i błędny. Podobne przypadki trafiają do dostawcy danych (`#[DataProvider]`), zamiast kopiować test. [ModelFactory](tests/Support/ModelFactory.php) tworzy modele z wartościami domyślnymi.
+- **Jakość kodu testów.** Testy przechodzą przez PHP-CS-Fixer, [bin/check-code-style.php](bin/check-code-style.php) i [bin/check-duplicates.php](bin/check-duplicates.php), tak jak reszta kodu.
+
+### Weryfikacja testów
+
+- **Wynik.** `composer test`: 182 testy, 378 asercji, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
+- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 182/182.
+- **Testy wykrywają błędy.** Wprowadziłem do kodu po kolei celowe błędy i po każdym przywróciłem oryginalny plik:
+
+  | Celowy błąd | Wynik testów |
+  |---|---|
+  | polska liczba mnoga bez wyjątku dla 12–14 | 3 testy nie przechodzą |
+  | `LocalPath` przyjmuje odwrotny ukośnik (`/\evil.com`) | 1 test nie przechodzi |
+  | spot administratora też czeka na moderację | 1 test nie przechodzi |
+  | limit prób logowania liczy o jedną próbę za dużo | 3 testy nie przechodzą |
+  | `RequestGuard` nie sprawdza nazw pól | 1 test nie przechodzi |
+  | `Translator::forLocale()` zapamiętuje nieobsługiwany język | 1 test nie przechodzi |
+
+  Usunięcie warunku `//` z `LocalPath` nie psuje żadnego testu. Ten sam adres odrzuca już sprawdzenie przez `parse_url()` (host w adresie), więc warunek jest zabezpieczeniem nadmiarowym.
+- **Błąd znaleziony przy pisaniu testów.** `Translator::forLocale('de')` wczytywał katalog polski, ale zapamiętywał język `de`, więc `<html lang>` nie zgadzałby się z tekstami. Poprawiłem to: nieobsługiwany język zastępuje domyślny, także w `locale()`. Test `testUnsupportedLanguageFallsBackToTheDefaultCatalogAndLocale` pilnuje, żeby błąd nie wrócił.
+- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPUnit bez ręcznej instalacji. `composer test` daje tam 182/182.
+- **Jakość kodu.** PHP-CS-Fixer: 0 z 98 plików. `check-code-style`: 0 naruszeń w 164 plikach. `check-duplicates`: 0 powtórzonych bloków w 161 plikach.
+- **Aplikacja po zmianach.** Na tym samym nowym środowisku test tłumaczeń (97 sprawdzeń stron, walidacji, błędów, powiadomień i e-maili w obu językach) przechodzi w całości, więc poprawka w `Translator` nie zmieniła działania aplikacji.
 
 ## Pierwsze konto administratora
 

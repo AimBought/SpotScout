@@ -24,7 +24,16 @@ if (PHP_SAPI !== 'cli') {
 
 const DEFAULT_MIN_LINES = 5;
 const DEFAULT_MIN_TOKENS = 50;
-const SCANNED_PATHS = ['src', 'public/views', 'public/js', 'public/css', 'public/index.php', 'config.php', 'bin'];
+const SCANNED_PATHS = [
+    'src',
+    'tests',
+    'public/views',
+    'public/js',
+    'public/css',
+    'public/index.php',
+    'config.php',
+    'bin',
+];
 const SCANNED_EXTENSIONS = ['php', 'js', 'css'];
 
 /** Linie bez treści, które nie liczą się do bloku (porównywane po przycięciu i ujednoliceniu odstępów). */

@@ -26,12 +26,15 @@ final class Translator
     ) {
     }
 
-    /** Tłumacz dla obsługiwanego języka (Locale::SUPPORTED) z katalogiem z translations/. */
+    /**
+     * Tłumacz z katalogiem z translations/. Nieobsługiwany język zastępuje domyślny, także w locale(),
+     * więc atrybut lang strony zawsze zgadza się z językiem tekstów.
+     */
     public static function forLocale(string $locale): self
     {
-        $catalog = require self::catalogPath(Locale::isSupported($locale) ? $locale : Locale::DEFAULT);
+        $resolved = Locale::isSupported($locale) ? $locale : Locale::DEFAULT;
 
-        return new self($locale, $catalog);
+        return new self($resolved, require self::catalogPath($resolved));
     }
 
     public static function catalogPath(string $locale): string

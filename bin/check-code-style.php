@@ -29,7 +29,7 @@ require __DIR__ . '/lib/javascript-source.php';
 /** Grupy plików: ścieżki, rozszerzenie, limit długości linii i limit linii ciała funkcji (null bez limitu). */
 const FILE_GROUPS = [
     'PHP' => [
-        'paths' => ['src', 'bin', 'translations', 'public/index.php', 'config.php', '.php-cs-fixer.dist.php'],
+        'paths' => ['src', 'tests', 'bin', 'translations', 'public/index.php', 'config.php', '.php-cs-fixer.dist.php'],
         'extension' => 'php',
         'maxLineLength' => 120,
         'maxFunctionLines' => 30,

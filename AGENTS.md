@@ -16,6 +16,7 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
   - `src/I18n/` – tłumaczenia: wybór języka (`Locale`), teksty z katalogu (`Translator`) i komunikaty do przetłumaczenia (`Message`).
   - `src/Model/`, `src/DTO/`, `src/Exception/`, `src/View/` – modele, obiekty danych, wyjątki i pomocnicy widoków.
 - `translations/` – katalogi tekstów interfejsu: `pl.php` (język domyślny) i `en.php`, te same klucze w obu.
+- `tests/` – testy jednostkowe PHPUnit (`App\Tests`): `tests/Unit/` odpowiada katalogom w `src/`, pomocnicy w `tests/Support/`.
 - `bin/` – skrypty CLI, w tym kontrola jakości kodu.
 
 ## Zasady pracy
@@ -26,11 +27,15 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Nie wpisuj tekstów interfejsu w kontrolerach, widokach ani skryptach. Dodaj klucz do obu katalogów w `translations/`
   i pobierz tekst przez `Lang::text()` (widok), `$this->text()` (kontroler) albo `t()` z `public/js/modules/i18n.js`.
 - Wprowadzaj małe, iteracyjne zmiany. Nie modyfikuj plików niezwiązanych z bieżącym zadaniem.
+- Zmiana logiki backendu wymaga testu jednostkowego z przypadkiem poprawnym i błędnym. Testy nie łączą się z bazą
+  ani siecią: zależności zastępują atrapy interfejsów (`createStub`, `createMock`).
 
 ## Uruchamianie i weryfikacja
 - Start środowiska: `docker compose up --build -d`
 - Aplikacja dostępna pod adresem: `http://localhost:8080`
 - Aktualizacja mapy klas: `docker compose exec php composer dump-autoload`
+- Instalacja pakietów (np. PHPUnit po pobraniu zmian): `docker compose exec php composer install`
+- Testy jednostkowe: `docker compose exec php composer test`
 - Po dodaniu nowej trasy sprawdź poprawny adres docelowy oraz odpowiedź 404 dla nieistniejącego adresu.
 - Formatowanie PHP (PSR-12): `docker run --rm -v "${PWD}:/code" -w /code ghcr.io/php-cs-fixer/php-cs-fixer:3.95-php8.3 check`
 - Czytelność kodu (długość linii i funkcji, białe znaki): `docker compose exec php php bin/check-code-style.php`
