@@ -13,7 +13,7 @@ declare(strict_types=1);
  */
 
 $finder = PhpCsFixer\Finder::create()
-    ->in([__DIR__ . '/src', __DIR__ . '/bin'])
+    ->in([__DIR__ . '/src', __DIR__ . '/bin', __DIR__ . '/translations'])
     ->append([__DIR__ . '/public/index.php', __DIR__ . '/config.php', __FILE__]);
 
 return (new PhpCsFixer\Config())
