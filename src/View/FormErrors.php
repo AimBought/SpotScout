@@ -65,7 +65,9 @@ final class FormErrors
             return '';
         }
 
-        return '<p class="field-error" id="' . $this->escape($this->messageId($field)) . '">' . $this->escape($message) . '</p>';
+        $id = $this->escape($this->messageId($field));
+
+        return '<p class="field-error" id="' . $id . '">' . $this->escape($message) . '</p>';
     }
 
     private function escape(string $value): string

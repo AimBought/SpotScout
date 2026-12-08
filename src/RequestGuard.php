@@ -33,7 +33,10 @@ final class RequestGuard
             if (is_string($key) && !mb_check_encoding($key, 'UTF-8')) {
                 return false;
             }
-            if (is_array($value) ? !self::isValidUtf8($value) : (is_string($value) && !mb_check_encoding($value, 'UTF-8'))) {
+            $isValid = is_array($value)
+                ? self::isValidUtf8($value)
+                : !is_string($value) || mb_check_encoding($value, 'UTF-8');
+            if (!$isValid) {
                 return false;
             }
         }
