@@ -3,14 +3,15 @@
  *
  * requestJson() ustawia nagłówek Accept: application/json (serwer odpowiada wtedy JSON-em także przy
  * błędach), przerywa żądanie po przekroczeniu limitu czasu i zamienia każdą porażkę na HttpError
- * z komunikatem po polsku, gotowym do pokazania użytkownikowi.
+ * z komunikatem w języku strony, gotowym do pokazania użytkownikowi.
  */
+import {t} from './i18n.js';
 
 const DEFAULT_TIMEOUT_MS = 10000;
 
-const NETWORK_ERROR = 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.';
-const TIMEOUT_ERROR = 'Serwer nie odpowiada. Spróbuj ponownie za chwilę.';
-export const INVALID_RESPONSE_ERROR = 'Serwer zwrócił nieprawidłową odpowiedź.';
+const NETWORK_ERROR = t('js.http.network_error');
+const TIMEOUT_ERROR = t('js.http.timeout');
+export const INVALID_RESPONSE_ERROR = t('js.http.invalid_response');
 
 /** Nieudane żądanie: status HTTP (0, gdy odpowiedź nie dotarła) i komunikat dla użytkownika. */
 export class HttpError extends Error {
@@ -92,10 +93,10 @@ async function readJson(response) {
 
 /** Komunikat dla statusu HTTP. Dla błędów 4xx serwer podaje powód w polu error. */
 function errorMessage(status, data) {
-    if (status === 401) return 'Sesja wygasła. Zaloguj się ponownie.';
-    if (status >= 500) return `Błąd serwera (HTTP ${status}). Spróbuj ponownie za chwilę.`;
+    if (status === 401) return t('js.http.session_expired');
+    if (status >= 500) return t('js.http.server_error', {status});
 
     const hasReason = typeof data?.error === 'string' && data.error !== '';
 
-    return hasReason ? data.error : `Żądanie nie powiodło się (HTTP ${status}).`;
+    return hasReason ? data.error : t('js.http.request_failed', {status});
 }

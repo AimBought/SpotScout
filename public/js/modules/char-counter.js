@@ -6,6 +6,8 @@
  * Liczy tak jak atrybut maxlength w przeglądarce (jednostki UTF-16), bo to maxlength
  * blokuje dalsze pisanie.
  */
+import {t} from './i18n.js';
+
 export function initCharCounters(root = document) {
     root.querySelectorAll('[data-char-counter]').forEach(field => {
         const counter = document.getElementById(field.dataset.charCounter);
@@ -13,7 +15,7 @@ export function initCharCounters(root = document) {
         if (!counter || !limit) return;
 
         const update = () => {
-            counter.textContent = `${field.value.length} / ${limit} znaków`;
+            counter.textContent = t('js.char_counter', {count: field.value.length, max: limit});
             counter.classList.toggle('is-near-limit', field.value.length >= limit * 0.9);
         };
 

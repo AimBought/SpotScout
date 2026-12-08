@@ -6,22 +6,23 @@
  */
 import {initCharCounters} from './char-counter.js';
 import {enableValidation, maxLengthRule} from './form-validation.js';
+import {t} from './i18n.js';
 import {createLocationPicker, createMap, isLeafletAvailable, readCoordinates} from './map.js';
 
-const LOCATION_ERROR = 'Wskaż prawidłową lokalizację na mapie.';
-const CATEGORIES_ERROR = 'Wybierz co najmniej jedną prawidłową kategorię.';
+const LOCATION_ERROR = t('validation.location_required');
+const CATEGORIES_ERROR = t('validation.categories_required');
 
 /** Komunikat dla powodu, który moderacja podaje autorowi (usunięcie spotu lub zdjęcia). */
-export const reasonMessage = max => `Podaj powód (od 1 do ${max} znaków).`;
+export const reasonMessage = max => t('validation.reason_required', {max});
 
 /** Nazwa: od 1 znaku do limitu z maxlength. */
 function spotTitleRule(input) {
-    return maxLengthRule(input, max => `Podaj nazwę spotu (od 1 do ${max} znaków).`, {name: 'title'});
+    return maxLengthRule(input, max => t('validation.title_length', {max}), {name: 'title'});
 }
 
 /** Opis: opcjonalny, limit z atrybutu maxlength. Komunikat stoi pod licznikiem znaków, jak w widoku PHP. */
 function spotDescriptionRule(textarea) {
-    return maxLengthRule(textarea, max => `Opis może mieć maksymalnie ${max} znaków.`, {
+    return maxLengthRule(textarea, max => t('validation.description_too_long', {max}), {
         name: 'description',
         min: 0,
         after: document.getElementById(textarea.dataset.charCounter) ?? textarea,

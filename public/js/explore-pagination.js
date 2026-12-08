@@ -2,6 +2,7 @@
  * Paginacja kart spotów na stronie Explore. Karty są już w DOM, więc zmiana strony
  * tylko ukrywa i pokazuje karty, bez ponownego pobierania danych z serwera.
  */
+import {t} from './modules/i18n.js';
 
 const DEFAULT_PAGE_SIZE = 10;
 /** Liczba przycisków z numerami stron widocznych naraz. */
@@ -58,25 +59,25 @@ export function createPagination({allCards, container, status, controls, pageSiz
 
 function statusText(firstIndex, lastIndex, total) {
     return total === 0
-        ? 'Brak spotów do wyświetlenia'
-        : `Wyświetlono ${firstIndex + 1}–${lastIndex} z ${total} spotów`;
+        ? t('js.pagination.empty')
+        : t('js.pagination.status', {first: firstIndex + 1, last: lastIndex, total});
 }
 
 /** Przyciski „Poprzednia”, numery stron wokół bieżącej (najwyżej VISIBLE_PAGE_BUTTONS) i „Następna”. */
 function pageButtons(currentPage, pageCount, onSelect) {
     const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - VISIBLE_PAGE_BUTTONS + 1));
     const lastPage = Math.min(pageCount, firstPage + VISIBLE_PAGE_BUTTONS - 1);
-    const buttons = [pageButton('Poprzednia', currentPage - 1, onSelect, {
+    const buttons = [pageButton(t('js.pagination.previous'), currentPage - 1, onSelect, {
         disabled: currentPage === 1,
-        ariaLabel: 'Poprzednia strona spotów',
+        ariaLabel: t('js.pagination.previous_label'),
     })];
     for (let page = firstPage; page <= lastPage; page++) {
-        const options = {current: page === currentPage, ariaLabel: `Strona ${page}`};
+        const options = {current: page === currentPage, ariaLabel: t('js.pagination.page', {page})};
         buttons.push(pageButton(String(page), page, onSelect, options));
     }
-    buttons.push(pageButton('Następna', currentPage + 1, onSelect, {
+    buttons.push(pageButton(t('js.pagination.next'), currentPage + 1, onSelect, {
         disabled: currentPage === pageCount,
-        ariaLabel: 'Następna strona spotów',
+        ariaLabel: t('js.pagination.next_label'),
     }));
 
     return buttons;

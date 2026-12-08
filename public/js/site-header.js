@@ -5,6 +5,7 @@
  */
 import {renderMessage, setBusy} from './modules/action-feedback.js';
 import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
+import {t} from './modules/i18n.js';
 
 /** Po powrocie do karty licznik odświeża się najwyżej raz na tyle milisekund. */
 const REFRESH_ON_RETURN_AFTER_MS = 30000;
@@ -99,7 +100,7 @@ class NotificationMenu {
         if (notifications.length === 0) {
             const emptyMessage = document.createElement('p');
             emptyMessage.className = 'notification-empty';
-            emptyMessage.textContent = 'Brak nowych powiadomień.';
+            emptyMessage.textContent = t('js.notifications.empty');
             items.appendChild(emptyMessage);
             return;
         }
@@ -124,7 +125,7 @@ class NotificationMenu {
             const retryButton = document.createElement('button');
             retryButton.type = 'button';
             retryButton.className = 'notification-retry';
-            retryButton.textContent = 'Spróbuj ponownie';
+            retryButton.textContent = t('js.notifications.retry');
             retryButton.addEventListener('click', retry);
             error.append(' ', retryButton);
         }
@@ -163,7 +164,7 @@ class NotificationMenu {
         } catch (exception) {
             if (request.signal.aborted) return;
             if (quiet) return;
-            this.#showError('Nie udało się pobrać powiadomień.', exception, () => this.#loadNotifications());
+            this.#showError(t('js.notifications.load_error'), exception, () => this.#loadNotifications());
         } finally {
             if (this.#listRequest === request) {
                 this.#listRequest = null;
@@ -193,7 +194,7 @@ class NotificationMenu {
             // Powiadomienia, które przyszły po otwarciu menu, nie zostały oznaczone: pokazujemy je.
             if (result.count > 0) this.#loadNotifications();
         } catch (exception) {
-            this.#showError('Nie udało się oznaczyć powiadomień.', exception, () => readForm.requestSubmit());
+            this.#showError(t('js.notifications.mark_error'), exception, () => readForm.requestSubmit());
         } finally {
             setBusy(readButton, false);
         }

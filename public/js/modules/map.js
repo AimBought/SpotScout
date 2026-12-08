@@ -5,6 +5,7 @@
  * Moduł sięga po L dopiero w wywołanych funkcjach, więc można go importować także na stronach
  * bez mapy.
  */
+import {t} from './i18n.js';
 
 /** Środek i przybliżenie mapy całej Polski. */
 export const POLAND_VIEW = {center: [52.1, 19.4], zoom: 6};
@@ -12,9 +13,7 @@ export const POLAND_VIEW = {center: [52.1, 19.4], zoom: 6};
 /** Środek mapy, gdy spot nie ma jeszcze współrzędnych. */
 export const DEFAULT_SPOT_CENTER = [52.2297, 21.0122];
 
-const LOCATION_PICKER_INSTRUCTIONS = 'Przesuń mapę strzałkami, przybliż klawiszami plus i minus, '
-    + 'a następnie naciśnij Enter, aby ustawić lokalizację na środku mapy. '
-    + 'Współrzędne można też wpisać w pola pod mapą.';
+const LOCATION_PICKER_INSTRUCTIONS = t('js.map.picker_instructions');
 
 export function isLeafletAvailable() {
     return typeof window.L !== 'undefined';
@@ -120,7 +119,7 @@ export function readCoordinates(latitudeInput, longitudeInput) {
  */
 export function createLocationPicker(map, {latitudeInput, longitudeInput, initialPosition = null}) {
     // Pinezka tylko pokazuje wybór: nie przyjmuje fokusu ani kliknięć, które trafiają do mapy.
-    const markerOptions = {alt: 'Wybrana lokalizacja', keyboard: false, interactive: false};
+    const markerOptions = {alt: t('js.map.selected_location'), keyboard: false, interactive: false};
     let marker = initialPosition ? L.marker(initialPosition, markerOptions).addTo(map) : null;
 
     const moveMarker = position => {
@@ -136,7 +135,7 @@ export function createLocationPicker(map, {latitudeInput, longitudeInput, initia
         longitudeInput.value = position.lng.toFixed(8);
         moveMarker(latlng);
         latitudeInput.dispatchEvent(new Event('change', {bubbles: true}));
-        return `Ustawiono lokalizację: ${formatPosition(position)}`;
+        return t('js.map.location_set', {position: formatPosition(position)});
     };
 
     map.getContainer().classList.add('is-picking-location');

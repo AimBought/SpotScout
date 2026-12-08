@@ -3,6 +3,7 @@
  * Poprawność danych sprawdza tylko serwer, żeby nie zdradzać, czy konto istnieje.
  */
 import {enableValidation, fieldText} from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 
 function initLoginForm() {
     const form = document.getElementById('login-form');
@@ -15,12 +16,12 @@ function initLoginForm() {
         {
             name: 'email',
             field: login,
-            validate: () => (fieldText(login) === '' ? 'Podaj adres e-mail lub nazwę użytkownika.' : null),
+            validate: () => (fieldText(login) === '' ? t('validation.login_required') : null),
         },
         {
             name: 'password',
             field: password,
-            validate: () => (password.value === '' ? 'Podaj hasło.' : null),
+            validate: () => (password.value === '' ? t('validation.password_required') : null),
         },
     ]);
 }

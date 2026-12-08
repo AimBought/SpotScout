@@ -3,6 +3,7 @@
  * Wspólną obsługę formularza (stan ładowania, komunikaty) zapewnia modules/toggle-button.js.
  */
 import {HttpError, INVALID_RESPONSE_ERROR, requestJson} from './modules/http.js';
+import {t} from './modules/i18n.js';
 import {handleToggleForms, setToggleState} from './modules/toggle-button.js';
 
 /** Wysyła przełączenie zakładki i zwraca sprawdzoną odpowiedź {bookmarked: boolean}. */
@@ -21,13 +22,13 @@ handleToggleForms({
     feedbackContainer: form => form.closest('.spot-hero-actions')
         || form.closest('.spot-card')?.querySelector('.spot-card-vote')
         || form,
-    pendingMessage: 'Zapisywanie…',
+    pendingMessage: t('js.bookmark.saving'),
     send: toggleBookmark,
     render: (form, button, {bookmarked}) => {
         setToggleState(button, bookmarked);
         // profile.js aktualizuje licznik zapisanych spotów.
         document.dispatchEvent(new CustomEvent('spot-bookmark-updated', {detail: {form, bookmarked}}));
     },
-    successMessage: result => (result.bookmarked ? 'Zapisano spot.' : 'Usunięto z zapisanych.'),
-    errorMessage: 'Nie udało się zapisać spotu.',
+    successMessage: result => t(result.bookmarked ? 'js.bookmark.added' : 'js.bookmark.removed'),
+    errorMessage: t('js.bookmark.error'),
 });

@@ -5,17 +5,18 @@
 import {createCarousel} from './modules/carousel.js';
 import {bindDialog} from './modules/dialog.js';
 import {enableValidation, maxLengthRule} from './modules/form-validation.js';
+import {t} from './modules/i18n.js';
 import {createMap, isLeafletAvailable} from './modules/map.js';
 import {readPageData} from './modules/page-data.js';
 import {spotCategoriesRule} from './modules/spot-form.js';
 
 /** Komunikaty z ModerationController dla pól tekstowych formularzy moderacji (limit z atrybutu maxlength). */
 const TEXT_FIELD_ERRORS = {
-    reason: max => `Podaj powód odrzucenia (od 1 do ${max} znaków).`,
-    owner_message: max => `Podaj wiadomość dla użytkownika (od 1 do ${max} znaków).`,
+    reason: max => t('validation.rejection_reason_required', {max}),
+    owner_message: max => t('validation.owner_message_required', {max}),
 };
 
-const authorLabel = image => `Dodano przez ${image.author_name || 'Użytkownik'}`;
+const authorLabel = image => t('js.spot.added_by', {name: image.author_name || t('js.spot.unknown_author')});
 
 function initPendingSpotMaps() {
     document.querySelectorAll('.pending-spot-map').forEach(element => {
@@ -30,9 +31,11 @@ function initReportMaps() {
     for (const report of readPageData('report-location-map-data', [])) {
         const map = createMap(`report-location-map-${report.id}`, report.proposed, 13);
         const bounds = [report.proposed];
-        L.marker(report.proposed, {alt: 'Proponowana lokalizacja'}).addTo(map).bindPopup('Proponowana lokalizacja');
+        const proposedLabel = t('js.map.proposed_location');
+        const currentLabel = t('js.map.current_location');
+        L.marker(report.proposed, {alt: proposedLabel}).addTo(map).bindPopup(proposedLabel);
         if (report.current[0] !== null && report.current[1] !== null) {
-            L.marker(report.current, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
+            L.marker(report.current, {alt: currentLabel}).addTo(map).bindPopup(currentLabel);
             bounds.push(report.current);
         }
         map.fitBounds(bounds, {padding: [28, 28], maxZoom: 15});
@@ -103,7 +106,7 @@ function initContributionLightbox() {
 
 /** Każdy formularz moderacji z polem powodu lub wiadomości (oraz wyborem kategorii) dostaje walidację. */
 function initModerationForms() {
-    document.querySelectorAll('main form').forEach((form, formIndex) => {
+    document.querySelectorAll('#main-content form').forEach((form, formIndex) => {
         const textareas = form.querySelectorAll('textarea[name="reason"], textarea[name="owner_message"]');
         const rules = [...textareas].map((textarea, fieldIndex) => maxLengthRule(
             textarea,
