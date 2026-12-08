@@ -12,6 +12,10 @@ export const POLAND_VIEW = {center: [52.1, 19.4], zoom: 6};
 /** Środek mapy, gdy spot nie ma jeszcze współrzędnych. */
 export const DEFAULT_SPOT_CENTER = [52.2297, 21.0122];
 
+const LOCATION_PICKER_INSTRUCTIONS = 'Przesuń mapę strzałkami, przybliż klawiszami plus i minus, '
+    + 'a następnie naciśnij Enter, aby ustawić lokalizację na środku mapy. '
+    + 'Współrzędne można też wpisać w pola pod mapą.';
+
 export function isLeafletAvailable() {
     return typeof window.L !== 'undefined';
 }
@@ -20,7 +24,8 @@ export function isLeafletAvailable() {
 export function createMap(element, center = POLAND_VIEW.center, zoom = POLAND_VIEW.zoom) {
     // Przy systemowym ograniczeniu ruchu mapa przybliża się i przesuwa bez animacji.
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const map = L.map(element, {zoomAnimation: !reduceMotion, fadeAnimation: !reduceMotion, markerZoomAnimation: !reduceMotion})
+    const animate = !reduceMotion;
+    const map = L.map(element, {zoomAnimation: animate, fadeAnimation: animate, markerZoomAnimation: animate})
         .setView(center, zoom);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -68,7 +73,8 @@ export function enableKeyboardPicking(map, onPick, instructions) {
     status.className = 'sr-only';
     status.setAttribute('role', 'status');
     container.after(help, status);
-    container.setAttribute('aria-describedby', [container.getAttribute('aria-describedby'), help.id].filter(Boolean).join(' '));
+    const descriptionIds = [container.getAttribute('aria-describedby'), help.id].filter(Boolean);
+    container.setAttribute('aria-describedby', descriptionIds.join(' '));
 
     container.addEventListener('keydown', event => {
         // Tylko na samej mapie: Enter na przycisku przybliżenia albo na pinezce działa po swojemu.
@@ -135,7 +141,7 @@ export function createLocationPicker(map, {latitudeInput, longitudeInput, initia
 
     map.getContainer().classList.add('is-picking-location');
     map.on('click', event => pick(event.latlng));
-    enableKeyboardPicking(map, pick, 'Przesuń mapę strzałkami, przybliż klawiszami plus i minus, a następnie naciśnij Enter, aby ustawić lokalizację na środku mapy. Współrzędne można też wpisać w pola pod mapą.');
+    enableKeyboardPicking(map, pick, LOCATION_PICKER_INSTRUCTIONS);
 
     // Współrzędne wpisane ręcznie przesuwają pinezkę i widok. Zdarzenie wysłane po wyborze
     // na mapie (isTrusted = false) nie przesuwa widoku ponownie.

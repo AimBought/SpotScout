@@ -8,12 +8,18 @@ require __DIR__ . '/partials/document-start.html.php';
 ?>
 <main id="main-content" class="page">
     <section class="public-profile-header" aria-labelledby="public-profile-name">
-        <img class="public-profile-avatar" src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>" width="128" height="128">
+        <img
+            class="public-profile-avatar"
+            src="<?= htmlspecialchars($user->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>"
+            alt="Awatar użytkownika <?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?>"
+            width="128"
+            height="128"
+        >
         <div class="public-profile-header-content">
             <h1 id="public-profile-name"><?= htmlspecialchars($user->getName(), ENT_QUOTES, 'UTF-8') ?></h1>
             <div class="public-profile-stats" role="group" aria-label="Statystyki użytkownika">
                 <span class="public-profile-stat"><?= Icon::svg('map-pin') ?><strong><?= count($spots) ?></strong> opublikowane spoty</span>
-                <span class="public-profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= array_sum(array_map(static fn (\App\Model\Spot $spot): int => $spot->getUpvoteCount(), $spots)) ?></strong> upvotów</span>
+                <span class="public-profile-stat"><?= Icon::svg('thumbs-up') ?><strong><?= (int) $totalUpvotes ?></strong> upvotów</span>
             </div>
             <?php if ($user->hasBio()): ?>
                 <p class="public-profile-bio"><?= htmlspecialchars($user->getBio(), ENT_QUOTES, 'UTF-8') ?></p>

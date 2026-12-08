@@ -19,7 +19,10 @@
   line-height: var(--line-height-tight);
   text-align: center;
   cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .btn:disabled {
@@ -558,8 +561,7 @@
 .form-warning,
 .form-error,
 .form-errors,
-.profile-alert,
-.report-submitted {
+.profile-alert {
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-success-border);
@@ -647,8 +649,8 @@
 .form-input,
 .form-textarea,
 .profile-bio-form textarea,
-.spot-report-form select,
-.spot-report-form textarea,
+.spot-dialog-form select,
+.spot-dialog-form textarea,
 .gallery-delete-dialog textarea,
 .moderation-reject-form textarea,
 .report-actions textarea,
@@ -687,7 +689,7 @@
 
 .form-textarea,
 .profile-bio-form textarea,
-.spot-report-form textarea,
+.spot-dialog-form textarea,
 .gallery-delete-dialog textarea,
 .moderation-reject-form textarea,
 .report-actions textarea,
@@ -805,7 +807,11 @@
   color: var(--color-muted);
   font-weight: var(--font-weight-bold);
   cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
 }
 
 .category-option:hover {
@@ -833,7 +839,7 @@
 
 /* ---------- Okna dialogowe ---------- */
 
-.spot-report-dialog,
+.spot-dialog,
 .gallery-delete-dialog,
 .avatar-dialog {
   width: min(34rem, calc(100vw - var(--space-8)));
@@ -847,7 +853,7 @@
   box-shadow: var(--shadow-overlay);
 }
 
-.spot-report-dialog::backdrop,
+.spot-dialog::backdrop,
 .gallery-delete-dialog::backdrop,
 .avatar-dialog::backdrop {
   background: var(--color-backdrop);
@@ -867,14 +873,14 @@
 }
 
 /* Tytuł okna */
-.spot-report-form h2,
+.spot-dialog-form h2,
 .gallery-delete-dialog h3,
 .avatar-dialog h2 {
   margin: 0 var(--space-8) var(--space-2) 0;
   font-size: var(--font-size-xl);
 }
 
-.spot-report-close {
+.spot-dialog-close {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
@@ -966,7 +972,7 @@
 
 /* ---------- Zakładki paneli ---------- */
 
-.admin-tabs {
+.panel-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -974,7 +980,7 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.admin-tab {
+.panel-tab {
   display: inline-flex;
   padding: var(--space-3) var(--space-4);
   border-bottom: 3px solid transparent;
@@ -984,8 +990,8 @@
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.admin-tab:hover,
-.admin-tab[aria-current="page"] {
+.panel-tab:hover,
+.panel-tab[aria-current="page"] {
   border-bottom-color: var(--color-brand);
   color: var(--color-brand);
 }
@@ -1122,20 +1128,20 @@
   }
 
   /* Zakładki w dwóch kolumnach zamiast paska przewijanego w bok */
-  .admin-tabs {
+  .panel-tabs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
   }
 
-  .admin-tab {
+  .panel-tab {
     justify-content: center;
     padding: var(--space-3) var(--space-2);
     text-align: center;
     white-space: normal;
   }
 
-  .admin-tab:last-child:nth-child(odd) {
+  .panel-tab:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 

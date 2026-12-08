@@ -28,7 +28,9 @@ require __DIR__ . '/partials/document-start.html.php';
                 <div class="notification-full-item<?= $notification->isRead() ? '' : ' is-unread' ?>">
                     <p class="notification-full-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></p>
                     <div class="notification-full-meta">
-                        <time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time>
+                        <time
+                            datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"
+                        ><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time>
                         <span class="notification-read-state"><?= $notification->isRead() ? 'Przeczytane' : 'Nowe' ?></span>
                     </div>
                 </div>

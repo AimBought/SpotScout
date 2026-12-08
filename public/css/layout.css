@@ -233,7 +233,10 @@ main.page {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .filter-category-chip span {
@@ -337,7 +340,10 @@ main.page {
   color: var(--color-muted);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
-  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .nav-link:hover,
@@ -381,7 +387,10 @@ main.page {
 .logout-link,
 .notification-trigger {
   color: var(--color-text);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .logout-link:hover,
@@ -687,7 +696,12 @@ main.page {
   z-index: 0;
   width: clamp(10rem, 24vw, 26rem);
   content: "";
-  background: linear-gradient(90deg, var(--color-surface) 0%, color-mix(in srgb, var(--color-surface) 48%, transparent) 48%, transparent 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface) 0%,
+    color-mix(in srgb, var(--color-surface) 48%, transparent) 48%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 
@@ -958,7 +972,12 @@ main.page {
   }
 
   .split-image::before {
-    background: linear-gradient(180deg, transparent 8%, color-mix(in srgb, var(--color-scrim-strong) 20%, transparent) 36%, var(--color-scrim-strong) 100%);
+    background: linear-gradient(
+      180deg,
+      transparent 8%,
+      color-mix(in srgb, var(--color-scrim-strong) 20%, transparent) 36%,
+      var(--color-scrim-strong) 100%
+    );
   }
 
   /* Przejście w kolor strony tylko w dolnym marginesie: wyżej, pod tekstem, zostaje ciemny gradient

@@ -1,0 +1,7 @@
+# Pliki tekstowe mają w repozytorium i w kopii roboczej końce linii LF (PSR-12 wymaga LF w plikach PHP).
+# Ustawienie ma pierwszeństwo przed core.autocrlf, więc na Windows i Linuksie pliki wyglądają tak samo.
+* text=auto eol=lf
+
+*.jpg binary
+*.png binary
+*.woff2 binary

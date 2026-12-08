@@ -6,7 +6,11 @@ $withMap = true;
 require __DIR__ . '/partials/document-start.html.php';
 ?>
 <main id="main-content" class="page form-container">
-    <header class="auth-header"><span class="radar-status">● NOWE MIEJSCE</span><h1 id="add-spot-heading">Dodaj spot</h1><p class="text-muted">Podziel się ciekawą lokalizacją ze społecznością SpotScout.</p></header>
+    <header class="auth-header">
+        <span class="radar-status">● NOWE MIEJSCE</span>
+        <h1 id="add-spot-heading">Dodaj spot</h1>
+        <p class="text-muted">Podziel się ciekawą lokalizacją ze społecznością SpotScout.</p>
+    </header>
     <?php require __DIR__ . '/partials/form-error-summary.html.php'; ?>
     <form action="/spot/add" method="post" enctype="multipart/form-data" class="form-stack" id="spot-add-form">
         <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">

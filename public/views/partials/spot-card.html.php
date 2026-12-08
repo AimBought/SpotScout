@@ -27,14 +27,27 @@ $coordinates = Format::coordinates($spot->getLatitude(), $spot->getLongitude(), 
 $hasCoordinates = $coordinates !== null;
 $showAuthor = in_array($cardVariant, ['explore', 'saved'], true) && $spot->getUserId() !== null;
 // Wariant w klasie kafelka: CSS rezerwuje miejsce na przyciski w rogu zdjęcia (dwa w Explore, jeden na listach profilu).
-$variantClasses = ['explore' => 'spot-card--explore', 'owner' => 'spot-card--owner', 'saved' => 'spot-card--saved', 'public' => 'spot-card--public'];
+$variantClasses = [
+    'explore' => 'spot-card--explore',
+    'owner' => 'spot-card--owner',
+    'saved' => 'spot-card--saved',
+    'public' => 'spot-card--public',
+];
 $statuses = [
     'pending' => ['status-pending', 'Oczekuje na weryfikację'],
     'rejected' => ['status-rejected', 'Odrzucony'],
     'approved' => ['status-approved', 'Zatwierdzony'],
 ];
 ?>
-<article class="spot-card <?= $variantClasses[$cardVariant] ?>"<?= $cardHidden ? ' hidden' : '' ?> data-spot-id="<?= $spotId ?>" data-title="<?= $title ?>" data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>" data-upvotes="<?= $spot->getUpvoteCount() ?>" data-lat="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') : '' ?>" data-lng="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') : '' ?>">
+<article
+    class="spot-card <?= $variantClasses[$cardVariant] ?>"<?= $cardHidden ? ' hidden' : '' ?>
+    data-spot-id="<?= $spotId ?>"
+    data-title="<?= $title ?>"
+    data-category="<?= htmlspecialchars(implode(',', $spot->getCategories()), ENT_QUOTES, 'UTF-8') ?>"
+    data-upvotes="<?= $spot->getUpvoteCount() ?>"
+    data-lat="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLatitude(), ENT_QUOTES, 'UTF-8') : '' ?>"
+    data-lng="<?= $hasCoordinates ? htmlspecialchars((string) $spot->getLongitude(), ENT_QUOTES, 'UTF-8') : '' ?>"
+>
     <a class="spot-card-link" href="/spot/details/<?= $spotId ?>">
         <div class="spot-card-visual" style="--spot-card-image: url('<?= htmlspecialchars($spot->getPreviewImageUrl(), ENT_QUOTES, 'UTF-8') ?>')">
             <?php if ($spot->getCategory() !== null): ?><ul class="tag-list"><li class="badge"><?= htmlspecialchars($spot->getCategory(), ENT_QUOTES, 'UTF-8') ?></li></ul><?php endif; ?>
@@ -46,7 +59,9 @@ $statuses = [
                 <?php [$statusClass, $statusLabel] = $statuses[$spot->getStatus()]; ?>
                 <div class="spot-card-status">
                     <p class="spot-status-badge <?= $statusClass ?>"><?= $statusLabel ?></p>
-                    <?php if ($spot->getStatus() === 'rejected' && $spot->getRejectionReason() !== null): ?><p class="spot-card-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+                    <?php if ($spot->getStatus() === 'rejected' && $spot->getRejectionReason() !== null): ?>
+                        <p class="spot-card-reason"><strong>Powód:</strong> <?= htmlspecialchars($spot->getRejectionReason(), ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
             <footer class="spot-card-footer">
@@ -55,7 +70,15 @@ $statuses = [
             </footer>
         </div>
     </a>
-    <?php if ($showAuthor): ?><a class="spot-card-author-link" href="/users/<?= (int) $spot->getUserId() ?>"><img class="spot-author-avatar" src="<?= htmlspecialchars($spot->getAuthorAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="" width="24" height="24">Dodano przez <?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></a><?php endif; ?>
+    <?php if ($showAuthor): ?>
+        <a class="spot-card-author-link" href="/users/<?= (int) $spot->getUserId() ?>"><img
+            class="spot-author-avatar"
+            src="<?= htmlspecialchars($spot->getAuthorAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>"
+            alt=""
+            width="24"
+            height="24"
+        >Dodano przez <?= htmlspecialchars($spot->getAuthorName() ?? 'Użytkownik', ENT_QUOTES, 'UTF-8') ?></a>
+    <?php endif; ?>
     <?php if (in_array($cardVariant, ['explore', 'saved'], true)): ?>
         <?php $toggle = ['type' => 'bookmark', 'spot' => $spot, 'active' => $isBookmarked, 'returnTo' => $returnTo]; require __DIR__ . '/spot-toggle-form.html.php'; ?>
     <?php endif; ?>

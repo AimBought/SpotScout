@@ -3,10 +3,18 @@
  */
 import {initCharCounters} from './modules/char-counter.js';
 import {bindDialog, confirmBeforeSubmit} from './modules/dialog.js';
-import {clearFieldError, enableValidation, isJpegOrPng, maxLengthRule, showFieldError} from './modules/form-validation.js';
+import {
+    clearFieldError,
+    enableValidation,
+    isJpegOrPng,
+    maxLengthRule,
+    showFieldError,
+} from './modules/form-validation.js';
 import {readPageData} from './modules/page-data.js';
 
 const AVATAR_TYPE_ERROR = 'Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.';
+const DELETE_SPOT_CONFIRMATION = 'Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.';
+const KEYBOARD_DIRECTIONS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 
 function initBioDialog() {
     const dialog = document.getElementById('bio-dialog');
@@ -28,68 +36,108 @@ function initBioDialog() {
     })]);
 }
 
-/**
- * Awatar: wybrany plik jest rysowany na canvas, gdzie można go przesuwać i powiększać.
- * Na serwer trafia kwadratowy wycinek zapisany jako JPEG, a nie oryginalny plik.
- */
 function initAvatarEditor() {
     const dialog = document.getElementById('avatar-dialog');
     const form = document.getElementById('avatar-form');
     if (!dialog || !form) return;
 
-    const fileInput = document.getElementById('avatar-file');
-    const chooseButton = document.getElementById('choose-avatar-file');
-    const canvas = document.getElementById('avatar-crop-canvas');
-    const context = canvas.getContext('2d');
-    const zoomInput = document.getElementById('avatar-zoom');
-    const saveButton = document.getElementById('save-avatar');
-    // Komunikat o pliku stoi pod przyciskiem wyboru; ukryte pole typu file nie może go opisywać.
-    const fileErrorRule = {name: 'avatar-file', field: chooseButton, markInvalid: false};
+    new AvatarEditor(form).bind(dialog);
+}
 
-    let sourceImage = null;
-    const crop = {x: 0, y: 0, side: 0};
-    let dragPoint = null;
-    let dragStart = null;
+/**
+ * Awatar: wybrany plik jest rysowany na canvas, gdzie można go przesuwać i powiększać.
+ * Na serwer trafia kwadratowy wycinek zapisany jako JPEG, a nie oryginalny plik.
+ */
+class AvatarEditor {
+    #form;
+    #fileInput;
+    #chooseButton;
+    #canvas;
+    #context;
+    #zoomInput;
+    #saveButton;
+    #fileErrorRule;
+    #sourceImage = null;
+    #crop = {x: 0, y: 0, side: 0};
+    #dragPoint = null;
+    #dragStart = null;
 
-    function clampCrop() {
-        const maxX = Math.max(0, sourceImage.naturalWidth - crop.side);
-        const maxY = Math.max(0, sourceImage.naturalHeight - crop.side);
+    constructor(form) {
+        this.#form = form;
+        this.#fileInput = document.getElementById('avatar-file');
+        this.#chooseButton = document.getElementById('choose-avatar-file');
+        this.#canvas = document.getElementById('avatar-crop-canvas');
+        this.#context = this.#canvas.getContext('2d');
+        this.#zoomInput = document.getElementById('avatar-zoom');
+        this.#saveButton = document.getElementById('save-avatar');
+        // Komunikat o pliku stoi pod przyciskiem wyboru; ukryte pole typu file nie może go opisywać.
+        this.#fileErrorRule = {name: 'avatar-file', field: this.#chooseButton, markInvalid: false};
+    }
+
+    /** @param {HTMLDialogElement} dialog */
+    bind(dialog) {
+        const chooseFile = () => this.#chooseFile();
+        bindDialog(dialog, {
+            openButton: document.getElementById('open-avatar-editor'),
+            closeButtons: [document.getElementById('cancel-avatar-edit')],
+            onOpen: chooseFile,
+        });
+        this.#chooseButton.addEventListener('click', chooseFile);
+        this.#fileInput.addEventListener('change', () => {
+            const file = this.#fileInput.files?.[0];
+            if (file) this.#loadFile(file);
+        });
+        this.#zoomInput.addEventListener('input', () => this.#zoom());
+        this.#canvas.addEventListener('pointerdown', event => this.#startDrag(event));
+        this.#canvas.addEventListener('pointermove', event => this.#drag(event));
+        this.#canvas.addEventListener('pointerup', event => this.#endDrag(event));
+        this.#canvas.addEventListener('pointercancel', event => this.#endDrag(event));
+        this.#canvas.addEventListener('keydown', event => this.#moveWithKeyboard(event));
+        this.#form.addEventListener('submit', event => this.#submitCroppedAvatar(event));
+    }
+
+    #clampCrop() {
+        const crop = this.#crop;
+        const maxX = Math.max(0, this.#sourceImage.naturalWidth - crop.side);
+        const maxY = Math.max(0, this.#sourceImage.naturalHeight - crop.side);
         crop.x = Math.max(0, Math.min(maxX, crop.x));
         crop.y = Math.max(0, Math.min(maxY, crop.y));
     }
 
-    function drawCrop() {
-        if (!sourceImage) return;
-        clampCrop();
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(sourceImage, crop.x, crop.y, crop.side, crop.side, 0, 0, canvas.width, canvas.height);
+    #drawCrop() {
+        if (!this.#sourceImage) return;
+        this.#clampCrop();
+        const {x, y, side} = this.#crop;
+        const {width, height} = this.#canvas;
+        this.#context.clearRect(0, 0, width, height);
+        this.#context.drawImage(this.#sourceImage, x, y, side, side, 0, 0, width, height);
     }
 
-    function chooseFile() {
-        fileInput.value = '';
-        fileInput.click();
+    #chooseFile() {
+        this.#fileInput.value = '';
+        this.#fileInput.click();
     }
 
-    function setEditingEnabled(enabled) {
-        zoomInput.disabled = !enabled;
-        saveButton.disabled = !enabled;
+    #setEditingEnabled(enabled) {
+        this.#zoomInput.disabled = !enabled;
+        this.#saveButton.disabled = !enabled;
         // Podgląd przyjmuje fokus dopiero z wczytanym zdjęciem: wtedy strzałki przesuwają kadr.
-        if (enabled) canvas.tabIndex = 0;
-        else canvas.removeAttribute('tabindex');
+        if (enabled) this.#canvas.tabIndex = 0;
+        else this.#canvas.removeAttribute('tabindex');
     }
 
-    function rejectFile(imageUrl = null) {
+    #rejectFile(imageUrl = null) {
         if (imageUrl) URL.revokeObjectURL(imageUrl);
-        showFieldError(fileErrorRule, AVATAR_TYPE_ERROR);
-        chooseButton.focus();
+        showFieldError(this.#fileErrorRule, AVATAR_TYPE_ERROR);
+        this.#chooseButton.focus();
     }
 
-    function loadFile(file) {
-        sourceImage = null;
-        setEditingEnabled(false);
-        context.clearRect(0, 0, canvas.width, canvas.height);
+    #loadFile(file) {
+        this.#sourceImage = null;
+        this.#setEditingEnabled(false);
+        this.#context.clearRect(0, 0, this.#canvas.width, this.#canvas.height);
         if (!isJpegOrPng(file)) {
-            rejectFile();
+            this.#rejectFile();
             return;
         }
 
@@ -97,108 +145,99 @@ function initAvatarEditor() {
         const image = new Image();
         image.onload = () => {
             URL.revokeObjectURL(imageUrl);
-            clearFieldError(fileErrorRule);
-            sourceImage = image;
-            crop.side = Math.min(image.naturalWidth, image.naturalHeight);
-            crop.x = (image.naturalWidth - crop.side) / 2;
-            crop.y = (image.naturalHeight - crop.side) / 2;
-            zoomInput.value = '1';
-            setEditingEnabled(true);
-            drawCrop();
+            clearFieldError(this.#fileErrorRule);
+            this.#showImage(image);
         };
         // Plik z rozszerzeniem .jpg lub .png, którego przeglądarka nie potrafi odczytać jako obrazu.
-        image.onerror = () => rejectFile(imageUrl);
+        image.onerror = () => this.#rejectFile(imageUrl);
         image.src = imageUrl;
     }
 
-    function zoom() {
-        if (!sourceImage) return;
+    /** Nowe zdjęcie startuje od największego kwadratu ze środka obrazu, bez powiększenia. */
+    #showImage(image) {
+        const crop = this.#crop;
+        this.#sourceImage = image;
+        crop.side = Math.min(image.naturalWidth, image.naturalHeight);
+        crop.x = (image.naturalWidth - crop.side) / 2;
+        crop.y = (image.naturalHeight - crop.side) / 2;
+        this.#zoomInput.value = '1';
+        this.#setEditingEnabled(true);
+        this.#drawCrop();
+    }
+
+    #zoom() {
+        if (!this.#sourceImage) return;
+        const crop = this.#crop;
         const centerX = crop.x + crop.side / 2;
         const centerY = crop.y + crop.side / 2;
-        crop.side = Math.min(sourceImage.naturalWidth, sourceImage.naturalHeight) / Number(zoomInput.value);
+        const fullSide = Math.min(this.#sourceImage.naturalWidth, this.#sourceImage.naturalHeight);
+        crop.side = fullSide / Number(this.#zoomInput.value);
         crop.x = centerX - crop.side / 2;
         crop.y = centerY - crop.side / 2;
-        drawCrop();
+        this.#drawCrop();
     }
 
     // Przeciąganie wskaźnikiem (mysz, dotyk, rysik) przesuwa kadr; przesunięcie przeliczane jest na piksele obrazu.
-    function startDrag(event) {
-        if (!sourceImage) return;
-        dragPoint = {x: event.clientX, y: event.clientY};
-        dragStart = dragPoint;
-        canvas.setPointerCapture(event.pointerId);
+    #startDrag(event) {
+        if (!this.#sourceImage) return;
+        this.#dragPoint = {x: event.clientX, y: event.clientY};
+        this.#dragStart = this.#dragPoint;
+        this.#canvas.setPointerCapture(event.pointerId);
     }
 
-    function drag(event) {
-        if (!sourceImage || !dragPoint) return;
-        const scale = crop.side / canvas.getBoundingClientRect().width;
-        crop.x -= (event.clientX - dragPoint.x) * scale;
-        crop.y -= (event.clientY - dragPoint.y) * scale;
-        dragPoint = {x: event.clientX, y: event.clientY};
-        drawCrop();
+    #drag(event) {
+        if (!this.#sourceImage || !this.#dragPoint) return;
+        const crop = this.#crop;
+        const scale = crop.side / this.#canvas.getBoundingClientRect().width;
+        crop.x -= (event.clientX - this.#dragPoint.x) * scale;
+        crop.y -= (event.clientY - this.#dragPoint.y) * scale;
+        this.#dragPoint = {x: event.clientX, y: event.clientY};
+        this.#drawCrop();
     }
 
     /**
      * Kliknięcie bez przeciągania ustawia środek kadru w klikniętym miejscu: zastępuje przeciąganie
      * dla osób, które nie mogą przesuwać wskaźnika z wciśniętym przyciskiem (WCAG 2.5.7).
      */
-    function endDrag(event) {
-        const start = dragStart;
-        dragPoint = null;
-        dragStart = null;
-        if (!sourceImage || !start || event.type !== 'pointerup') return;
+    #endDrag(event) {
+        const start = this.#dragStart;
+        this.#dragPoint = null;
+        this.#dragStart = null;
+        if (!this.#sourceImage || !start || event.type !== 'pointerup') return;
         if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
-        const bounds = canvas.getBoundingClientRect();
-        crop.x += ((event.clientX - bounds.left) / bounds.width - 0.5) * crop.side;
-        crop.y += ((event.clientY - bounds.top) / bounds.height - 0.5) * crop.side;
-        drawCrop();
+        const bounds = this.#canvas.getBoundingClientRect();
+        this.#crop.x += ((event.clientX - bounds.left) / bounds.width - 0.5) * this.#crop.side;
+        this.#crop.y += ((event.clientY - bounds.top) / bounds.height - 0.5) * this.#crop.side;
+        this.#drawCrop();
     }
 
     /** Strzałki przesuwają kadr o 5% jego boku, z Shift o 20% (obsługa bez myszy, WCAG 2.1.1). */
-    function moveWithKeyboard(event) {
-        const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
-        if (!sourceImage || !directions[event.key]) return;
+    #moveWithKeyboard(event) {
+        const direction = KEYBOARD_DIRECTIONS[event.key];
+        if (!this.#sourceImage || !direction) return;
         event.preventDefault();
-        const step = crop.side * (event.shiftKey ? 0.2 : 0.05);
-        crop.x += directions[event.key][0] * step;
-        crop.y += directions[event.key][1] * step;
-        drawCrop();
+        const step = this.#crop.side * (event.shiftKey ? 0.2 : 0.05);
+        this.#crop.x += direction[0] * step;
+        this.#crop.y += direction[1] * step;
+        this.#drawCrop();
     }
 
     /** Zamienia wybrany plik na wycinek z canvas (JPEG) i dopiero wtedy wysyła formularz. */
-    function submitCroppedAvatar(event) {
-        if (!sourceImage) return;
+    #submitCroppedAvatar(event) {
+        if (!this.#sourceImage) return;
         event.preventDefault();
-        saveButton.disabled = true;
-        canvas.toBlob(blob => {
+        this.#saveButton.disabled = true;
+        this.#canvas.toBlob(blob => {
             if (!blob) {
-                saveButton.disabled = false;
+                this.#saveButton.disabled = false;
                 return;
             }
             const transfer = new DataTransfer();
             transfer.items.add(new File([blob], 'avatar.jpg', {type: 'image/jpeg'}));
-            fileInput.files = transfer.files;
-            form.submit();
+            this.#fileInput.files = transfer.files;
+            this.#form.submit();
         }, 'image/jpeg', 0.92);
     }
-
-    bindDialog(dialog, {
-        openButton: document.getElementById('open-avatar-editor'),
-        closeButtons: [document.getElementById('cancel-avatar-edit')],
-        onOpen: chooseFile,
-    });
-    chooseButton.addEventListener('click', chooseFile);
-    fileInput.addEventListener('change', () => {
-        const file = fileInput.files?.[0];
-        if (file) loadFile(file);
-    });
-    zoomInput.addEventListener('input', zoom);
-    canvas.addEventListener('pointerdown', startDrag);
-    canvas.addEventListener('pointermove', drag);
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
-    canvas.addEventListener('keydown', moveWithKeyboard);
-    form.addEventListener('submit', submitCroppedAvatar);
 }
 
 /** Licznik w nagłówku „Saved spots” po zapisaniu lub usunięciu zakładki przez Fetch API (bookmarks.js). */
@@ -217,7 +256,7 @@ function initProfilePage() {
     initBioDialog();
     initAvatarEditor();
     initSavedSpotsCounter();
-    confirmBeforeSubmit(document.querySelectorAll('.profile-spot-delete'), 'Czy na pewno chcesz usunąć ten spot? Tej operacji nie można cofnąć.');
+    confirmBeforeSubmit(document.querySelectorAll('.profile-spot-delete'), DELETE_SPOT_CONFIRMATION);
 }
 
 initProfilePage();

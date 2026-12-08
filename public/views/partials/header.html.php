@@ -33,12 +33,34 @@ use App\View\Icon;
                     <strong class="filter-panel-heading">Filter categories</strong>
                     <div class="filter-category-grid">
                         <?php foreach ($spotCategories as $searchCategory): ?>
-                            <label class="pill-control filter-category-chip"><input type="checkbox" name="categories[]" value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>><span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span></label>
+                            <label class="pill-control filter-category-chip">
+                                <input
+                                    type="checkbox"
+                                    name="categories[]"
+                                    value="<?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?>"
+                                    <?= in_array($searchCategory, $selectedSearchCategories, true) ? 'checked' : '' ?>
+                                >
+                                <span><?= htmlspecialchars($searchCategory, ENT_QUOTES, 'UTF-8') ?></span>
+                            </label>
                         <?php endforeach; ?>
                     </div>
                     <label class="filter-number-control" for="minUpvotesInput"><span>Min. upvotes</span><input type="number" id="minUpvotesInput" min="0" placeholder="Min. upvotes"></label>
-                    <label class="filter-sort-control" for="spotSortSelect"><span>Sort by upvotes</span><select id="spotSortSelect"><option value="default">Default order</option><option value="upvotes-desc">Most upvotes</option><option value="upvotes-asc">Fewest upvotes</option></select></label>
-                    <label class="filter-radius-control" for="radiusSelect"><span>Radius from map point</span><select id="radiusSelect"><option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option><option value="5">5 km</option><option value="10" selected>10 km</option><option value="15">15 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="75">75 km</option><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="500">500 km</option></select></label>
+                    <label class="filter-sort-control" for="spotSortSelect">
+                        <span>Sort by upvotes</span>
+                        <select id="spotSortSelect">
+                            <option value="default">Default order</option>
+                            <option value="upvotes-desc">Most upvotes</option>
+                            <option value="upvotes-asc">Fewest upvotes</option>
+                        </select>
+                    </label>
+                    <label class="filter-radius-control" for="radiusSelect">
+                        <span>Radius from map point</span>
+                        <select id="radiusSelect">
+                            <?php foreach ([1, 2, 3, 5, 10, 15, 25, 50, 75, 100, 150, 200, 500] as $radiusKm): ?>
+                                <option value="<?= (int) $radiusKm ?>"<?= $radiusKm === 10 ? ' selected' : '' ?>><?= (int) $radiusKm ?> km</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
                     <button type="button" id="pickLocationBtn" class="btn btn-outline filter-panel-action">Wybierz punkt na mapie</button>
                     <button type="button" id="clearLocationBtn" class="btn btn-outline filter-location-clear" hidden>Usuń punkt</button>
                     <small id="locationPickStatus" class="filter-location-status" aria-live="polite">Punkt nie został wybrany</small>
@@ -58,20 +80,38 @@ use App\View\Icon;
             <summary class="notification-trigger" title="Powiadomienia">
                 <?= Icon::svg('bell', 21) ?>
                 <span class="sr-only">Powiadomienia</span>
-                <span class="notification-count" data-notification-count <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span><span class="sr-only" data-notification-count-label <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>> nieprzeczytane</span>
+                <span
+                    class="notification-count"
+                    data-notification-count
+                    <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>
+                ><?= $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount ?></span>
+                <span class="sr-only" data-notification-count-label <?= $unreadNotificationCount === 0 ? 'hidden' : '' ?>> nieprzeczytane</span>
             </summary>
             <div class="notification-popover">
                 <h2>Powiadomienia</h2>
                 <p class="notification-loading" data-notification-loading role="status" hidden>Ładowanie powiadomień…</p>
                 <p class="notification-error" data-notification-error role="alert" hidden></p>
                 <div data-notification-items aria-live="polite">
-                    <?php if ($unreadNotifications === []): ?><p class="notification-empty">Brak nowych powiadomień.</p>
-                    <?php else: ?><?php foreach ($unreadNotifications as $notification): ?><div class="notification-item"><span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span><time datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time></div><?php endforeach; ?><?php endif; ?>
+                    <?php if ($unreadNotifications === []): ?>
+                        <p class="notification-empty">Brak nowych powiadomień.</p>
+                    <?php endif; ?>
+                    <?php foreach ($unreadNotifications as $notification): ?>
+                        <div class="notification-item">
+                            <span class="notification-message"><?= htmlspecialchars($notification->getMessage(), ENT_QUOTES, 'UTF-8') ?></span>
+                            <time
+                                datetime="<?= htmlspecialchars($notification->getCreatedAt()->format(DATE_ATOM), ENT_QUOTES, 'UTF-8') ?>"
+                            ><?= htmlspecialchars($notification->getCreatedAt()->format('d.m.Y H:i'), ENT_QUOTES, 'UTF-8') ?></time>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
                 <form action="/notifications/read" method="post" data-notification-read-form <?= $unreadNotifications === [] ? 'hidden' : '' ?>>
                     <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
-                    <div data-notification-read-ids><?php foreach ($unreadNotifications as $notification): ?><input type="hidden" name="notification_ids[]" value="<?= $notification->getId() ?>"><?php endforeach; ?></div>
+                    <div data-notification-read-ids>
+                        <?php foreach ($unreadNotifications as $notification): ?>
+                            <input type="hidden" name="notification_ids[]" value="<?= $notification->getId() ?>">
+                        <?php endforeach; ?>
+                    </div>
                     <button class="btn btn-outline notification-mark-read" type="submit">Oznacz jako przeczytane</button>
                 </form>
                 <a class="notification-all-link" href="/notifications">Zobacz wszystkie powiadomienia</a>
@@ -83,7 +123,15 @@ use App\View\Icon;
             <ul class="nav-list">
                 <?php if ($currentUser !== null): ?>
                     <li><a href="/spot/add" class="btn btn-primary">+ New Spot</a></li>
-                    <li><a href="/profile" class="profile-pill profile-link"><img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32"><span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span><?php if ($currentUser->isStaff()): ?><span class="role-badge"><?= $currentUser->isAdmin() ? 'Admin' : 'Moderator' ?></span><?php endif; ?></a></li>
+                    <li>
+                        <a href="/profile" class="profile-pill profile-link">
+                            <img class="header-avatar" src="<?= htmlspecialchars($currentUser->getAvatarUrl(), ENT_QUOTES, 'UTF-8') ?>" alt="" width="32" height="32">
+                            <span><?= htmlspecialchars($currentUser->getName(), ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php if ($currentUser->isStaff()): ?>
+                                <span class="role-badge"><?= $currentUser->isAdmin() ? 'Admin' : 'Moderator' ?></span>
+                            <?php endif; ?>
+                        </a>
+                    </li>
                     <li>
                         <form action="/logout" method="post" class="logout-form">
                             <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">

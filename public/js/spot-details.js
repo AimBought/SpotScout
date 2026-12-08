@@ -9,6 +9,10 @@ import {DEFAULT_SPOT_CENTER, createLocationPicker, createMap, isLeafletAvailable
 import {readPageData} from './modules/page-data.js';
 import {reasonMessage, spotLocationRule} from './modules/spot-form.js';
 
+const IMAGE_STATUS_LABELS = {pending: 'Oczekuje na weryfikację', rejected: 'Zdjęcie odrzucone'};
+const ownImageLimitError = limit => `Możesz mieć maksymalnie ${limit} własnych zdjęć przy jednym spocie. `
+    + 'Usuń jedno ze swoich zdjęć, aby dodać kolejne.';
+
 /** Okno usuwania spotu; moderacja usuwająca cudzy spot musi podać powód. */
 function initDeleteSpotDialog() {
     const dialog = document.getElementById('delete-spot-dialog');
@@ -26,48 +30,66 @@ function initReportDialog(spot) {
     const dialog = document.getElementById('report-dialog');
     if (!dialog) return;
 
-    const form = dialog.querySelector('form');
-    const typeSelect = document.getElementById('report-type');
+    const fields = {
+        typeSelect: document.getElementById('report-type'),
+        photoPicker: document.getElementById('report-photo-picker'),
+        latitudeInput: document.getElementById('report-proposed-latitude'),
+        longitudeInput: document.getElementById('report-proposed-longitude'),
+        description: document.getElementById('report-description'),
+    };
+    const {typeSelect, photoPicker} = fields;
     const locationPicker = document.getElementById('report-location-picker');
-    const photoPicker = document.getElementById('report-photo-picker');
-    const mapElement = document.getElementById('report-location-map');
-    const latitudeInput = document.getElementById('report-proposed-latitude');
-    const longitudeInput = document.getElementById('report-proposed-longitude');
-    const description = document.getElementById('report-description');
-    const photoCheckboxes = [...photoPicker.querySelectorAll('input[name="photo_keys[]"]')];
-    let map = null;
+    const showLocationMap = lazyLocationMap(spot, document.getElementById('report-location-map'), fields);
 
     bindDialog(dialog, {
         openButton: document.getElementById('open-report-dialog'),
         closeButtons: [document.getElementById('close-report-dialog')],
     });
-
-    // Mapa powstaje dopiero po wybraniu typu „Lokalizacja”: Leaflet musi znać wymiary widocznego kontenera.
-    function showLocationMap() {
-        if (map) {
-            map.invalidateSize();
-            return;
-        }
-        if (!isLeafletAvailable()) return;
-        const currentPosition = spot.latitude !== null && spot.longitude !== null ? [spot.latitude, spot.longitude] : null;
-        map = createMap(mapElement, currentPosition ?? DEFAULT_SPOT_CENTER, 13);
-        if (currentPosition) L.marker(currentPosition, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
-        createLocationPicker(map, {latitudeInput, longitudeInput});
-    }
-
     typeSelect.addEventListener('change', () => {
         locationPicker.hidden = typeSelect.value !== 'location';
         photoPicker.hidden = typeSelect.value !== 'photo';
         if (typeSelect.value === 'location') requestAnimationFrame(showLocationMap);
     });
+    enableValidation(dialog.querySelector('form'), reportRules(fields));
+}
 
-    enableValidation(form, [
+/**
+ * Mapa proponowanej lokalizacji powstaje przy pierwszym wywołaniu, czyli po wybraniu typu „Lokalizacja”:
+ * Leaflet musi znać wymiary widocznego kontenera.
+ */
+function lazyLocationMap(spot, mapElement, {latitudeInput, longitudeInput}) {
+    let map = null;
+
+    return () => {
+        if (map) {
+            map.invalidateSize();
+            return;
+        }
+        if (!isLeafletAvailable()) return;
+        const currentPosition = spot.latitude !== null && spot.longitude !== null
+            ? [spot.latitude, spot.longitude]
+            : null;
+        map = createMap(mapElement, currentPosition ?? DEFAULT_SPOT_CENTER, 13);
+        if (currentPosition) {
+            L.marker(currentPosition, {alt: 'Obecna lokalizacja'}).addTo(map).bindPopup('Obecna lokalizacja');
+        }
+        createLocationPicker(map, {latitudeInput, longitudeInput});
+    };
+}
+
+function reportRules({typeSelect, photoPicker, latitudeInput, longitudeInput, description}) {
+    const photoCheckboxes = [...photoPicker.querySelectorAll('input[name="photo_keys[]"]')];
+
+    return [
         {
             name: 'report-type',
             field: typeSelect,
             validate: () => (typeSelect.value === '' ? 'Wybierz typ zgłoszenia.' : null),
         },
-        spotLocationRule(latitudeInput, longitudeInput, {name: 'report-location', isRequired: () => typeSelect.value === 'location'}),
+        spotLocationRule(latitudeInput, longitudeInput, {
+            name: 'report-location',
+            isRequired: () => typeSelect.value === 'location',
+        }),
         {
             name: 'report-photos',
             field: photoPicker,
@@ -81,7 +103,7 @@ function initReportDialog(spot) {
                 : null),
         },
         maxLengthRule(description, max => `Opisz problem (od 1 do ${max} znaków).`),
-    ]);
+    ];
 }
 
 function initLocationMap(spot) {
@@ -99,59 +121,56 @@ function initGallery(spot) {
     const galleryImage = document.getElementById('gallery-image');
     if (images.length === 0 || !galleryImage) return;
 
-    const lightbox = document.getElementById('spot-lightbox');
-    const lightboxImage = document.getElementById('spot-lightbox-image');
     const deleteForm = document.getElementById('delete-gallery-photo-form');
-
-    const describe = index => `Zdjęcie ${index + 1} z ${images.length}: ${spot.title}`;
     const carousel = createCarousel(images, (image, index) => {
         galleryImage.src = image.path;
-        galleryImage.alt = describe(index);
+        galleryImage.alt = `Zdjęcie ${index + 1} z ${images.length}: ${spot.title}`;
         document.getElementById('gallery-current').textContent = String(index + 1);
+        document.getElementById('gallery-image-status').textContent = IMAGE_STATUS_LABELS[image.status] ?? '';
         renderContributor(image);
-        document.getElementById('gallery-image-status').textContent = image.status === 'pending'
-            ? 'Oczekuje na weryfikację'
-            : (image.status === 'rejected' ? 'Zdjęcie odrzucone' : '');
-        updateDeleteForm(image);
+        if (deleteForm) updateDeleteForm(deleteForm, spot, image);
     });
-
-    function renderContributor(image) {
-        const contributor = document.getElementById('gallery-contributor');
-        const authorName = image.author_name || 'Użytkownik';
-        contributor.replaceChildren(document.createTextNode('Dodano przez '));
-        if (image.contributor_user_id !== null) {
-            const link = document.createElement('a');
-            link.href = `/users/${Number(image.contributor_user_id)}`;
-            link.textContent = authorName;
-            contributor.appendChild(link);
-        } else {
-            contributor.appendChild(document.createTextNode(authorName));
-        }
-    }
-
-    // Przycisk usuwania widzi właściciel spotu, moderacja i autor danego zdjęcia.
-    function updateDeleteForm(image) {
-        if (!deleteForm) return;
-        const photoAuthorId = image.contributor_user_id === null ? null : Number(image.contributor_user_id);
-        deleteForm.hidden = !(spot.spotOwner || spot.moderator || photoAuthorId === spot.userId);
-        document.getElementById('gallery-photo-key').value = image.is_cover ? 'cover' : String(image.image_id);
-    }
 
     carousel.show(0);
     if (images.length > 1) {
         document.getElementById('gallery-previous')?.addEventListener('click', carousel.previous);
         document.getElementById('gallery-next')?.addEventListener('click', carousel.next);
     }
+    initLightbox(carousel, galleryImage);
+    if (deleteForm) initGalleryDeleteForm(deleteForm);
+}
 
-    // Zdjęcie jest w przycisku, więc podgląd otwiera także Enter i spacja.
+function renderContributor(image) {
+    const contributor = document.getElementById('gallery-contributor');
+    const authorName = image.author_name || 'Użytkownik';
+    contributor.replaceChildren(document.createTextNode('Dodano przez '));
+    if (image.contributor_user_id !== null) {
+        const link = document.createElement('a');
+        link.href = `/users/${Number(image.contributor_user_id)}`;
+        link.textContent = authorName;
+        contributor.appendChild(link);
+    } else {
+        contributor.appendChild(document.createTextNode(authorName));
+    }
+}
+
+// Przycisk usuwania widzi właściciel spotu, moderacja i autor danego zdjęcia.
+function updateDeleteForm(deleteForm, spot, image) {
+    const photoAuthorId = image.contributor_user_id === null ? null : Number(image.contributor_user_id);
+    deleteForm.hidden = !(spot.spotOwner || spot.moderator || photoAuthorId === spot.userId);
+    document.getElementById('gallery-photo-key').value = image.is_cover ? 'cover' : String(image.image_id);
+}
+
+/** Podgląd zdjęcia na pełnym ekranie. Zdjęcie jest w przycisku, więc podgląd otwiera także Enter i spacja. */
+function initLightbox(carousel, galleryImage) {
+    const lightbox = document.getElementById('spot-lightbox');
+    const lightboxImage = document.getElementById('spot-lightbox-image');
     document.getElementById('gallery-zoom').addEventListener('click', () => {
         lightboxImage.src = carousel.current.path;
         lightboxImage.alt = galleryImage.alt;
         lightbox.showModal();
     });
     bindDialog(lightbox, {closeButtons: [document.getElementById('spot-lightbox-close')], closeOnBackdrop: true});
-
-    if (deleteForm) initGalleryDeleteForm(deleteForm);
 }
 
 /** Moderacja usuwa cudze zdjęcie przez okno z powodem; właściciel i autor potwierdzają usunięcie. */
@@ -170,7 +189,10 @@ function initGalleryDeleteForm(form) {
     enableValidation(form, [maxLengthRule(reason, reasonMessage)]);
 }
 
-/** Dodawanie zdjęć do spotu: liczba, rozmiar i typ plików oraz limit własnych zdjęć przy spocie (z atrybutów data-*). */
+/**
+ * Dodawanie zdjęć do spotu: liczba, rozmiar i typ plików oraz limit własnych zdjęć przy spocie
+ * (z atrybutów data-*).
+ */
 function initContributionForm() {
     const input = document.getElementById('contribution-images');
     if (!input || input.disabled) return;
@@ -182,9 +204,8 @@ function initContributionForm() {
         field: input,
         // Formularz układa pola w jednym wierszu, więc komunikat stoi pod całym formularzem.
         after: input.form,
-        validate: () => imageFilesError(input.files) ?? (input.files.length > remainingSlots
-            ? `Możesz mieć maksymalnie ${ownImageLimit} własnych zdjęć przy jednym spocie. Usuń jedno ze swoich zdjęć, aby dodać kolejne.`
-            : null),
+        validate: () => imageFilesError(input.files)
+            ?? (input.files.length > remainingSlots ? ownImageLimitError(ownImageLimit) : null),
     }]);
 }
 

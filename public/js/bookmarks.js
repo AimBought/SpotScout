@@ -18,7 +18,9 @@ handleToggleForms({
     buttonSelector: '.spot-bookmark-button',
     // Zakładka i upvote dzielą jeden komunikat: na stronie spotu w .spot-hero-actions, na kafelku pod
     // licznikiem głosów (osobny komunikat zasłaniałby licznik). Na profilu kafelek nie ma głosowania.
-    feedbackContainer: form => form.closest('.spot-hero-actions') || form.closest('.spot-card')?.querySelector('.spot-card-vote') || form,
+    feedbackContainer: form => form.closest('.spot-hero-actions')
+        || form.closest('.spot-card')?.querySelector('.spot-card-vote')
+        || form,
     pendingMessage: 'Zapisywanie…',
     send: toggleBookmark,
     render: (form, button, {bookmarked}) => {

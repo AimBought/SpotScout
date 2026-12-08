@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-use App\Controller\DefaultController;
-use App\Controller\AdminController;
+use App\ContentSecurityPolicy;
+use App\Controller\AdminPanelController;
 use App\Controller\AppController;
-use App\Controller\ModeratorController;
+use App\Controller\ErrorController;
+use App\Controller\HomeController;
 use App\Controller\ModerationController;
+use App\Controller\ModeratorPanelController;
 use App\Controller\NotificationController;
 use App\Controller\ProfileController;
 use App\Controller\SecurityController;
 use App\Controller\SpotController;
-use App\ContentSecurityPolicy;
 use App\Database;
 use App\ErrorHandler;
 use App\Exception\HttpException;
@@ -23,7 +24,7 @@ use App\Repository\UserRepository;
 use App\RequestGuard;
 use App\Routing;
 use App\Service\Authenticator;
-use App\Service\ImageUploadService;
+use App\Service\LocalImageStorage;
 use App\Service\LoginThrottle;
 use App\Service\MailService;
 use App\Service\ModerationQueue;
@@ -54,7 +55,10 @@ ErrorHandler::register(static function () use ($cspNonce): void {
     }
 
     if ($wantsJson) {
-        echo json_encode(['error' => 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie za chwilę.'], JSON_THROW_ON_ERROR);
+        echo json_encode(
+            ['error' => 'Wystąpił nieoczekiwany błąd serwera. Spróbuj ponownie za chwilę.'],
+            JSON_THROW_ON_ERROR,
+        );
         return;
     }
     require dirname(__DIR__) . '/public/views/server-error.html.php';
@@ -70,29 +74,53 @@ $userRepository = new UserRepository($database);
 $spotRepository = new SpotRepository($database);
 $notificationRepository = new NotificationRepository($database);
 $reportRepository = new ReportRepository($database);
-$imageStorage = new ImageUploadService(__DIR__);
+$imageStorage = new LocalImageStorage(__DIR__);
 $mailer = new MailService(...$config['mail']);
 
 $userSession = new UserSession($userRepository);
 $userSession->start($isHttps);
 $spotService = new SpotService($spotRepository, $notificationRepository, $reportRepository, $imageStorage);
 $moderationQueue = new ModerationQueue($spotRepository, $reportRepository);
-$sharedViewData = (new NotificationViewDataProvider($notificationRepository))->forUser($userSession->currentUser()?->getId());
+$notificationViewData = new NotificationViewDataProvider($notificationRepository);
+$sharedViewData = $notificationViewData->forUser($userSession->currentUser()?->getId());
 $sharedViewData['cspNonce'] = $cspNonce;
 
-$defaultController = new DefaultController($spotRepository, $userSession, $sharedViewData);
+$homeController = new HomeController($spotRepository, $userSession, $sharedViewData);
+$errorController = new ErrorController($userSession, $sharedViewData);
 $loginThrottle = new LoginThrottle(new LoginAttemptRepository($database), ...$config['loginThrottle']);
-$securityController = new SecurityController($userRepository, new Authenticator($userRepository), $loginThrottle, $mailer, $spotRepository, $userSession, $sharedViewData);
+$securityController = new SecurityController(
+    $userRepository,
+    new Authenticator($userRepository),
+    $loginThrottle,
+    $mailer,
+    $spotRepository,
+    $userSession,
+    $sharedViewData,
+);
 $spotController = new SpotController($spotRepository, $spotService, $imageStorage, $userSession, $sharedViewData);
-$profileController = new ProfileController($userRepository, $spotRepository, $imageStorage, $userSession, $sharedViewData);
-$adminController = new AdminController($userRepository, $moderationQueue, $userSession, $sharedViewData);
-$moderatorController = new ModeratorController($moderationQueue, $userSession, $sharedViewData);
-$moderationController = new ModerationController($spotRepository, $notificationRepository, $reportRepository, $imageStorage, $spotService, $userSession, $sharedViewData);
+$profileController = new ProfileController(
+    $userRepository,
+    $spotRepository,
+    $imageStorage,
+    $userSession,
+    $sharedViewData,
+);
+$adminPanelController = new AdminPanelController($userRepository, $moderationQueue, $userSession, $sharedViewData);
+$moderatorPanelController = new ModeratorPanelController($moderationQueue, $userSession, $sharedViewData);
+$moderationController = new ModerationController(
+    $spotRepository,
+    $notificationRepository,
+    $reportRepository,
+    $imageStorage,
+    $spotService,
+    $userSession,
+    $sharedViewData,
+);
 $notificationController = new NotificationController($notificationRepository, $userSession, $sharedViewData);
 
 $routing = new Routing();
 
-$routing->get('/', $defaultController, 'index');
+$routing->get('/', $homeController, 'index');
 $routing->get('/login', $securityController, 'login');
 $routing->post('/login', $securityController, 'login');
 $routing->get('/register', $securityController, 'register');
@@ -117,14 +145,14 @@ $routing->get('/profile', $profileController, 'index');
 $routing->get('/users/{id:\d+}', $profileController, 'publicProfile');
 $routing->post('/profile/bio', $profileController, 'updateBio');
 $routing->post('/profile/avatar', $profileController, 'uploadAvatar');
-$routing->get('/admin', $adminController, 'index');
-$routing->get('/admin/moderator', $adminController, 'moderatorTab');
-$routing->get('/admin/photos', $adminController, 'photoTab');
-$routing->get('/admin/reports', $adminController, 'reportsTab');
-$routing->post('/admin/role', $adminController, 'changeRole');
-$routing->get('/moderator', $moderatorController, 'index');
-$routing->get('/moderator/photos', $moderatorController, 'photoTab');
-$routing->get('/moderator/reports', $moderatorController, 'reportTab');
+$routing->get('/admin', $adminPanelController, 'index');
+$routing->get('/admin/moderator', $adminPanelController, 'spotsTab');
+$routing->get('/admin/photos', $adminPanelController, 'photosTab');
+$routing->get('/admin/reports', $adminPanelController, 'reportsTab');
+$routing->post('/admin/role', $adminPanelController, 'changeRole');
+$routing->get('/moderator', $moderatorPanelController, 'spotsTab');
+$routing->get('/moderator/photos', $moderatorPanelController, 'photosTab');
+$routing->get('/moderator/reports', $moderatorPanelController, 'reportsTab');
 $routing->post('/moderate/approve', $moderationController, 'approve');
 $routing->post('/moderate/reject', $moderationController, 'reject');
 $routing->post('/moderate/image/approve', $moderationController, 'approveImage');
@@ -143,5 +171,5 @@ try {
     $routing->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
 } catch (HttpException $exception) {
     // Błędy 400/401/403/404/405/409 z routera i kontrolerów trafiają do jednej strony błędu (lub JSON).
-    $defaultController->error($exception);
+    $errorController->show($exception);
 }

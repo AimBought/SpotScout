@@ -24,7 +24,15 @@ final class Routing
 {
     private const INTEGER_PATTERN = '\d+';
 
-    /** @var array<int, array{method: string, regex: string, parameters: array<string, string>, controller: AppController, action: string}> */
+    /**
+     * @var array<int, array{
+     *     method: string,
+     *     regex: string,
+     *     parameters: array<string, string>,
+     *     controller: AppController,
+     *     action: string,
+     * }>
+     */
     private array $routes = [];
 
     /** Rejestruje trasę dla żądań GET (obsługuje też HEAD). */
@@ -33,7 +41,7 @@ final class Routing
         $this->add('GET', $path, $controller, $action);
     }
 
-    /** Rejestruje trasę dla żądań POST. */
+    /** Akcje zmieniające dane mają wyłącznie trasy POST, więc nie wywoła ich link, prefetch ani robot wyszukiwarki. */
     public function post(string $path, AppController $controller, string $action): void
     {
         $this->add('POST', $path, $controller, $action);
@@ -57,6 +65,7 @@ final class Routing
         $path = parse_url($uri, PHP_URL_PATH);
         $path = is_string($path) && $path !== '' ? $path : '/';
 
+        // Metody tras, których wzorzec pasuje do ścieżki, ale metoda jest inna (do odpowiedzi 405).
         $allowedMethods = [];
         foreach ($this->routes as $route) {
             if (preg_match($route['regex'], $path, $matches) !== 1) {
@@ -72,18 +81,25 @@ final class Routing
             return;
         }
 
-        if ($allowedMethods !== []) {
-            if (in_array('GET', $allowedMethods, true)) {
-                $allowedMethods[] = 'HEAD';
-            }
-            throw new HttpException(
-                405,
-                'Ten adres nie obsługuje metody ' . $method . '.',
-                ['Allow' => implode(', ', array_unique($allowedMethods))],
-            );
+        throw $allowedMethods === [] ? new HttpException(404) : self::methodNotAllowed($method, $allowedMethods);
+    }
+
+    /**
+     * Błąd 405 z nagłówkiem Allow, który wymienia metody obsługiwane pod tym adresem.
+     *
+     * @param array<int, string> $allowedMethods
+     */
+    private static function methodNotAllowed(string $method, array $allowedMethods): HttpException
+    {
+        if (in_array('GET', $allowedMethods, true)) {
+            $allowedMethods[] = 'HEAD';
         }
 
-        throw new HttpException(404);
+        return new HttpException(
+            405,
+            'Ten adres nie obsługuje metody ' . $method . '.',
+            ['Allow' => implode(', ', array_unique($allowedMethods))],
+        );
     }
 
     private function add(string $method, string $path, AppController $controller, string $action): void
@@ -141,7 +157,10 @@ final class Routing
 
             $id = filter_var($matches[$name], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($id === false) {
-                throw new HttpException(400, 'Nieprawidłowy identyfikator w adresie. Identyfikator musi być dodatnią liczbą całkowitą.');
+                throw new HttpException(
+                    400,
+                    'Nieprawidłowy identyfikator w adresie. Identyfikator musi być dodatnią liczbą całkowitą.',
+                );
             }
             $values[$name] = $id;
         }

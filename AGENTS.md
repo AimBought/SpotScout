@@ -5,10 +5,16 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 
 ## Struktura
 - `public/index.php` – Front Controller, punkt wejścia aplikacji i rejestracja tras.
-- `public/views/` – responsywne szablony widoków HTML (Mobile-First).
-- `public/css/style.css` – główny arkusz stylów oparty na zmiennych CSS, Flexbox i Grid.
+- `public/views/` – responsywne szablony widoków HTML (Mobile-First), części wspólne w `public/views/partials/`.
+- `public/css/` – arkusze stylów oparte na zmiennych CSS (`tokens.css`), Flexbox i Grid.
+- `public/js/` – skrypty stron (moduły ES), części wspólne w `public/js/modules/`.
 - `src/Routing.php` – dopasowanie tras i uruchamianie kontrolerów.
-- `src/controllers/` – kontrolery w namespace `App\Controller` dziedziczące po `AppController`.
+- `src/` – kod PHP według PSR-4: katalog odpowiada przestrzeni nazw (`src/Controller/` to `App\Controller`).
+  - `src/Controller/` – kontrolery dziedziczące po `AppController`.
+  - `src/Service/` – logika aplikacji (sesja, moderacja, zapis plików, poczta).
+  - `src/Repository/` – dostęp do bazy danych (interfejs i implementacja PDO).
+  - `src/Model/`, `src/DTO/`, `src/Exception/`, `src/View/` – modele, obiekty danych, wyjątki i pomocnicy widoków.
+- `bin/` – skrypty CLI, w tym kontrola jakości kodu.
 
 ## Zasady pracy
 - Zachowuj `declare(strict_types=1)` we wszystkich nowych plikach PHP.
@@ -22,6 +28,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Aplikacja dostępna pod adresem: `http://localhost:8080`
 - Aktualizacja mapy klas: `docker compose exec php composer dump-autoload`
 - Po dodaniu nowej trasy sprawdź poprawny adres docelowy oraz odpowiedź 404 dla nieistniejącego adresu.
+- Formatowanie PHP (PSR-12): `docker run --rm -v "${PWD}:/code" -w /code ghcr.io/php-cs-fixer/php-cs-fixer:3.95-php8.3 check`
+- Czytelność kodu (długość linii i funkcji, białe znaki): `docker compose exec php php bin/check-code-style.php`
+- Powtórzenia kodu: `docker compose exec php php bin/check-duplicates.php`
 - Przed zakończeniem pracy pokaż `git diff` i podsumuj zmienione pliki.
 
 ## Bezpieczeństwo

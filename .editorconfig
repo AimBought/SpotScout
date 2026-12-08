@@ -1,0 +1,27 @@
+# Wspólne ustawienia edytora: te same wcięcia i końce linii, które sprawdzają
+# PHP-CS-Fixer (PSR-12) i bin/check-code-style.php.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{php,js}]
+max_line_length = 120
+
+[public/views/**.php]
+max_line_length = 200
+
+[*.css]
+indent_size = 2
+max_line_length = 120
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false

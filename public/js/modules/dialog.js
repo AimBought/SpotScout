@@ -4,12 +4,16 @@
  * Podpina przyciski otwierające i zamykające okno.
  *
  * @param {HTMLDialogElement|null} dialog
- * @param {{openButton?: Element|null, closeButtons?: Array<Element|null>, closeOnBackdrop?: boolean, onOpen?: function(): void}} options
- *        closeOnBackdrop: zamknięcie kliknięciem w przyciemnione tło (dla podglądu zdjęć,
+ * @param {object} [options]
+ * @param {Element|null} [options.openButton]
+ * @param {Array<Element|null>} [options.closeButtons]
+ * @param {boolean} [options.closeOnBackdrop] Zamknięcie kliknięciem w przyciemnione tło (dla podglądu zdjęć,
  *        nie dla formularzy, żeby przypadkowe kliknięcie nie kasowało wpisanego tekstu).
+ * @param {function(): void} [options.onOpen]
  */
-export function bindDialog(dialog, {openButton = null, closeButtons = [], closeOnBackdrop = false, onOpen = null} = {}) {
+export function bindDialog(dialog, options = {}) {
     if (!dialog) return;
+    const {openButton = null, closeButtons = [], closeOnBackdrop = false, onOpen = null} = options;
 
     openButton?.addEventListener('click', () => {
         dialog.showModal();

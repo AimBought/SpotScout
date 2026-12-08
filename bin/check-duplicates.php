@@ -35,6 +35,8 @@ const TRIVIAL_LINE_PATTERN = '~^(?:'
     . '|<\?php|\?>|declare\(strict_types=1\);'
     . '|namespace [\w\\\\]+;|use [\w\\\\, {}]+;|import .+;'
     . '|</[\w-]+>(?:</[\w-]+>)*'                             // domknięcia znaczników HTML
+    // Znacznik z atrybutami w osobnych liniach: "<img", ">" i atrybut bez PHP (jak parametr w sygnaturze).
+    . '|<[\w-]+|/?>|[\w:-]+(?:="[^"<]*")?'
     . '|<\?php (?:endif|endforeach|else|endwhile); \?>|<\?php else: \?>|<\?php \} \?>'
     . '|\}?\s*else\s*\{?|try \{|\} finally \{|\} catch \(.*\) \{'
     . '|return;|break;|continue;'
@@ -55,32 +57,9 @@ foreach (array_slice($argv, 1) as $argument) {
     exit(2);
 }
 
+require __DIR__ . '/lib/project-files.php';
+
 $root = dirname(__DIR__);
-
-/** @return list<string> Ścieżki względne plików do sprawdzenia */
-function findFiles(string $root): array
-{
-    $files = [];
-    foreach (SCANNED_PATHS as $path) {
-        $absolute = $root . '/' . $path;
-        if (is_file($absolute)) {
-            $files[] = $path;
-            continue;
-        }
-        if (!is_dir($absolute)) {
-            continue;
-        }
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($absolute, FilesystemIterator::SKIP_DOTS));
-        foreach ($iterator as $file) {
-            if ($file->isFile() && in_array(strtolower($file->getExtension()), SCANNED_EXTENSIONS, true)) {
-                $files[] = $path . '/' . str_replace('\\', '/', substr($file->getPathname(), strlen($absolute) + 1));
-            }
-        }
-    }
-    sort($files);
-
-    return $files;
-}
 
 /** @return list<array{line: int, text: string}> Znaczące linie pliku z numerami linii */
 function meaningfulLines(string $path): array
@@ -100,7 +79,7 @@ function meaningfulLines(string $path): array
 // Każde okno N kolejnych znaczących linii dostaje skrót. Ten sam skrót w dwóch miejscach oznacza powtórzenie.
 $linesByFile = [];
 $windows = [];
-foreach (findFiles($root) as $file) {
+foreach (projectFiles($root, SCANNED_PATHS, SCANNED_EXTENSIONS) as $file) {
     $lines = meaningfulLines($root . '/' . $file);
     $linesByFile[$file] = $lines;
     for ($start = 0; $start + $minLines <= count($lines); $start++) {
@@ -166,7 +145,9 @@ $blocks = array_values(array_map(static function (array $block): array {
 
     return $block;
 }, $blocks));
-usort($blocks, static fn (array $a, array $b): int => [$b['length'], $describe($a['locations'][0])] <=> [$a['length'], $describe($b['locations'][0])]);
+// Najdłuższe bloki na początku, przy równej długości kolejność według pierwszego miejsca.
+$sortKey = static fn (array $block): array => [-$block['length'], $describe($block['locations'][0])];
+usort($blocks, static fn (array $a, array $b): int => $sortKey($a) <=> $sortKey($b));
 
 foreach ($blocks as $block) {
     printf("Powtórzony blok (%d znaczących linii, %d tokenów):\n", $block['length'], $block['tokens']);
@@ -179,9 +160,20 @@ foreach ($blocks as $block) {
 
 $fileCount = count($linesByFile);
 if ($blocks === []) {
-    printf("Brak powtórzonych bloków (próg: %d znaczących linii i %d tokenów, sprawdzone pliki: %d).\n", $minLines, $minTokens, $fileCount);
+    printf(
+        "Brak powtórzonych bloków (próg: %d znaczących linii i %d tokenów, sprawdzone pliki: %d).\n",
+        $minLines,
+        $minTokens,
+        $fileCount,
+    );
     exit(0);
 }
 
-printf("Powtórzone bloki: %d (próg: %d znaczących linii i %d tokenów, sprawdzone pliki: %d).\n", count($blocks), $minLines, $minTokens, $fileCount);
+printf(
+    "Powtórzone bloki: %d (próg: %d znaczących linii i %d tokenów, sprawdzone pliki: %d).\n",
+    count($blocks),
+    $minLines,
+    $minTokens,
+    $fileCount,
+);
 exit(1);

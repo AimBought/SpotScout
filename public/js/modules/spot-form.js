@@ -8,18 +8,19 @@ import {initCharCounters} from './char-counter.js';
 import {enableValidation, maxLengthRule} from './form-validation.js';
 import {createLocationPicker, createMap, isLeafletAvailable, readCoordinates} from './map.js';
 
-export const LOCATION_ERROR = 'Wskaż prawidłową lokalizację na mapie.';
+const LOCATION_ERROR = 'Wskaż prawidłową lokalizację na mapie.';
+const CATEGORIES_ERROR = 'Wybierz co najmniej jedną prawidłową kategorię.';
 
 /** Komunikat dla powodu, który moderacja podaje autorowi (usunięcie spotu lub zdjęcia). */
 export const reasonMessage = max => `Podaj powód (od 1 do ${max} znaków).`;
 
 /** Nazwa: od 1 znaku do limitu z maxlength. */
-export function spotTitleRule(input) {
+function spotTitleRule(input) {
     return maxLengthRule(input, max => `Podaj nazwę spotu (od 1 do ${max} znaków).`, {name: 'title'});
 }
 
 /** Opis: opcjonalny, limit z atrybutu maxlength. Komunikat stoi pod licznikiem znaków, jak w widoku PHP. */
-export function spotDescriptionRule(textarea) {
+function spotDescriptionRule(textarea) {
     return maxLengthRule(textarea, max => `Opis może mieć maksymalnie ${max} znaków.`, {
         name: 'description',
         min: 0,
@@ -38,7 +39,7 @@ export function spotCategoriesRule(fieldset, name = 'categories') {
         markInvalid: false,
         after: fieldset.querySelector('legend') ?? fieldset.firstElementChild,
         focusTarget: checkboxes[0],
-        validate: () => (checkboxes.some(checkbox => checkbox.checked) ? null : 'Wybierz co najmniej jedną prawidłową kategorię.'),
+        validate: () => (checkboxes.some(checkbox => checkbox.checked) ? null : CATEGORIES_ERROR),
     };
 }
 
@@ -77,7 +78,8 @@ export function initSpotForm(form, {fallbackCenter, fallbackZoom, infoRules = []
     if (isLeafletAvailable()) {
         // Przy edycji i po błędzie walidacji pola mają już lokalizację: mapa pokazuje ją od razu.
         const savedPosition = readCoordinates(latitudeInput, longitudeInput);
-        const map = createMap(form.querySelector('#spot-map'), savedPosition ?? fallbackCenter, savedPosition ? 14 : fallbackZoom);
+        const mapElement = form.querySelector('#spot-map');
+        const map = createMap(mapElement, savedPosition ?? fallbackCenter, savedPosition ? 14 : fallbackZoom);
         createLocationPicker(map, {latitudeInput, longitudeInput, initialPosition: savedPosition});
     }
 

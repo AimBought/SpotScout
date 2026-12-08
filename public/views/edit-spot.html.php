@@ -22,7 +22,9 @@ require __DIR__ . '/partials/document-start.html.php';
                 require __DIR__ . '/partials/spot-form-fields.html.php';
                 $locationPicker = [
                     'mapId' => 'spot-map', 'mapLabel' => 'Mapa wyboru lokalizacji',
-                    'helpId' => 'spot-location-help', 'help' => 'Kliknij mapę, aby ustawić pinezkę w nowej lokalizacji, albo wpisz współrzędne. Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.',
+                    'helpId' => 'spot-location-help',
+                    'help' => 'Kliknij mapę, aby ustawić pinezkę w nowej lokalizacji, albo wpisz współrzędne. '
+                        . 'Z klawiatury: przesuń mapę strzałkami i naciśnij Enter.',
                     'idPrefix' => '', 'namePrefix' => '', 'latitude' => $spot->getLatitude(), 'longitude' => $spot->getLongitude(),
                     'required' => true, 'errorField' => 'location',
                 ];
@@ -31,11 +33,21 @@ require __DIR__ . '/partials/document-start.html.php';
                 <?php if ($moderationReasonRequired): ?>
                     <div class="form-group">
                         <label for="moderation-reason" class="form-label-row">Powód edycji (widoczny w powiadomieniu właściciela)</label>
-                        <textarea class="form-textarea" id="moderation-reason" name="moderation_reason" rows="4" maxlength="<?= (int) $reasonMaxLength ?>" required<?= $formErrors->attributes('moderation_reason') ?>><?= htmlspecialchars($moderationReason, ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <textarea
+                            class="form-textarea"
+                            id="moderation-reason"
+                            name="moderation_reason"
+                            rows="4"
+                            maxlength="<?= (int) $reasonMaxLength ?>"
+                            required<?= $formErrors->attributes('moderation_reason') ?>
+                        ><?= htmlspecialchars($moderationReason, ENT_QUOTES, 'UTF-8') ?></textarea>
                         <?= $formErrors->message('moderation_reason') ?>
                     </div>
                 <?php endif; ?>
-                <div class="form-actions"><button class="btn btn-primary" type="submit">Zapisz zmiany</button><a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Anuluj</a></div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" type="submit">Zapisz zmiany</button>
+                    <a class="btn btn-outline" href="/spot/details/<?= (int) $spot->getId() ?>">Anuluj</a>
+                </div>
             </form>
         <?php endif; ?>
     </section>
