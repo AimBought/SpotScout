@@ -174,37 +174,40 @@ use App\View\Lang;
             </ul>
         </nav>
 
-        <button
-            class="theme-toggle"
-            type="button"
-            aria-label="<?= Lang::text('js.theme.enable_dark') ?>"
-            aria-pressed="false"
-            title="<?= Lang::text('header.theme_toggle') ?>"
-        >
-            <span class="theme-toggle-track">
-                <span class="theme-toggle-thumb"></span>
-                <span class="theme-toggle-icon-sun" aria-hidden="true">☀️</span>
-                <span class="theme-toggle-icon-moon" aria-hidden="true">🌙</span>
-            </span>
-        </button>
+        <?php // Motyw i język stoją razem przy prawej krawędzi nagłówka. ?>
+        <div class="header-preferences">
+            <button
+                class="theme-toggle"
+                type="button"
+                aria-label="<?= Lang::text('js.theme.enable_dark') ?>"
+                aria-pressed="false"
+                title="<?= Lang::text('header.theme_toggle') ?>"
+            >
+                <span class="theme-toggle-track">
+                    <span class="theme-toggle-thumb"></span>
+                    <span class="theme-toggle-icon-sun" aria-hidden="true">☀️</span>
+                    <span class="theme-toggle-icon-moon" aria-hidden="true">🌙</span>
+                </span>
+            </button>
 
-        <?php // Zwykły formularz: zmiana języka działa także bez JavaScriptu i wraca na tę samą stronę. ?>
-        <form class="language-switch" action="/language" method="post">
-            <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-            <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
-            <div class="language-options" role="group" aria-label="<?= Lang::text('language.switch_label') ?>">
-                <?php foreach (Locale::SUPPORTED as $locale): ?>
-                    <button
-                        class="language-option"
-                        type="submit"
-                        name="locale"
-                        value="<?= htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') ?>"
-                        lang="<?= htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') ?>"
-                        <?= $locale === Lang::locale() ? 'aria-current="true"' : '' ?>
-                    ><?= Lang::text('language.code.' . $locale) ?><span class="sr-only"> (<?= Lang::text('language.name.' . $locale) ?>)</span></button>
-                <?php endforeach; ?>
-            </div>
-        </form>
+            <?php // Zwykły formularz: zmiana języka działa także bez JavaScriptu i wraca na tę samą stronę. ?>
+            <form class="language-switch" action="/language" method="post">
+                <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="return_to" value="<?= htmlspecialchars($currentRequestUri, ENT_QUOTES, 'UTF-8') ?>">
+                <div class="language-options" role="group" aria-label="<?= Lang::text('language.switch_label') ?>">
+                    <?php foreach (Locale::SUPPORTED as $locale): ?>
+                        <button
+                            class="language-option"
+                            type="submit"
+                            name="locale"
+                            value="<?= htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') ?>"
+                            lang="<?= htmlspecialchars($locale, ENT_QUOTES, 'UTF-8') ?>"
+                            <?= $locale === Lang::locale() ? 'aria-current="true"' : '' ?>
+                        ><?= Lang::text('language.code.' . $locale) ?><span class="sr-only"> (<?= Lang::text('language.name.' . $locale) ?>)</span></button>
+                    <?php endforeach; ?>
+                </div>
+            </form>
+        </div>
     </div>
 </header>
 <script type="module" src="/js/site-header.js"></script>

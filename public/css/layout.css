@@ -410,7 +410,7 @@ main.page {
   margin-left: auto;
 }
 
-.notification-menu ~ .theme-toggle {
+.notification-menu ~ .header-preferences {
   margin-left: 0;
 }
 
@@ -521,13 +521,22 @@ main.page {
   text-align: center;
 }
 
-/* ---------- Przełącznik motywu ---------- */
+/* ---------- Przełączniki motywu i języka ---------- */
 
-.theme-toggle {
+/* Motyw i język tworzą jedną grupę przy prawej krawędzi nagłówka, więc nie rozjeżdżają się
+   po pasku (justify-content: space-between) i zajmują jak najmniej miejsca. */
+.header-preferences {
   order: 2;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  gap: var(--space-2);
   margin-left: auto;
+}
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
   padding: 0;
   border: none;
   background: transparent;
@@ -586,13 +595,6 @@ main.page {
   user-select: none;
 }
 
-/* ---------- Przełącznik języka ---------- */
-
-/* Stoi obok przełącznika motywu (ta sama wartość order, dalej w kodzie strony). */
-.language-switch {
-  order: 2;
-}
-
 .language-options {
   display: flex;
   padding: 2px;
@@ -601,9 +603,9 @@ main.page {
 }
 
 .language-option {
-  min-width: 2.25rem;
-  min-height: 1.75rem;
-  padding: 0 var(--space-2);
+  min-width: 2rem;
+  min-height: 1.625rem;
+  padding: 0 var(--space-1);
   border: none;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -790,8 +792,7 @@ main.page {
     display: block;
   }
 
-  .theme-toggle,
-  .language-switch {
+  .header-preferences {
     order: 4;
     margin-left: 0;
   }
@@ -1100,6 +1101,16 @@ main.page {
   .filter-location-clear,
   .filter-location-status {
     grid-column: 1 / -1;
+  }
+
+  /* Węższe przyciski języka (nadal ponad 24 px, WCAG 2.5.8): przy 320 px logo, dzwonek, motyw i język
+     mieszczą się w jednym wierszu. */
+  .header-preferences {
+    gap: var(--space-1);
+  }
+
+  .language-option {
+    min-width: 1.625rem;
   }
 }
 
