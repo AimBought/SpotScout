@@ -4,183 +4,86 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\DTO\MailMessage;
 use App\I18n\Translator;
-use ErrorException;
-use RuntimeException;
+use App\View\EmailTemplate;
+use InvalidArgumentException;
 
 /**
- * Wysyłka e-maili protokołem SMTP (lokalnie przez Mailpit). Treść wiadomości pochodzi z katalogu
- * tłumaczeń, w języku interfejsu osoby, która się rejestruje.
+ * Układa treść e-maili do użytkowników i przekazuje je do wysyłki. Teksty pochodzą z katalogu tłumaczeń,
+ * w języku interfejsu osoby, która się rejestruje, a wygląd z szablonu public/views/emails/message.html.php.
  */
 final class MailService implements MailerInterface
 {
-    /** Odstęp między akapitami wiadomości (SMTP wymaga końców linii CRLF). */
-    private const PARAGRAPH = "\r\n\r\n";
+    private readonly string $appUrl;
 
+    /**
+     * @param string $appUrl Publiczny adres aplikacji do linków (APP_URL). Nie pochodzi z nagłówka Host żądania,
+     *     bo ten może podać każdy: link w wiadomości prowadziłby wtedy na obcą stronę.
+     * @throws InvalidArgumentException Gdy adres aplikacji nie jest adresem http(s)
+     */
     public function __construct(
         private readonly Translator $translator,
-        private readonly string $host,
-        private readonly int $port,
-        private readonly string $from,
-        private readonly string $fromName,
+        private readonly MailTransportInterface $transport,
+        string $appUrl,
     ) {
+        $scheme = parse_url($appUrl, PHP_URL_SCHEME);
+        if (filter_var($appUrl, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], true)) {
+            throw new InvalidArgumentException('APP_URL musi być pełnym adresem http albo https.');
+        }
+        $this->appUrl = rtrim($appUrl, '/');
     }
 
     public function sendWelcomeEmail(string $to, string $fullName): void
     {
-        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
-            throw new RuntimeException('Nieprawidłowy adres odbiorcy wiadomości.');
-        }
-
-        $body = implode(self::PARAGRAPH, [
-            $this->translator->translate('mail.welcome.greeting', ['name' => $fullName]),
-            $this->translator->translate('mail.welcome.body'),
-            $this->translator->translate('mail.welcome.closing')
-                . "\r\n" . $this->translator->translate('mail.signature'),
+        $this->sendMessage($to, $this->text('mail.welcome.subject'), [
+            'greeting' => $this->text('mail.welcome.greeting', ['name' => $fullName]),
+            'paragraphs' => [$this->text('mail.welcome.body'), $this->text('mail.welcome.login_hint')],
+            'signature' => [$this->text('mail.welcome.closing'), $this->text('mail.signature')],
         ]);
-
-        $this->sendEmail($to, $this->translator->translate('mail.welcome.subject'), $body);
     }
 
     public function sendAccountExistsEmail(string $to): void
     {
-        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
-            throw new RuntimeException('Nieprawidłowy adres odbiorcy wiadomości.');
-        }
+        $this->sendMessage($to, $this->text('mail.account_exists.subject'), [
+            'greeting' => $this->text('mail.account_exists.greeting'),
+            'paragraphs' => [$this->text('mail.account_exists.body'), $this->text('mail.account_exists.hint')],
+            'signature' => [$this->text('mail.signature')],
+        ]);
+    }
 
-        $body = implode(self::PARAGRAPH, [
-            $this->translator->translate('mail.account_exists.greeting'),
-            $this->translator->translate('mail.account_exists.body'),
-            $this->translator->translate('mail.account_exists.hint'),
-            $this->translator->translate('mail.signature'),
+    /**
+     * Uzupełnia treść o części wspólne (przycisk logowania, stopka) i wysyła ją w HTML i jako zwykły tekst.
+     *
+     * @param array{greeting: string, paragraphs: list<string>, signature: list<string>} $content
+     */
+    private function sendMessage(string $to, string $subject, array $content): void
+    {
+        $actionLabel = $this->text('mail.login_action');
+        $actionUrl = $this->appUrl . '/login';
+        $footer = $this->text('mail.footer');
+
+        $htmlBody = EmailTemplate::render('message', $content + [
+            'locale' => $this->translator->locale(),
+            'subject' => $subject,
+            'actionLabel' => $actionLabel,
+            'actionUrl' => $actionUrl,
+            'footer' => $footer,
+        ]);
+        $textBody = implode("\n\n", [
+            $content['greeting'],
+            ...$content['paragraphs'],
+            $actionLabel . ': ' . $actionUrl,
+            implode("\n", $content['signature']),
+            $footer,
         ]);
 
-        $this->sendEmail($to, $this->translator->translate('mail.account_exists.subject'), $body);
+        $this->transport->send(new MailMessage($to, $subject, $htmlBody, $textBody));
     }
 
-    private function sendEmail(string $to, string $subject, string $body): void
+    /** @param array<string, string|int> $params */
+    private function text(string $key, array $params = []): string
     {
-        $errorNumber = 0;
-        $errorMessage = '';
-        $socket = @fsockopen($this->host, $this->port, $errorNumber, $errorMessage, 10);
-        if ($socket === false) {
-            throw new RuntimeException(
-                sprintf('Nie można połączyć się z serwerem SMTP: %s (%d).', $errorMessage, $errorNumber),
-            );
-        }
-
-        stream_set_timeout($socket, 10);
-
-        try {
-            $this->readResponse($socket, [220]);
-            $this->sendEhlo($socket);
-            $this->sendMailFrom($socket);
-            $this->sendRcptTo($socket, $to);
-            $this->sendData($socket, $to, $subject, $body);
-            $this->sendQuit($socket);
-        } catch (ErrorException $exception) {
-            // Zerwane połączenie zgłasza ostrzeżenie PHP (np. przy fwrite), które ErrorHandler zamienia
-            // na ErrorException. Dla wywołującego to zwykły błąd wysyłki, jak pozostałe błędy SMTP.
-            throw new RuntimeException(
-                'Połączenie z serwerem SMTP zostało przerwane: ' . $exception->getMessage(),
-                0,
-                $exception,
-            );
-        } finally {
-            fclose($socket);
-        }
-    }
-
-    /** @param resource $socket */
-    private function sendEhlo(mixed $socket): void
-    {
-        $this->sendCommand($socket, 'EHLO spotscout.local', [250]);
-    }
-
-    /** @param resource $socket */
-    private function sendMailFrom(mixed $socket): void
-    {
-        $this->sendCommand($socket, 'MAIL FROM:<' . $this->from . '>', [250]);
-    }
-
-    /** @param resource $socket */
-    private function sendRcptTo(mixed $socket, string $to): void
-    {
-        $this->sendCommand($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
-    }
-
-    /** @param resource $socket */
-    private function sendData(mixed $socket, string $to, string $subject, string $body): void
-    {
-        $this->sendCommand($socket, 'DATA', [354]);
-
-        $encodedFromName = '=?UTF-8?B?' . base64_encode($this->fromName) . '?=';
-        $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-        $headers = [
-            'From: ' . $encodedFromName . ' <' . $this->from . '>',
-            'To: <' . $to . '>',
-            'Subject: ' . $encodedSubject,
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
-        ];
-        $message = implode("\r\n", $headers) . "\r\n\r\n"
-            . chunk_split(base64_encode($body), 76, "\r\n")
-            . ".\r\n";
-
-        $this->write($socket, $message);
-        $this->readResponse($socket, [250]);
-    }
-
-    /** @param resource $socket */
-    private function sendQuit(mixed $socket): void
-    {
-        $this->sendCommand($socket, 'QUIT', [221]);
-    }
-
-    /** @param resource $socket @param list<int> $expectedCodes */
-    private function sendCommand(mixed $socket, string $command, array $expectedCodes): void
-    {
-        $this->write($socket, $command . "\r\n");
-        $this->readResponse($socket, $expectedCodes);
-    }
-
-    /** @param resource $socket @param list<int> $expectedCodes */
-    private function readResponse(mixed $socket, array $expectedCodes): string
-    {
-        $response = '';
-        do {
-            $line = fgets($socket, 515);
-            if ($line === false) {
-                throw new RuntimeException('Nie udało się odczytać odpowiedzi serwera SMTP.');
-            }
-
-            $response .= $line;
-            if (preg_match('/^(\d{3})([ -])/', $line, $matches) !== 1) {
-                throw new RuntimeException('Serwer SMTP zwrócił nieprawidłową odpowiedź.');
-            }
-            $code = (int) $matches[1];
-        } while ($matches[2] === '-');
-
-        if (!in_array($code, $expectedCodes, true)) {
-            throw new RuntimeException('Błąd SMTP: ' . trim($response));
-        }
-
-        return $response;
-    }
-
-    /** @param resource $socket */
-    private function write(mixed $socket, string $data): void
-    {
-        $length = strlen($data);
-        $offset = 0;
-
-        while ($offset < $length) {
-            $written = fwrite($socket, substr($data, $offset));
-            if ($written === false || $written === 0) {
-                throw new RuntimeException('Nie udało się wysłać danych do serwera SMTP.');
-            }
-            $offset += $written;
-        }
+        return $this->translator->translate($key, $params);
     }
 }

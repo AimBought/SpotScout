@@ -408,8 +408,13 @@ return [
     'mail.welcome.greeting' => 'Cześć {name},',
     'mail.welcome.body' => 'Witamy w SpotScout! Twoje konto jest gotowe. Odkrywaj wyjątkowe lokacje i dziel się '
         . 'nimi z innymi fotografami oraz filmowcami.',
+    'mail.welcome.login_hint' => 'Zaloguj się adresem e-mail albo nazwą użytkownika, żeby zapisywać spoty '
+        . 'na później i dodać własny.',
     'mail.welcome.closing' => 'Do zobaczenia w terenie,',
     'mail.signature' => 'Zespół SpotScout',
+    'mail.login_action' => 'Zaloguj się do SpotScout',
+    'mail.footer' => 'Wiadomość wysłana automatycznie po wypełnieniu formularza rejestracji z tym adresem e-mail. '
+        . 'Prosimy na nią nie odpowiadać.',
     'mail.account_exists.subject' => 'SpotScout: próba rejestracji na Twój adres e-mail',
     'mail.account_exists.greeting' => 'Cześć,',
     'mail.account_exists.body' => 'ktoś (być może Ty) próbował założyć konto SpotScout na ten adres e-mail. Konto z '
