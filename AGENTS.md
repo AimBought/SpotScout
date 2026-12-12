@@ -5,7 +5,8 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 
 ## Struktura
 - `public/index.php` – Front Controller, punkt wejścia aplikacji i rejestracja tras.
-- `public/views/` – responsywne szablony widoków HTML (Mobile-First), części wspólne w `public/views/partials/`.
+- `public/views/` – responsywne szablony widoków HTML (Mobile-First), części wspólne w `public/views/partials/`,
+  szablon e-maili w `public/views/emails/` (style w atrybutach, bo programy pocztowe pomijają arkusze).
 - `public/css/` – arkusze stylów oparte na zmiennych CSS (`tokens.css`), Flexbox i Grid.
 - `public/js/` – skrypty stron (moduły ES), części wspólne w `public/js/modules/`.
 - `src/Routing.php` – dopasowanie tras i uruchamianie kontrolerów.
@@ -23,6 +24,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 ## Zasady pracy
 - Zachowuj `declare(strict_types=1)` we wszystkich nowych plikach PHP.
 - Używaj czystego PHP. Nie dodawaj zewnętrznych frameworków ani zależności bez wyraźnej zgody.
+  Jedyna biblioteka w kodzie aplikacji to PHPMailer, używany tylko w `src/Service/SmtpMailTransport.php`.
+- E-mail dodawaj jako metodę `MailerInterface` i `MailService`. Błąd wysyłki (`RuntimeException`) nie może przerwać
+  zapisu, po którym wiadomość jest wysyłana: zapisz go w logu i pokaż użytkownikowi komunikat.
 - Kontroler pobiera i przygotowuje dane, a widok odpowiada wyłącznie za warstwę prezentacji (HTML/CSS).
 - Zmienne wyświetlane w szablonach HTML zawsze zabezpieczaj przez `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`.
 - Nie wpisuj tekstów interfejsu w kontrolerach, widokach ani skryptach. Dodaj klucz do obu katalogów w `translations/`
@@ -35,7 +39,8 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Start środowiska: `docker compose up --build -d`
 - Aplikacja dostępna pod adresem: `http://localhost:8080`
 - Aktualizacja mapy klas: `docker compose exec php composer dump-autoload`
-- Instalacja pakietów (np. PHPUnit po pobraniu zmian): `docker compose exec php composer install`
+- Instalacja pakietów (PHPMailer, PHPUnit) po pobraniu zmian: `docker compose exec php composer install`
+- E-maile z lokalnej aplikacji trafiają do Mailpit: `http://localhost:8025`. Serwer pocztowy ustawiają zmienne `MAIL_*`.
 - Testy jednostkowe: `docker compose exec php composer test`
 - Zadanie cykliczne (czyszczenie): podgląd bez zmian `docker compose exec php php bin/cleanup.php --dry-run`,
   uruchomienie `docker compose exec -u www-data php php bin/cleanup.php`, log `docker compose logs scheduler`.

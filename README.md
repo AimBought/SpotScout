@@ -85,7 +85,7 @@ Scenariusz przechodzi cały główny proces na gotowych kontach demonstracyjnych
 | Baza danych | PostgreSQL 16 |
 | Frontend | HTML, CSS (tokeny w zmiennych CSS, Flexbox, Grid, czcionka Inter), JavaScript (moduły ES, Fetch API, Constraint Validation API), Leaflet 1.9.4 z mapami OpenStreetMap |
 | Serwer HTTP | Nginx |
-| Poczta (lokalnie) | SMTP przez Mailpit |
+| Poczta | PHPMailer 7.5 (SMTP), lokalnie ze skrzynką testową Mailpit |
 | Konteneryzacja | Docker Compose |
 
 ## Architektura
@@ -99,9 +99,9 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 | Front Controller | `public/index.php`, `config.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
 | Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
 | Kontrolery | `src/Controller/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów i interfejsów repozytoriów, modeli, widoków |
-| Serwisy | `src/Service/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `Authenticator` (sprawdzanie haseł i ich hashe), `LoginRedirect` (bezpieczny adres powrotu po zalogowaniu), `LocalImageStorage` (zdjęcia), `MailService` (SMTP), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
+| Serwisy | `src/Service/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `Authenticator` (sprawdzanie haseł i ich hashe), `LoginRedirect` (bezpieczny adres powrotu po zalogowaniu), `LocalImageStorage` (zdjęcia), `MailService` (treść e-maili), `SmtpMailTransport` (wysyłka przez PHPMailer), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
 | Repozytoria | `src/Repository/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs (szczegóły: [Baza danych PostgreSQL](#baza-danych-postgresql)). | Modeli, DTO, połączenia PDO (`src/Database.php`) |
-| Modele, DTO i wyjątki | `src/Model/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekt wejściowy `SpotInputDTO` (`readonly`) i wyjątki domenowe | Niczego |
+| Modele, DTO i wyjątki | `src/Model/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekty danych `readonly` (`SpotInputDTO`, `MailMessage`, `SmtpSettings`) i wyjątki domenowe | Niczego |
 | Widoki | `public/views/`, `src/View/` | Wyłącznie prezentacja: szablony `.html.php` ze wspólnymi fragmentami w `partials/` (patrz [Szablony widoków i HTML](#szablony-widoków-i-html)), każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
 | Frontend | `public/js/`, `public/css/` | Zachowanie interfejsu (walidacja, filtrowanie, mapa, Fetch API) i style | Endpointów HTTP aplikacji |
 
@@ -143,7 +143,8 @@ Kontrolery i serwisy współpracują przez interfejsy. Implementację wybiera ty
 | `ReportRepositoryInterface` | `ReportRepository` (PDO) | `SpotService`, `ModerationQueue`, `ModerationController` |
 | `LoginAttemptRepositoryInterface` | `LoginAttemptRepository` (PDO) | `LoginThrottle`, `CleanupService` |
 | `MaintenanceRepositoryInterface` | `MaintenanceRepository` (PDO) | `CleanupService` ([zadanie cykliczne](#zadanie-cykliczne-cron)) |
-| `MailerInterface` | `MailService` (SMTP) | `SecurityController` |
+| `MailerInterface` | `MailService` | `SecurityController` |
+| `MailTransportInterface` | `SmtpMailTransport` (PHPMailer) | `MailService` ([wysyłka e-maili](#wysyłka-e-maili-smtp)) |
 | `ImageStorageInterface` | `LocalImageStorage` (dysk lokalny) | `SpotService`, `CleanupService`, `SpotController`, `ProfileController`, `ModerationController` |
 
 ```mermaid
@@ -191,7 +192,7 @@ Jak backend realizuje zasady obiektowości:
   - Wszystkie kontrolery wywoływane przez router są `final` i dziedziczą po abstrakcyjnym `AppController`. Zapewnia on renderowanie, odpowiedzi JSON, błędy HTTP, obsługę tokenu CSRF oraz odczyt i walidację pól formularza.
   - Panel administratora i panel moderatora dziedziczą po abstrakcyjnym [ModerationPanelController](src/Controller/ModerationPanelController.php): wspólne akcje zakładek kolejki moderacji, a każdy panel implementuje własne `renderPanel()`.
   - Repozytoria dziedziczą po abstrakcyjnym [Repository](src/Repository/Repository.php): połączenie PDO, transakcje i odczyt list JSON.
-- **Konfiguracja przez konstruktor.** `config.php` zwraca tablicę ustawień, a `index.php` przekazuje je do `Database` i `MailService`. Żadna klasa nie czyta globalnych stałych ani plików konfiguracyjnych.
+- **Konfiguracja przez konstruktor.** `config.php` zwraca tablicę ustawień, a `index.php` przekazuje je do `Database`, `SmtpSettings` i `MailService`. Żadna klasa nie czyta globalnych stałych ani plików konfiguracyjnych.
 - **Kod proceduralny tylko w punktach wejścia i konfiguracji:**
   - `public/index.php` (HTTP);
   - `bin/promote-first-admin.php` i `bin/cleanup.php` (CLI);
@@ -250,7 +251,7 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── js/                 # moduły ES: pliki stron, a w modules/ moduły wspólne
 │   ├── images/             # grafiki; images/demo/ to ilustracje spotów demonstracyjnych
 │   ├── uploads/            # zdjęcia użytkowników (wolumen Dockera)
-│   └── views/              # szablony widoków, wspólne fragmenty w partials/
+│   └── views/              # szablony widoków, wspólne fragmenty w partials/, szablon e-maili w emails/
 ├── src/
 │   ├── Routing.php         # router
 │   ├── Database.php        # połączenie PDO z PostgreSQL
@@ -260,13 +261,13 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 │   ├── Service/            # serwisy i ich interfejsy (App\Service)
 │   ├── Repository/         # repozytoria z zapytaniami SQL, ich interfejsy i wspólna klasa bazowa Repository (App\Repository)
 │   ├── Model/              # modele domeny i enum kategorii (App\Model)
-│   ├── DTO/                # obiekty wejściowe (App\DTO)
+│   ├── DTO/                # obiekty danych: nowy spot, wiadomość e-mail, ustawienia SMTP (App\DTO)
 │   ├── Exception/          # wyjątki domenowe (App\Exception)
 │   ├── I18n/               # tłumaczenia: wybór języka, teksty z katalogu, komunikaty do przetłumaczenia (App\I18n)
 │   └── View/               # pomocnicze klasy widoków: teksty z katalogu, błędy formularzy, ikony, JSON w HTML, formatowanie (App\View)
 ├── tests/                  # testy jednostkowe PHPUnit (App\Tests): Unit/ i pomocnicy w Support/
 ├── phpunit.xml.dist        # konfiguracja testów jednostkowych
-├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw), PHPUnit jako zależność deweloperska
+├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw), PHPMailer, PHPUnit jako zależność deweloperska
 ├── composer.lock           # dokładne wersje pakietów (te same u każdego)
 └── docker-compose.yaml
 ```
@@ -337,7 +338,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
 | Argumenty nazwane | [mapRowToSpot()](src/Repository/SpotRepository.php#L575) | Czytelne tworzenie obiektu z wieloma polami |
-| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L78) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L80) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/Service/SpotService.php#L159) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/Controller/AppController.php#L86) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
 | Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L10), [AppController](src/Controller/AppController.php#L263) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
@@ -358,9 +359,9 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
-| Spodziewana awaria zewnętrzna | zerwane połączenie SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje `ErrorException` w miejscu awarii ([MailService](src/Service/MailService.php#L81), [LocalImageStorage](src/Service/LocalImageStorage.php#L94)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
+| Spodziewana awaria zewnętrzna | niedostępny serwer SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje wyjątek w miejscu awarii ([SmtpMailTransport](src/Service/SmtpMailTransport.php#L44), [LocalImageStorage](src/Service/LocalImageStorage.php#L94)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
 
-Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji: `@getimagesize()` dla uszkodzonego obrazu i `@fsockopen()` dla niedostępnego serwera SMTP. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
+Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji, np. `@getimagesize()` dla uszkodzonego obrazu. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
 
 Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (użytkownik nie widzi szczegółów błędu), `log_errors = On`. Log podejrzysz poleceniem `docker compose logs -f php`.
 
@@ -574,7 +575,7 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 | 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
 | 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
 | 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
-| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L56)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L58)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
 | brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
 | brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
 | 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
@@ -1871,7 +1872,7 @@ Kod aplikacji jest podmontowany z katalogu projektu (`.:/app`), więc zmiany w p
 |---|---|---|
 | `pg-data` | `db:/var/lib/postgresql/data` | Dane PostgreSQL |
 | `uploads` | `php:/app/public/uploads` i `scheduler:/app/public/uploads` (zapis), `server:/app/public/uploads` (odczyt) | Zdjęcia spotów (`spots/`) i awatary (`avatars/`) |
-| `php-vendor` | `php:/app/vendor`, `scheduler:/app/vendor` | Autoloader Composera wygenerowany podczas budowania obrazu |
+| `php-vendor` | `php:/app/vendor`, `scheduler:/app/vendor` | Pakiety z `composer.lock` (PHPMailer, PHPUnit) i autoloader Composera |
 | `tls-certs` | `server:/etc/nginx/certs` | Certyfikat HTTPS i jego klucz, utworzone przy pierwszym starcie (nie ma ich w repozytorium) |
 
 Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/avatars` i ustawia ich właściciela na `www-data`. Dzięki temu upload działa także na Linuksie, gdzie podmontowane pliki projektu należą do użytkownika hosta.
@@ -1930,14 +1931,16 @@ docker compose down                                    # zatrzymanie (dane zosta
 - **`port is already allocated`.** Port jest zajęty przez inny program. Zmień `APP_PORT`, `APP_HTTPS_PORT`, `POSTGRES_PORT`, `MAILPIT_PORT` lub `PGADMIN_PORT` w `.env` i uruchom ponownie `docker compose up -d`.
 - **Przeglądarka ostrzega o certyfikacie.** To oczekiwane przy certyfikacie self-signed. Zaakceptuj wyjątek albo użyj zaufanego certyfikatu (patrz [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym)).
 - **Po aktualizacji projektu `http://localhost:8080` nie przekierowuje na HTTPS.** Konfiguracja nginx jest w obrazie, więc trzeba go przebudować: `docker compose up --build -d`.
-- **Zmiany w `composer.json` nie działają albo brakuje `vendor/bin/phpunit`.** Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer install`.
+- **Brakuje pakietu z `composer.json`** (np. `vendor/bin/phpunit` albo `Class "PHPMailer\PHPMailer\PHPMailer" not found` w logu przy rejestracji). Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer install`.
+- **Strona 500 po pobraniu zmian, a w logu `Brak zmiennej środowiskowej …`.** Kontener działa ze starym zestawem zmiennych. Uruchom `docker compose up --build -d`.
+- **E-mail nie przychodzi.** Przyczynę podaje `docker compose logs php` (wpis „Wiadomość po rejestracji nie została wysłana”). Typowe błędy opisuje [Obsługa błędów wysyłki](#obsługa-błędów-wysyłki).
 - **pgAdmin nie odpowiada zaraz po starcie.** Przy pierwszym uruchomieniu inicjalizuje się 1–2 minuty, mimo że kontener ma już stan `running`.
 - **Kontener pgAdmin kończy pracę z błędem `does not appear to be a valid email address`.** Ustaw w `PGADMIN_DEFAULT_EMAIL` zwykły adres, np. `admin@example.com`.
 - **Zmiany w `database/` nie są widoczne.** Skrypty inicjalizacyjne działają tylko na pustej bazie (patrz [Inicjalizacja bazy danych](#inicjalizacja-bazy-danych)).
 
 ## Zmienne środowiskowe
 
-Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.example`. Plik `.env` nie trafia do repozytorium. Każda zmienna ma też wartość domyślną w `docker-compose.yaml`, więc projekt uruchomi się nawet bez `.env`. Wartości z `.env.example` służą wyłącznie do lokalnego developmentu. Sama aplikacja nie ma wartości domyślnych: [config.php](config.php) czyta dane bazy wyłącznie ze zmiennych środowiskowych.
+Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.example`. Plik `.env` nie trafia do repozytorium. Każda zmienna ma też wartość domyślną w `docker-compose.yaml`, więc projekt uruchomi się nawet bez `.env`. Wartości z `.env.example` służą wyłącznie do lokalnego developmentu. Sama aplikacja nie ma wartości domyślnych: [config.php](config.php) czyta dane bazy i serwera pocztowego wyłącznie ze zmiennych środowiskowych.
 
 | Zmienna | Domyślnie | Usługa | Opis |
 |---|---|---|---|
@@ -1948,6 +1951,14 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 | `LOGIN_MAX_FAILURES_PER_ACCOUNT` | `5` | `php`, `scheduler` | Nieudane logowania na parę konto i adres IP, po których logowanie jest blokowane (patrz [Limit prób logowania i dziennik](#limit-prób-logowania-i-dziennik)) |
 | `LOGIN_MAX_FAILURES_PER_IP` | `20` | `php`, `scheduler` | Nieudane logowania z jednego adresu IP (na różne konta), po których logowanie jest blokowane |
 | `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | `php`, `scheduler` | Okno liczenia nieudanych prób i czas blokady w minutach |
+| `APP_URL` | `https://localhost:APP_HTTPS_PORT` | `php`, `scheduler` | Publiczny adres aplikacji: początek linków w e-mailach |
+| `MAIL_HOST` | `mailpit` | `php`, `scheduler` | Nazwa albo adres IP serwera SMTP, bez protokołu i portu (patrz [Wysyłka e-maili](#wysyłka-e-maili-smtp)) |
+| `MAIL_PORT` | `1025` | `php`, `scheduler` | Port serwera SMTP |
+| `MAIL_ENCRYPTION` | `none` | `php`, `scheduler` | `none`, `starttls` (zwykle port 587) albo `tls` (zwykle port 465) |
+| `MAIL_USERNAME` | pusty | `php`, `scheduler` | Login do serwera SMTP. Pusty: wysyłka bez logowania |
+| `MAIL_PASSWORD` | pusty | `php`, `scheduler` | Hasło do serwera SMTP. Podaje się je razem z loginem |
+| `MAIL_FROM_ADDRESS` | `noreply@spotscout.local` | `php`, `scheduler` | Adres nadawcy |
+| `MAIL_FROM_NAME` | `SpotScout` | `php`, `scheduler` | Nazwa nadawcy |
 | `POSTGRES_PORT` | `5433` | `db` | Port hosta do połączeń z bazą spoza Dockera |
 | `POSTGRES_HOST` | `db` | `php`, `scheduler` | Nazwa usługi bazy w sieci Dockera |
 | `POSTGRES_INTERNAL_PORT` | `5432` | `php`, `scheduler` | Port bazy w sieci Dockera |
@@ -2467,7 +2478,7 @@ Wszystkie 25 pól karty Security Bingo jest zaznaczonych. Kolumna „Sprawdzenie
 | A1 | Ochrona przed SQL injection | Każde zapytanie z danymi użytkownika to `prepare()` z parametrami `:nazwa`. `ATTR_EMULATE_PREPARES => false`, więc wartości idą do bazy osobno od treści zapytania | [UserRepository::findCredentialsByEmailOrName()](src/Repository/UserRepository.php#L21), [Database](src/Database.php#L25) | Logowanie z `' OR '1'='1' --` daje 401. Wyszukiwanie `'; DROP TABLE users; --` nie zmienia bazy. Nazwa z apostrofem zapisuje się dosłownie. W `src/` żadne zapytanie nie dokleja zmiennej |
 | B1 | Nie zdradzam, czy e-mail istnieje | Wspólny komunikat „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” (401) i ten sam czas odpowiedzi dla nieznanego konta | [SecurityController::login()](src/Controller/SecurityController.php#L60), [Authenticator::authenticate()](src/Service/Authenticator.php#L29) | Nieznane konto i złe hasło: ten sam komunikat i status |
 | C1 | Walidacja formatu e-maila po stronie serwera | `filter_var(…, FILTER_VALIDATE_EMAIL)` i limit 100 znaków przy rejestracji | [SecurityController::register()](src/Controller/SecurityController.php#L99) | `zly@` daje 400 z komunikatem przy polu |
-| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L79) | `new UserRepository(` występuje w kodzie dokładnie raz |
+| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L81) | `new UserRepository(` występuje w kodzie dokładnie raz |
 | E1 | Logowanie i rejestracja tylko przez HTTPS | nginx z certyfikatem na porcie 443. HTTP odpowiada 301 na ten sam adres przez HTTPS, zanim żądanie trafi do PHP | [default.conf.template](docker/nginx/default.conf.template#L21), [docker-compose.yaml](docker-compose.yaml) | `GET` i `POST /login` oraz `GET /register` przez HTTP: 301 na HTTPS bez przetwarzania danych. Certyfikat dla `localhost` i `127.0.0.1` |
 | A2 | Login i rejestracja przyjmują dane tylko przez POST | Router rejestruje dla `/login` i `/register` tylko GET (formularz) i POST (obsługa). Inna metoda daje 405 z nagłówkiem `Allow` | [public/index.php](public/index.php), [Routing](src/Routing.php#L100) | `PUT /login`: 405, `Allow: GET, POST, HEAD`. `DELETE /register`: 405 |
 | B2 | Token CSRF w formularzu logowania | Ukryte pole `_csrf_token` porównywane przez `hash_equals()` | [UserSession::isCsrfTokenValid()](src/Service/UserSession.php#L137), [login.html.php](public/views/login.html.php) | `POST /login` bez tokenu: 403 |
@@ -2481,7 +2492,7 @@ Wszystkie 25 pól karty Security Bingo jest zaznaczonych. Kolumna „Sprawdzenie
 | E3 | Ciasteczko z `SameSite` | `SameSite=Lax`: ciasteczko nie idzie z formularzy i Fetch z innych witryn. `Strict` wylogowywałby przy wejściu z linku na innej stronie, a formularze chronią tokeny CSRF | [UserSession::start()](src/Service/UserSession.php#L66) | `SameSite=Lax`, bez `Domain`, `Path=/` |
 | A4 | Limit prób logowania | 5 nieudanych prób na parę konto i IP albo 20 z jednego IP w 15 minut. Potem 429 z `Retry-After`, bez sprawdzania hasła | [LoginThrottle](src/Service/LoginThrottle.php#L33), [migracja 25](database/25-login-attempts.sql) | Szósta próba (nawet z dobrym hasłem): 429 i `Retry-After` ≈ 900 s. Inne konto działa. Sukces zeruje licznik. Limit IP. Stare próby nie blokują |
 | B4 | Walidacja złożoności hasła | Co najmniej 8 znaków, najwyżej 72 bajty | [SecurityController::register()](src/Controller/SecurityController.php#L99) | 7 znaków daje 400 z komunikatem |
-| C4 | Sprawdzenie, czy e-mail jest już w bazie | Unikalny indeks `LOWER(email)`. Zajęty adres daje tę samą odpowiedź co rejestracja, a właściciel adresu dostaje e-mail o próbie (opis niżej) | [SecurityController::register()](src/Controller/SecurityController.php#L253), [MailService::sendAccountExistsEmail()](src/Service/MailService.php#L45) | Ten sam status, `Location` i treść. Konto nie powstaje. E-mail do właściciela w Mailpit. Mediana czasu zajęty/nowy: 0,87 i 1,31 w dwóch przebiegach (po 4 próby, w granicach szumu) |
+| C4 | Sprawdzenie, czy e-mail jest już w bazie | Unikalny indeks `LOWER(email)`. Zajęty adres daje tę samą odpowiedź co rejestracja, a właściciel adresu dostaje e-mail o próbie (opis niżej) | [SecurityController::register()](src/Controller/SecurityController.php#L253), [MailService::sendAccountExistsEmail()](src/Service/MailService.php#L46) | Ten sam status, `Location` i treść. Konto nie powstaje. E-mail do właściciela w Mailpit. Mediana czasu zajęty/nowy: 0,87 i 1,31 w dwóch przebiegach (po 4 próby, w granicach szumu) |
 | D4 | Escapowanie danych w widokach (XSS) | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` w każdym widoku, `textContent` w JavaScripcie. Do tego Content-Security-Policy z nonce | [spot-card.html.php](public/views/partials/spot-card.html.php), [site-header.js](public/js/site-header.js#L32), [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33) | Nazwa `<script>alert("xss")</script>` wyświetla się jako tekst. Żadna z 17 stron nie zgłasza naruszeń CSP, a wstrzyknięty skrypt jest blokowany |
 | E4 | Brak stack trace w produkcji | `display_errors = Off`, `ErrorHandler` pokazuje stronę 500, szczegóły trafiają do logu. `expose_php = Off` i `server_tokens off` ukrywają wersje | [docker/php/Dockerfile](docker/php/Dockerfile), [ErrorHandler](src/ErrorHandler.php#L24) | Strona 404 bez śladu stosu i ścieżek. Brak `X-Powered-By`, nagłówek `Server: nginx` bez wersji |
 | A5 | Sensowne kody HTTP | 400, 401, 403, 404, 405, 409, 429 (tabela kodów w sekcji [Routing / endpointy](#routing--endpointy)) | [AppController](src/Controller/AppController.php#L121) | Każdy kod sprawdzony na prawdziwej trasie |
@@ -2544,7 +2555,7 @@ Adres IP pochodzi z `REMOTE_ADDR`. W Dockerze wszystkie połączenia z hosta maj
 
 | Nagłówek | Wartość | Po co | Gdzie |
 |---|---|---|---|
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L45) |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L47) |
 | `X-Content-Type-Options` | `nosniff` | Przeglądarka nie zgaduje typu pliku, np. nie uruchomi przesłanego pliku jako skryptu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Inne witryny nie dostają ścieżki ani parametrów adresu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `X-Frame-Options` | `DENY` | Strony nie da się osadzić w ramce (clickjacking), także w starszych przeglądarkach | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
@@ -2843,11 +2854,11 @@ Interfejs działa po polsku (język domyślny) i po angielsku. Przełącznik „
 
 | Warstwa | Jak pobiera tekst | Przykład |
 |---|---|---|
-| Front Controller | Tworzy jednego tłumacza dla żądania: [Translator::forLocale()](src/I18n/Translator.php#L30) z językiem z [Locale::fromCookie()](src/I18n/Locale.php#L30) | [public/index.php](public/index.php#L50) |
+| Front Controller | Tworzy jednego tłumacza dla żądania: [Translator::forLocale()](src/I18n/Translator.php#L30) z językiem z [Locale::fromCookie()](src/I18n/Locale.php#L30) | [public/index.php](public/index.php#L52) |
 | Widoki | [Lang::text()](src/View/Lang.php#L35) zwraca tekst zabezpieczony przez `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`. Są też `Lang::plural()`, `Lang::category()`, `Lang::dateTime()` i `Lang::message()` | `<?= Lang::text('auth.login_heading') ?>` |
 | Kontrolery | [AppController::text()](src/Controller/AppController.php#L61) zwraca tekst komunikatu. Błąd HTTP przekazuje do [abort()](src/Controller/AppController.php#L86) tylko klucz, a tekst w języku użytkownika składa `ErrorController` | `$this->abort(404, 'error.spot_not_found')` |
 | Serwisy i repozytoria | Nie znają języka osoby, która przeczyta komunikat. Przekazują dalej [Message](src/I18n/Message.php) (klucz i parametry) albo [UserFacingException](src/Exception/UserFacingException.php#L14) | `new Message('notification.spot_rejected', ['title' => …, 'reason' => …])` |
-| E-maile | [MailService](src/Service/MailService.php) dostaje tłumacza przez konstruktor | wiadomość powitalna w języku osoby, która się rejestruje |
+| E-maile | [MailService](src/Service/MailService.php) dostaje tłumacza przez konstruktor i przekazuje do szablonu gotowe teksty | wiadomość powitalna w języku osoby, która się rejestruje |
 | Skrypty | Strona dostaje blok danych `i18n-messages` z kluczami `js.*` i `validation.*` ([document-end.html.php](public/views/partials/document-end.html.php#L24)). Moduł [i18n.js](public/js/modules/i18n.js) udostępnia `t()` i `tPlural()` | `t('validation.title_length', {max})` |
 
 ### Przełącznik języka
@@ -2956,7 +2967,7 @@ docker compose exec php php bin/check-translations.php
 
 ## Testy jednostkowe
 
-Repozytorium zawiera 193 testy jednostkowe istotnej logiki backendu w 21 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
+Repozytorium zawiera 226 testów jednostkowych istotnej logiki backendu w 24 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
 
 ### Uruchomienie
 
@@ -2971,7 +2982,7 @@ docker compose exec php composer test -- --order-by=random       # losowa kolejn
 Oczekiwany wynik:
 
 ```text
-OK (193 tests, 450 assertions)
+OK (226 tests, 563 assertions)
 ```
 
 PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dokładne wersje pakietów zapisuje [composer.lock](composer.lock), więc każdy uruchamia testy z tymi samymi wersjami. Konfiguracja jest w [phpunit.xml.dist](phpunit.xml.dist), a [Dockerfile](docker/php/Dockerfile) instaluje pakiety przy budowaniu obrazu.
@@ -2986,6 +2997,7 @@ PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dok�
 | Adresy powrotu | [LocalPathTest](tests/Unit/Service/LocalPathTest.php) (15), [LoginRedirectTest](tests/Unit/Service/LoginRedirectTest.php) (9) | ścieżki tej aplikacji z parametrami | `//evil.com`, `https://…`, odwrotny ukośnik, nowa linia, za długi adres, powrót na stronę logowania |
 | Pliki zdjęć | [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (14) | usunięcie pliku z katalogu uploadów; usunięcie pliku, którego już nie ma; lista plików zapisanych przez aplikację z datą modyfikacji | brak plików, 6 zdjęć, błąd uploadu, plik spoza formularza; ścieżki poza katalogiem uploadów i katalogi są pomijane; lista pomija obce nazwy, inne rozszerzenia, podkatalogi i dowiązania symboliczne |
 | Zadanie cykliczne | [CleanupServiceTest](tests/Unit/Service/CleanupServiceTest.php) (7) | usuwa pliki bez odwołań starsze niż doba i zapisuje wynik; kolejność: blokada, zamknięcie przerwanych uruchomień, start, wynik, zwolnienie blokady; podgląd `--dry-run` niczego nie zmienia | trwające uruchomienie: `skipped` bez usuwania; plik, którego nie da się usunąć: `failed`, a pozostałe pliki są usuwane; błąd bazy zapisany jako `failed`; blokada zwolniona, nawet gdy nie da się zapisać wyniku |
+| Wysyłka e-maili | [MailServiceTest](tests/Unit/Service/MailServiceTest.php) (9), [SmtpMailTransportTest](tests/Unit/Service/SmtpMailTransportTest.php) (12), [SmtpSettingsTest](tests/Unit/DTO/SmtpSettingsTest.php) (12) | odbiorca, język i link w wiadomości; HTML i zwykły tekst; STARTTLS przed logowaniem; TLS od początku połączenia | niedostępny serwer, złe hasło, odrzucony nadawca i odbiorca (błąd bez hasła w treści); adres z nową linią odrzucony przed połączeniem; HTML w nazwie użytkownika; błędne zmienne `MAIL_*` i `APP_URL` |
 | Modele | [UserTest](tests/Unit/Model/UserTest.php) (9), [SpotCategoryTest](tests/Unit/Model/SpotCategoryTest.php) (13), [SpotImageTest](tests/Unit/Model/SpotImageTest.php) (14), [ReportTest](tests/Unit/Model/ReportTest.php) (8), [SpotTest](tests/Unit/Model/SpotTest.php) (5) | role i uprawnienia, wybór kategorii, klucze zdjęć, typy zgłoszeń, niemutowalna kopia spotu | nieznana rola, nieznana kategoria, zły klucz zdjęcia i nieznany typ zgłoszenia |
 | Tłumaczenia | [TranslatorTest](tests/Unit/I18n/TranslatorTest.php) (21), [LocaleTest](tests/Unit/I18n/LocaleTest.php) (8), [LangTest](tests/Unit/View/LangTest.php) (5) | parametry, liczba mnoga (3 formy po polsku, 2 po angielsku), formaty dat, escapowanie | brakujący klucz (zwraca sam klucz i zapisuje wpis w logu), nieobsługiwany język, zła wartość ciasteczka |
 | Bezpieczeństwo widoków | [FormErrorsTest](tests/Unit/View/FormErrorsTest.php) (4), [JsonAndFormatTest](tests/Unit/View/JsonAndFormatTest.php) (4), [ContentSecurityPolicyTest](tests/Unit/ContentSecurityPolicyTest.php) (3) | atrybuty `aria-*` przy błędach, współrzędne, losowy nonce | escapowanie komunikatu; JSON bez znaków `<`, `>`, `&` i `'`; błąd przy niepoprawnym UTF-8; `script-src` bez `'unsafe-inline'` |
@@ -3005,6 +3017,7 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
 
 - **Bez stanu zewnętrznego:**
   - testy nie łączą się z bazą ani siecią i nie używają sesji ani superglobali;
+  - `SmtpMailTransportTest` używa prawdziwego PHPMailera, ale klasę połączenia (`SMTP`) zastępuje atrapa;
   - [RecordingController](tests/Support/RecordingController.php) zapisuje wywołane akcje i nie uruchamia sesji;
   - `LocalImageStorageTest` tworzy własny katalog tymczasowy przed każdym testem i usuwa go po teście;
   - `LangTest` przywraca w `tearDown()` statyczne pole tłumacza.
@@ -3019,8 +3032,8 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
 
 ### Weryfikacja testów
 
-- **Wynik.** `composer test`: 193 testy, 450 asercji, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
-- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 193/193.
+- **Wynik.** `composer test`: 226 testów, 563 asercje, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
+- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 226/226.
 - **Testy wykrywają błędy.** Wprowadziłem do kodu po kolei celowe błędy i po każdym przywróciłem oryginalny plik:
 
   | Celowy błąd | Wynik testów |
@@ -3038,11 +3051,17 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   | lista plików uwzględnia dowiązania symboliczne | 1 test nie przechodzi |
   | usunięcie pliku, którego już nie ma, jest błędem | 1 test nie przechodzi |
   | lista plików pomija starszy format nazw `uniqid()` | 1 test nie przechodzi |
+  | e-mail HTML z nazwą użytkownika bez `htmlspecialchars` | 1 test nie przechodzi |
+  | logowanie do SMTP bez szyfrowania dozwolone | 1 test nie przechodzi |
+  | `MAIL_HOST` z protokołem, portem albo listą serwerów dozwolony | 3 testy nie przechodzą |
+  | pominięte STARTTLS albo logowanie do SMTP (dwa osobne błędy) | 2 testy i 1 test nie przechodzą |
+  | wyjątek PHPMailera nie jest zamieniany na `RuntimeException` | 7 testów nie przechodzi |
+  | domyślny limit czekania na serwer (300 s) | 1 test nie przechodzi |
 
   Usunięcie warunku `//` z `LocalPath` nie psuje żadnego testu. Ten sam adres odrzuca już sprawdzenie przez `parse_url()` (host w adresie), więc warunek jest zabezpieczeniem nadmiarowym.
 - **Błąd znaleziony przy pisaniu testów.** `Translator::forLocale('de')` wczytywał katalog polski, ale zapamiętywał język `de`, więc `<html lang>` nie zgadzałby się z tekstami. Poprawiłem to: nieobsługiwany język zastępuje domyślny, także w `locale()`. Test `testUnsupportedLanguageFallsBackToTheDefaultCatalogAndLocale` pilnuje, żeby błąd nie wrócił.
-- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPUnit bez ręcznej instalacji. `composer test` daje tam 193/193.
-- **Jakość kodu.** PHP-CS-Fixer: 0 z 106 plików. `check-code-style`: 0 naruszeń w 172 plikach. `check-duplicates`: 0 powtórzonych bloków w 169 plikach.
+- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPMailer i PHPUnit bez ręcznej instalacji. `composer test` daje tam 226/226.
+- **Jakość kodu.** PHP-CS-Fixer: 0 z 114 plików. `check-code-style`: 0 naruszeń w 181 plikach. `check-duplicates`: 0 powtórzonych bloków w 178 plikach.
 - **Aplikacja po zmianach.** Na tym samym nowym środowisku test tłumaczeń (97 sprawdzeń stron, walidacji, błędów, powiadomień i e-maili w obu językach) przechodzi w całości, więc poprawka w `Translator` nie zmieniła działania aplikacji.
 
 ## Zadanie cykliczne (CRON)
@@ -3203,6 +3222,95 @@ Polecenia działają w PowerShell i w bashu. Na świeżym środowisku katalog up
   - Harmonogram co minutę: `crond` uruchomił zadanie, które usunęło plik testowy i zapisało `succeeded` w tabeli i w logu kontenera.
 - **Błąd pliku na prawdziwym dysku.** Katalog `uploads/spots` ustawiony tylko do odczytu: plik w nim trafił do `failed_files` (status `failed`, kod 1), a plik w `uploads/avatars` został usunięty. Po przywróceniu uprawnień ponowne uruchomienie usunęło pozostały plik i zakończyło się `succeeded`.
 - **Eksport bazy.** `bin/check-database-export.sh` potwierdza, że [database-export.sql](database-export.sql) ma schemat migracji 01–27 (183 elementy) i aktualne dane demo.
+
+## Wysyłka e-maili (SMTP)
+
+Po rejestracji aplikacja wysyła e-mail przez [PHPMailer](https://github.com/PHPMailer/PHPMailer) 7.5. Dane serwera pocztowego pochodzą ze zmiennych środowiskowych. Lokalnie serwerem jest Mailpit: wiadomości nie wychodzą do internetu, a przeczytasz je w przeglądarce pod adresem http://localhost:8025. Awaria poczty nie blokuje rejestracji.
+
+### Jakie wiadomości są wysyłane
+
+| Wiadomość | Kiedy | Po co |
+|---|---|---|
+| Powitalna | Po założeniu konta | Potwierdza, że konto działa, przypomina, czym się zalogować, i prowadzi przyciskiem do strony logowania |
+| O próbie rejestracji | Ktoś próbuje założyć konto na adres, który już ma konto | Ostrzega właściciela adresu. Strona tego nie pokazuje, żeby [nie ujawniać kont](#rejestracja-bez-ujawniania-kont) |
+
+Każda wiadomość ma wersję HTML i tekstową oraz język interfejsu osoby, która wypełniła formularz (polski albo angielski). Teksty są w katalogach `translations/`, a wygląd w szablonie [message.html.php](public/views/emails/message.html.php).
+
+### Jak działa wysyłka
+
+```mermaid
+flowchart LR
+    controller["SecurityController"] -->|MailerInterface| service["MailService<br/>treść wiadomości"]
+    service -->|"MailTransportInterface"| transport["SmtpMailTransport<br/>PHPMailer"]
+    transport -->|SMTP| server["Mailpit albo<br/>zewnętrzny serwer"]
+```
+
+- [MailService](src/Service/MailService.php) układa treść: teksty z katalogu, link do aplikacji, HTML z szablonu przez [EmailTemplate](src/View/EmailTemplate.php). Nie wie, jak wiadomość zostanie dostarczona.
+- [SmtpMailTransport](src/Service/SmtpMailTransport.php) to jedyna klasa, która używa PHPMailera. Ustawia szyfrowanie, logowanie i limity czasu.
+- [SmtpSettings](src/DTO/SmtpSettings.php) przechowuje dane serwera i sprawdza je przy tworzeniu obiektu.
+
+PHPMailer zastąpił własnego klienta SMTP z wcześniejszej wersji. Tamten nie obsługiwał logowania ani TLS i nie wysyłał nagłówków `Date` i `Message-ID`, więc nadawał się tylko do Mailpit.
+
+### Dane serwera ze środowiska
+
+Zmienne `MAIL_*` i `APP_URL` opisuje tabela w sekcji [Zmienne środowiskowe](#zmienne-środowiskowe). Domyślne wartości wskazują Mailpit, więc demo działa bez konfiguracji. Zewnętrzny serwer ustawisz w `.env`, np.:
+
+```dotenv
+APP_URL=https://spotscout.example.com
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_ENCRYPTION=starttls
+MAIL_USERNAME=spotscout@example.com
+MAIL_PASSWORD='hasło do serwera'
+MAIL_FROM_ADDRESS=noreply@example.com
+MAIL_FROM_NAME=SpotScout
+```
+
+Po zmianie uruchom `docker compose up -d php`. Hasło ze znakami specjalnymi (np. `$`, `#` albo spacja) zapisz w pojedynczym cudzysłowie, inaczej Docker Compose może je zmienić przy odczycie.
+
+- **Hasło nie trafia do repozytorium ani do logu.** Jest tylko w pliku `.env`, którego Git nie śledzi. Komunikaty błędów go nie zawierają, co sprawdzają testy.
+- **Hasło nie idzie otwartym tekstem.** Logowanie wymaga `starttls` albo `tls`, a certyfikat serwera musi być zaufany. Bez tego wiadomość nie zostanie wysłana.
+- **Link nie zależy od żądania.** Adres w wiadomości pochodzi z `APP_URL`, a nie z nagłówka `Host`, który może podać każdy. Inaczej ktoś mógłby wysłać cudzemu adresowi wiadomość z linkiem do własnej strony.
+
+### Obsługa błędów wysyłki
+
+| Sytuacja | Co widzi użytkownik | Co jest w logu (`docker compose logs php`) |
+|---|---|---|
+| Serwer niedostępny | Konto powstaje. Strona logowania pokazuje „Rejestracja zakończona, ale nie udało się wysłać e-maila.” | `Could not connect to SMTP host` i przyczyna |
+| Serwer nie odpowiada | To samo, najpóźniej po 10 s czekania na jedną odpowiedź (domyślny limit PHPMailera to 300 s) | `Could not connect to SMTP host` |
+| Złe dane logowania, niezaufany certyfikat, odrzucony odbiorca | To samo | Powód podany przez serwer, bez hasła |
+| Błędna zmienna, np. `MAIL_ENCRYPTION=ssl`, `MAIL_PORT=abc`, login bez hasła | Strona 500 bez szczegółów | Nazwa zmiennej i dozwolone wartości |
+
+`SmtpMailTransport` zamienia każdy błąd na `RuntimeException`. [SecurityController::sendRegistrationMail()](src/Controller/SecurityController.php#L269) zapisuje go w logu i przekierowuje z parametrem `mail=failed`. Błędna konfiguracja zatrzymuje aplikację od razu, żeby literówka w `.env` wyszła przy starcie, a nie przy pierwszej rejestracji.
+
+### Jak przetestować e-maile
+
+1. **Wiadomość powitalna.** Załóż konto na https://localhost:8443/register, np. z adresem `test@example.com`. Strona logowania pokaże „Sprawdź skrzynkę”. Otwórz http://localhost:8025, wybierz wiadomość i kliknij przycisk logowania. Zakładki *HTML* i *Text* pokazują obie wersje.
+2. **Zajęty adres.** Wyloguj się i zarejestruj jeszcze raz z tym samym adresem, ale inną nazwą użytkownika. Strona odpowie tak samo, a w Mailpit pojawi się „SpotScout: próba rejestracji na Twój adres e-mail”.
+3. **Drugi język.** Przełącz interfejs na EN w nagłówku i załóż kolejne konto. Wiadomość przyjdzie po angielsku.
+4. **Awaria poczty.** Zatrzymaj Mailpit, załóż konto i sprawdź log:
+   ```bash
+   docker compose stop mailpit
+   docker compose logs --tail 5 php
+   docker compose start mailpit
+   ```
+   Strona pokaże, że e-maila nie udało się wysłać, a na nowe konto można się zalogować. Mailpit nie zapisuje wiadomości na stałe, więc po ponownym uruchomieniu skrzynka jest pusta.
+5. **Testy jednostkowe.** `docker compose exec php composer test -- --filter "Mail|Smtp"`.
+
+### Weryfikacja wysyłki e-maili
+
+- **Testy jednostkowe.** 33 testy w trzech klasach (tabela w sekcji [Co jest testowane](#co-jest-testowane)). Dwanaście celowych błędów w kodzie poczty zostało wykrytych, najważniejsze są w sekcji [Weryfikacja testów](#weryfikacja-testów).
+- **Scenariusz na świeżym środowisku demo (38 sprawdzeń, wszystkie przechodzą).** Prawdziwa rejestracja przez HTTP i prawdziwe serwery SMTP:
+  - Mailpit z ustawieniami domyślnymi: obie wiadomości, obie wersje językowe, HTML i tekst, nagłówki `Date` i `Message-ID`. Link z wiadomości otwiera stronę logowania.
+  - Nazwa użytkownika z kodem HTML jest zabezpieczona, a podrobiony nagłówek `Host` nie zmienia linku.
+  - Mailpit zatrzymany: rejestracja kończy się z `mail=failed`, logowanie na nowe konto działa, log podaje przyczynę. Po uruchomieniu Mailpit wysyłka działa bez restartu aplikacji.
+  - Drugi serwer z logowaniem i certyfikatem: wysyłka przez STARTTLS i przez TLS od początku połączenia. Hasło zawierało znaki `$` i `#`.
+  - Złe hasło, niezaufany certyfikat i odrzucony odbiorca: `mail=failed`, powód w jednej linii logu, bez hasła.
+  - Serwer, który przyjmuje połączenie i milczy: użytkownik dostaje odpowiedź po około 11 s.
+  - Pięć błędnych konfiguracji: strona 500 bez szczegółów, nazwa zmiennej w logu.
+- **Aktualizacja istniejącego środowiska.** Na starym wolumenie `php-vendor`, bez PHPMailera, strony działają, a błąd 500 daje tylko rejestracja. Po `docker compose exec php composer install` wysyłka działa.
+- **Wygląd.** Wiadomość sprawdzona w przeglądarce przy szerokości 800 i 360 px: mieści się bez przewijania w poziomie.
+- **Bezpieczeństwo pakietów.** `composer audit` nie zgłasza znanych podatności (12 grudnia 2026).
 
 ## Pierwsze konto administratora
 
