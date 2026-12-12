@@ -141,8 +141,10 @@ Kontrolery i serwisy współpracują przez interfejsy. Implementację wybiera ty
 | `UserRepositoryInterface` | `UserRepository` (PDO) | `UserSession`, `Authenticator`, `SecurityController`, `ProfileController`, `AdminPanelController` |
 | `NotificationRepositoryInterface` | `NotificationRepository` (PDO) | `SpotService`, `NotificationViewDataProvider`, `NotificationController`, `ModerationController` |
 | `ReportRepositoryInterface` | `ReportRepository` (PDO) | `SpotService`, `ModerationQueue`, `ModerationController` |
+| `LoginAttemptRepositoryInterface` | `LoginAttemptRepository` (PDO) | `LoginThrottle`, `CleanupService` |
+| `MaintenanceRepositoryInterface` | `MaintenanceRepository` (PDO) | `CleanupService` ([zadanie cykliczne](#zadanie-cykliczne-cron)) |
 | `MailerInterface` | `MailService` (SMTP) | `SecurityController` |
-| `ImageStorageInterface` | `LocalImageStorage` (dysk lokalny) | `SpotService`, `SpotController`, `ProfileController`, `ModerationController` |
+| `ImageStorageInterface` | `LocalImageStorage` (dysk lokalny) | `SpotService`, `CleanupService`, `SpotController`, `ProfileController`, `ModerationController` |
 
 ```mermaid
 classDiagram
@@ -192,7 +194,7 @@ Jak backend realizuje zasady obiektowości:
 - **Konfiguracja przez konstruktor.** `config.php` zwraca tablicę ustawień, a `index.php` przekazuje je do `Database` i `MailService`. Żadna klasa nie czyta globalnych stałych ani plików konfiguracyjnych.
 - **Kod proceduralny tylko w punktach wejścia i konfiguracji:**
   - `public/index.php` (HTTP);
-  - `bin/promote-first-admin.php` (CLI);
+  - `bin/promote-first-admin.php` i `bin/cleanup.php` (CLI);
   - `config.php`.
 
   Szablony `.html.php` w `public/views/` zawierają wyłącznie prezentację.
@@ -232,14 +234,14 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 
 ```text
 .
-├── bin/                    # skrypty CLI: nadanie roli pierwszemu administratorowi, sprawdzenie eksportu bazy, kontrola jakości kodu
+├── bin/                    # skrypty CLI: zadanie cykliczne cleanup.php, nadanie roli pierwszemu administratorowi, sprawdzenie eksportu bazy, kontrola jakości kodu
 ├── .php-cs-fixer.dist.php  # reguły formatowania PHP (PSR-12)
 ├── .editorconfig           # wcięcia, końce linii i limity długości linii dla edytora
 ├── .gitattributes          # końce linii LF w repozytorium i kopii roboczej
 ├── config.php              # konfiguracja przekazywana do konstruktorów (baza, poczta)
 ├── database/               # migracje SQL i dane demonstracyjne (demo-data.sql) ładowane przy pierwszym starcie
 ├── database-export.sql     # eksport schematu i danych demonstracyjnych
-├── docker/                 # Dockerfile'e i konfiguracja nginx
+├── docker/                 # Dockerfile'e, konfiguracja nginx i start usługi scheduler (cron/)
 ├── translations/           # katalogi tekstów interfejsu: pl.php (domyślny) i en.php (patrz Tłumaczenia)
 ├── public/                 # katalog publiczny serwera (document root)
 │   ├── index.php           # Front Controller: konfiguracja, obiekty, trasy
@@ -1628,9 +1630,19 @@ erDiagram
         inet ip_address
         timestamptz attempted_at
     }
+    maintenance_runs {
+        bigint id PK
+        varchar(64) task "np. cleanup"
+        varchar(16) status "running, succeeded, failed, skipped"
+        timestamptz started_at
+        timestamptz finished_at "NULL tylko dla running"
+        jsonb result "obiekt JSON z wynikiem"
+    }
 ```
 
-Tabela `login_attempts` (nieudane próby logowania, [limit prób](#limit-prób-logowania-i-dziennik)) celowo nie ma relacji: zapisuje wpisany identyfikator, a nie konto, więc działa tak samo dla nieistniejących kont.
+Dwie tabele celowo nie mają relacji:
+- `login_attempts` (nieudane próby logowania, [limit prób](#limit-prób-logowania-i-dziennik)) zapisuje wpisany identyfikator, a nie konto, więc działa tak samo dla nieistniejących kont;
+- `maintenance_runs` (historia [zadania cyklicznego](#zadanie-cykliczne-cron)) opisuje uruchomienia zadania, a nie dane użytkowników.
 
 **Jak czytać diagram:**
 - `PK` to klucz główny, `FK` klucz obcy, `UK` wartość unikalna.
@@ -1658,7 +1670,7 @@ Wszystkie 14 kluczy obcych z akcjami `ON DELETE` i `ON UPDATE`, regułą ich wyb
 
 ### Model danych i normalizacja
 
-Schemat ma 11 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dlaczego jest osobną tabelą.
+Schemat ma 12 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dlaczego jest osobną tabelą.
 
 | Tabela | Co przechowuje | Relacje i uzasadnienie |
 |---|---|---|
@@ -1672,9 +1684,10 @@ Schemat ma 11 tabel. Tabela poniżej pokazuje, co przechowuje każda z nich i dl
 | `report_photos` | zdjęcia wskazane w zgłoszeniu | N:1 do zgłoszenia i zdjęcia; lista o zmiennej długości jest osobną tabelą, a nie kolumną |
 | `notifications` | powiadomienia | N:1 do odbiorcy |
 | `login_attempts` | nieudane próby logowania z ostatniej doby | Bez relacji: identyfikator nie musi należeć do konta. Osobna tabela, bo licznik prób dotyczy pary identyfikator i adres IP, a nie użytkownika |
+| `maintenance_runs` | historia uruchomień zadania cyklicznego: status i wynik | Bez relacji. Wynik ma różne pola zależnie od zadania, więc jest obiektem JSON (`jsonb`), a nie zestawem kolumn |
 
 **Postaci normalne:**
-- **1NF.** Każda kolumna przechowuje jedną wartość. Listy, czyli kategorie spotu i zdjęcia wskazane w zgłoszeniu, są osobnymi tabelami. Wcześniejsze kolumny z listami, `spots.category` i `reports.proposed_photo_keys`, usunęły migracje 17 i 21.
+- **1NF.** Każda kolumna przechowuje jedną wartość. Listy, czyli kategorie spotu i zdjęcia wskazane w zgłoszeniu, są osobnymi tabelami. Wcześniejsze kolumny z listami, `spots.category` i `reports.proposed_photo_keys`, usunęły migracje 17 i 21. Wynik zadania `maintenance_runs.result` (obiekt JSON, np. z listą usuniętych plików) to zapis do wglądu, jak wpis w logu: aplikacja czyta go w całości i nie wyszukuje ani nie łączy po jego elementach.
 - **2NF.** Tabele z kluczem złożonym (`spot_categories`, `spot_bookmarks`, `spot_upvotes`) poza kluczem mają najwyżej datę dodania. Ta data zależy od całej pary, czyli od tego, kiedy dany użytkownik zapisał dany spot. Żadna kolumna nie zależy tylko od części klucza.
 - **3NF.** Kolumny zależą wyłącznie od klucza swojej tabeli. Nazwa autora, tytuł spotu i nazwa kategorii są pobierane przez `JOIN`, a nie kopiowane. Liczba głosów jest liczona w zapytaniu (`COUNT(*)` z `spot_upvotes`), a nie zapisywana w `spots`, więc nie może się rozjechać z faktycznymi głosami.
 
@@ -1831,6 +1844,7 @@ Przy pierwszym wejściu przeglądarka ostrzeże o certyfikacie, bo jest to certy
 |---|---|---|---|
 | `server` | `nginx:1.31.10-alpine3.24` ([docker/nginx](docker/nginx)) | `8443 → 443` (HTTPS), `8080 → 80` (przekierowanie na HTTPS) | Serwer HTTPS. Wydaje pliki statyczne z `public/`, a żądania PHP przekazuje do `php:9000` |
 | `php` | `php:8.3.37-fpm-alpine3.24` ([docker/php](docker/php)) | brak (port `9000` tylko w sieci Dockera) | Aplikacja (PHP-FPM, `pdo_pgsql`, Composer) |
+| `scheduler` | ten sam obraz co `php` | brak | [Zadanie cykliczne](#zadanie-cykliczne-cron): crond uruchamia `bin/cleanup.php` według `CLEANUP_SCHEDULE` |
 | `db` | `postgres:16.16-alpine3.24` ([docker/db](docker/db)) | `5433 → 5432` | Baza danych PostgreSQL |
 | `mailpit` | `axllent/mailpit:v1.34.0` | `8025 → 8025` (SMTP `1025` tylko w sieci Dockera) | Testowy serwer SMTP ze skrzynką WWW |
 | `pgadmin-wdpai` | `dpage/pgadmin4:9.19.0` | `5050 → 80` | Panel administracyjny bazy |
@@ -1844,6 +1858,7 @@ flowchart LR
         server["server<br/>nginx"] -->|"php:9000 (FastCGI)"| php["php<br/>PHP-FPM 8.3"]
         php -->|"db:5432"| db[("db<br/>PostgreSQL 16")]
         php -->|"mailpit:1025 (SMTP)"| mailpit["mailpit"]
+        scheduler["scheduler<br/>crond"] -->|"db:5432"| db
         pgadmin["pgadmin-wdpai"] -->|"db:5432"| db
     end
 ```
@@ -1855,8 +1870,8 @@ Kod aplikacji jest podmontowany z katalogu projektu (`.:/app`), więc zmiany w p
 | Wolumen | Gdzie jest montowany | Zawartość |
 |---|---|---|
 | `pg-data` | `db:/var/lib/postgresql/data` | Dane PostgreSQL |
-| `uploads` | `php:/app/public/uploads` (zapis), `server:/app/public/uploads` (odczyt) | Zdjęcia spotów (`spots/`) i awatary (`avatars/`) |
-| `php-vendor` | `php:/app/vendor` | Autoloader Composera wygenerowany podczas budowania obrazu |
+| `uploads` | `php:/app/public/uploads` i `scheduler:/app/public/uploads` (zapis), `server:/app/public/uploads` (odczyt) | Zdjęcia spotów (`spots/`) i awatary (`avatars/`) |
+| `php-vendor` | `php:/app/vendor`, `scheduler:/app/vendor` | Autoloader Composera wygenerowany podczas budowania obrazu |
 | `tls-certs` | `server:/etc/nginx/certs` | Certyfikat HTTPS i jego klucz, utworzone przy pierwszym starcie (nie ma ich w repozytorium) |
 
 Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/avatars` i ustawia ich właściciela na `www-data`. Dzięki temu upload działa także na Linuksie, gdzie podmontowane pliki projektu należą do użytkownika hosta.
@@ -1868,7 +1883,7 @@ Przy każdym starcie kontener `php` tworzy katalogi `uploads/spots` i `uploads/a
 
 Przy pierwszym uruchomieniu, gdy wolumen `pg-data` jest pusty, PostgreSQL wykonuje w kolejności alfabetycznej pliki z katalogu [database/](database):
 
-- migracje `01-…` – `26-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach), 25 dodaje tabelę [limitu prób logowania](#limit-prób-logowania-i-dziennik), a 26 zapisuje [powiadomienia jako klucz tłumaczenia](#powiadomienia-w-języku-czytającego));
+- migracje `01-…` – `27-…`, które tworzą schemat (migracja 23 dodaje [widok i wyzwalacz](#widoki-wyzwalacze-funkcje-i-transakcje), 24 zmienia [akcje kluczy obcych zgłoszeń](#akcje-na-referencjach), 25 dodaje tabelę [limitu prób logowania](#limit-prób-logowania-i-dziennik), 26 zapisuje [powiadomienia jako klucz tłumaczenia](#powiadomienia-w-języku-czytającego), a 27 dodaje historię [zadania cyklicznego](#zadanie-cykliczne-cron));
 - `demo-data.sql`, który dodaje [dane demonstracyjne](#import-bazy-i-dane-demonstracyjne): konta wszystkich ról, spoty, zgłoszenia i powiadomienia.
 
 Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć bazę od zera, uruchom `docker compose down -v`, a potem `docker compose up -d`.
@@ -1876,7 +1891,7 @@ Przy kolejnych startach skrypty nie są wykonywane ponownie. Aby odtworzyć baz�
 Po pobraniu nowych migracji zaktualizujesz istniejącą bazę bez utraty danych. Uruchom w kolejności numerów te migracje, których baza jeszcze nie ma. Przykład dla bazy, która ma migracje do 16 włącznie (polecenie działa w PowerShell i w bashu):
 
 ```bash
-docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql 25-*.sql 26-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
+docker compose exec db sh -c 'cd /docker-entrypoint-initdb.d && for f in 17-*.sql 18-*.sql 19-*.sql 20-*.sql 21-*.sql 22-*.sql 23-*.sql 24-*.sql 25-*.sql 26-*.sql 27-*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$f" || exit 1; done'
 ```
 
 Każda migracja jest idempotentna, więc przypadkowe ponowne uruchomienie już wykonanej niczego nie psuje. Nie uruchamiaj natomiast od nowa wszystkich migracji od 01 na bazie, która nie ma jeszcze migracji 17. Migracja 16 skopiowałaby wtedy ponownie kategorie ze starej kolumny `spots.category` i przywróciła kategorie usunięte później ze spotów.
@@ -1902,6 +1917,8 @@ pgAdmin działa wewnątrz sieci Dockera, dlatego łączy się z `db:5432`, a nie
 docker compose ps                                      # stan kontenerów
 docker compose logs -f php                             # logi PHP (tu trafiają błędy aplikacji)
 docker compose logs -f db                              # logi bazy (zapytania SQL przy POSTGRES_LOG_STATEMENT=all)
+docker compose logs scheduler                          # wyniki zadania cyklicznego uruchamianego przez crond
+docker compose exec php php bin/cleanup.php --dry-run  # podgląd czyszczenia bez zmian (patrz Zadanie cykliczne)
 docker compose exec db psql -U wdpai_user -d wdpai_db  # konsola SQL
 docker compose exec php composer dump-autoload         # po dodaniu nowej klasy lub przestrzeni nazw
 docker compose exec php composer test                  # testy jednostkowe (PHPUnit)
@@ -1927,15 +1944,16 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 | `APP_PORT` | `8080` | `server` | Port hosta dla HTTP (przekierowanie na HTTPS) |
 | `APP_HTTPS_PORT` | `8443` | `server` | Port hosta, pod którym działa aplikacja przez HTTPS. Trafia też do adresu przekierowania |
 | `APP_FORCE_HTTPS` | `true` | `server` | `true`: HTTP przekierowuje na HTTPS. `false`: HTTP też obsługuje aplikację (np. testy automatyczne) |
-| `LOGIN_MAX_FAILURES_PER_ACCOUNT` | `5` | `php` | Nieudane logowania na parę konto i adres IP, po których logowanie jest blokowane (patrz [Limit prób logowania i dziennik](#limit-prób-logowania-i-dziennik)) |
-| `LOGIN_MAX_FAILURES_PER_IP` | `20` | `php` | Nieudane logowania z jednego adresu IP (na różne konta), po których logowanie jest blokowane |
-| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | `php` | Okno liczenia nieudanych prób i czas blokady w minutach |
+| `CLEANUP_SCHEDULE` | `30 3 * * *` | `scheduler` | Harmonogram [zadania cyklicznego](#zadanie-cykliczne-cron): 5 pól crona, czas UTC (domyślnie codziennie o 03:30) |
+| `LOGIN_MAX_FAILURES_PER_ACCOUNT` | `5` | `php`, `scheduler` | Nieudane logowania na parę konto i adres IP, po których logowanie jest blokowane (patrz [Limit prób logowania i dziennik](#limit-prób-logowania-i-dziennik)) |
+| `LOGIN_MAX_FAILURES_PER_IP` | `20` | `php`, `scheduler` | Nieudane logowania z jednego adresu IP (na różne konta), po których logowanie jest blokowane |
+| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | `php`, `scheduler` | Okno liczenia nieudanych prób i czas blokady w minutach |
 | `POSTGRES_PORT` | `5433` | `db` | Port hosta do połączeń z bazą spoza Dockera |
-| `POSTGRES_HOST` | `db` | `php` | Nazwa usługi bazy w sieci Dockera |
-| `POSTGRES_INTERNAL_PORT` | `5432` | `php` | Port bazy w sieci Dockera |
-| `POSTGRES_DB` | `wdpai_db` | `db`, `php` | Nazwa bazy danych |
-| `POSTGRES_USER` | `wdpai_user` | `db`, `php` | Użytkownik bazy danych |
-| `POSTGRES_PASSWORD` | `wdpai_password` | `db`, `php` | Hasło do bazy danych |
+| `POSTGRES_HOST` | `db` | `php`, `scheduler` | Nazwa usługi bazy w sieci Dockera |
+| `POSTGRES_INTERNAL_PORT` | `5432` | `php`, `scheduler` | Port bazy w sieci Dockera |
+| `POSTGRES_DB` | `wdpai_db` | `db`, `php`, `scheduler` | Nazwa bazy danych |
+| `POSTGRES_USER` | `wdpai_user` | `db`, `php`, `scheduler` | Użytkownik bazy danych |
+| `POSTGRES_PASSWORD` | `wdpai_password` | `db`, `php`, `scheduler` | Hasło do bazy danych |
 | `POSTGRES_LOG_STATEMENT` | `none` | `db` | Logowanie zapytań SQL: `none`, `ddl`, `mod` albo `all` (patrz [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo)) |
 | `MAILPIT_PORT` | `8025` | `mailpit` | Port hosta panelu WWW Mailpit |
 | `PGADMIN_DEFAULT_EMAIL` | `admin@example.com` | `pgadmin-wdpai` | Login do pgAdmin. Musi być poprawnym adresem e-mail; pgAdmin odrzuca domeny specjalne, np. `.local` |
@@ -1946,7 +1964,7 @@ Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tyl
 
 ## Import bazy i dane demonstracyjne
 
-[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–25 (tabele, widok, funkcje i wyzwalacze). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
+[database-export.sql](database-export.sql) to eksport bazy: pełny schemat i bezpieczne dane demonstracyjne w jednym pliku. Schemat jest identyczny z wynikiem migracji 01–27 (tabele, widok, funkcje i wyzwalacze). Sekcja danych to dokładna kopia [database/demo-data.sql](database/demo-data.sql), czyli tych samych danych, które Docker ładuje przy pierwszym starcie. Cały import działa w jednej transakcji, więc przy błędzie baza zostaje pusta.
 
 ### Import do pustej bazy
 
@@ -2005,8 +2023,8 @@ bash bin/check-database-export.sh
 OK    migracje i demo-data.sql wykonane na pustej bazie
 OK    import database-export.sql do pustej bazy (bez błędów)
 OK    sekcja danych eksportu jest identyczna z database/demo-data.sql
-OK    schemat eksportu jest identyczny ze schematem z migracji (161 elementów)
-OK    dane eksportu są identyczne z danymi z migracji (categories 15, login_attempts 0, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
+OK    schemat eksportu jest identyczny ze schematem z migracji (183 elementów)
+OK    dane eksportu są identyczne z danymi z migracji (categories 15, login_attempts 0, maintenance_runs 0, notifications 16, report_photos 1, reports 3, spot_bookmarks 3, spot_categories 32, spot_images 3, spot_upvotes 9, spots 15, users 4)
 OK    adresy e-mail tylko w domenach przykładowych (4 adresy)
 OK    brak kluczy, tokenów i jawnych haseł (w tabeli users są tylko hashe hasła demo)
 WYNIK: eksport jest aktualny i bezpieczny
@@ -2504,7 +2522,7 @@ Pliki `spotscout.crt` i `spotscout.key` usuń potem z katalogu projektu: zostaj�
 
 - **Konto nie jest zdradzane.** Limit liczy się po wpisanym identyfikatorze, więc nieistniejące konto jest blokowane dokładnie tak samo.
 - **Właściciel konta nie zostanie zablokowany przez obcego.** Para z adresem IP sprawia, że atakujący z innego adresu nie zablokuje logowania właścicielowi.
-- **Dane w tabeli.** Tabela `login_attempts` nie ma klucza obcego do `users` i nie przechowuje haseł. Wiersze starsze niż doba są usuwane przy kolejnej nieudanej próbie.
+- **Dane w tabeli.** Tabela `login_attempts` nie ma klucza obcego do `users` i nie przechowuje haseł. Wiersze starsze niż doba usuwa codzienne [zadanie cykliczne](#zadanie-cykliczne-cron), więc żądanie logowania nie wykonuje dodatkowego `DELETE`.
 - **Konfiguracja.** Wartości zmienisz zmiennymi `LOGIN_MAX_FAILURES_PER_ACCOUNT`, `LOGIN_MAX_FAILURES_PER_IP` i `LOGIN_FAILURE_WINDOW_MINUTES`.
 
 Wpisy w logu PHP (`docker compose logs php`):
@@ -2938,7 +2956,7 @@ docker compose exec php php bin/check-translations.php
 
 ## Testy jednostkowe
 
-Repozytorium zawiera 182 testy jednostkowe istotnej logiki backendu w 20 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
+Repozytorium zawiera 193 testy jednostkowe istotnej logiki backendu w 21 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
 
 ### Uruchomienie
 
@@ -2953,7 +2971,7 @@ docker compose exec php composer test -- --order-by=random       # losowa kolejn
 Oczekiwany wynik:
 
 ```text
-OK (182 tests, 378 assertions)
+OK (193 tests, 450 assertions)
 ```
 
 PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dokładne wersje pakietów zapisuje [composer.lock](composer.lock), więc każdy uruchamia testy z tymi samymi wersjami. Konfiguracja jest w [phpunit.xml.dist](phpunit.xml.dist), a [Dockerfile](docker/php/Dockerfile) instaluje pakiety przy budowaniu obrazu.
@@ -2966,7 +2984,8 @@ PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dok�
 | Logowanie | [LoginThrottleTest](tests/Unit/Service/LoginThrottleTest.php) (7), [AuthenticatorTest](tests/Unit/Service/AuthenticatorTest.php) (5), [UserCredentialsTest](tests/Unit/Model/UserCredentialsTest.php) (3) | logowanie poniżej limitów; dobre hasło; stary hash przeliczony po zalogowaniu | blokada po limicie konta i IP z czasem odblokowania; złe hasło; nieznane konto |
 | Routing i żądania | [RoutingTest](tests/Unit/RoutingTest.php) (15), [RequestGuardTest](tests/Unit/RequestGuardTest.php) (5) | parametr `{id}` jako `int`, HEAD obsługiwane jak GET, parametr tekstowy, poprawny UTF-8 | 404; 405 z nagłówkiem `Allow`; 400 dla `0`, `007` i liczby poza zakresem; bajty spoza UTF-8 w wartości i w nazwie pola |
 | Adresy powrotu | [LocalPathTest](tests/Unit/Service/LocalPathTest.php) (15), [LoginRedirectTest](tests/Unit/Service/LoginRedirectTest.php) (9) | ścieżki tej aplikacji z parametrami | `//evil.com`, `https://…`, odwrotny ukośnik, nowa linia, za długi adres, powrót na stronę logowania |
-| Pliki zdjęć | [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (10) | usunięcie pliku z katalogu uploadów | brak plików, 6 zdjęć, błąd uploadu, plik spoza formularza; ścieżki poza katalogiem uploadów są pomijane |
+| Pliki zdjęć | [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (14) | usunięcie pliku z katalogu uploadów; usunięcie pliku, którego już nie ma; lista plików zapisanych przez aplikację z datą modyfikacji | brak plików, 6 zdjęć, błąd uploadu, plik spoza formularza; ścieżki poza katalogiem uploadów i katalogi są pomijane; lista pomija obce nazwy, inne rozszerzenia, podkatalogi i dowiązania symboliczne |
+| Zadanie cykliczne | [CleanupServiceTest](tests/Unit/Service/CleanupServiceTest.php) (7) | usuwa pliki bez odwołań starsze niż doba i zapisuje wynik; kolejność: blokada, zamknięcie przerwanych uruchomień, start, wynik, zwolnienie blokady; podgląd `--dry-run` niczego nie zmienia | trwające uruchomienie: `skipped` bez usuwania; plik, którego nie da się usunąć: `failed`, a pozostałe pliki są usuwane; błąd bazy zapisany jako `failed`; blokada zwolniona, nawet gdy nie da się zapisać wyniku |
 | Modele | [UserTest](tests/Unit/Model/UserTest.php) (9), [SpotCategoryTest](tests/Unit/Model/SpotCategoryTest.php) (13), [SpotImageTest](tests/Unit/Model/SpotImageTest.php) (14), [ReportTest](tests/Unit/Model/ReportTest.php) (8), [SpotTest](tests/Unit/Model/SpotTest.php) (5) | role i uprawnienia, wybór kategorii, klucze zdjęć, typy zgłoszeń, niemutowalna kopia spotu | nieznana rola, nieznana kategoria, zły klucz zdjęcia i nieznany typ zgłoszenia |
 | Tłumaczenia | [TranslatorTest](tests/Unit/I18n/TranslatorTest.php) (21), [LocaleTest](tests/Unit/I18n/LocaleTest.php) (8), [LangTest](tests/Unit/View/LangTest.php) (5) | parametry, liczba mnoga (3 formy po polsku, 2 po angielsku), formaty dat, escapowanie | brakujący klucz (zwraca sam klucz i zapisuje wpis w logu), nieobsługiwany język, zła wartość ciasteczka |
 | Bezpieczeństwo widoków | [FormErrorsTest](tests/Unit/View/FormErrorsTest.php) (4), [JsonAndFormatTest](tests/Unit/View/JsonAndFormatTest.php) (4), [ContentSecurityPolicyTest](tests/Unit/ContentSecurityPolicyTest.php) (3) | atrybuty `aria-*` przy błędach, współrzędne, losowy nonce | escapowanie komunikatu; JSON bez znaków `<`, `>`, `&` i `'`; błąd przy niepoprawnym UTF-8; `script-src` bez `'unsafe-inline'` |
@@ -2989,7 +3008,7 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   - [RecordingController](tests/Support/RecordingController.php) zapisuje wywołane akcje i nie uruchamia sesji;
   - `LocalImageStorageTest` tworzy własny katalog tymczasowy przed każdym testem i usuwa go po teście;
   - `LangTest` przywraca w `tearDown()` statyczne pole tłumacza.
-- **Bez zależności od czasu.** Limit prób logowania dostaje liczby prób z repozytorium, więc test podaje je wprost zamiast czekać.
+- **Bez zależności od czasu.** Limit prób logowania dostaje liczby prób z repozytorium, więc test podaje je wprost zamiast czekać. Zadanie czyszczenia dostaje bieżący czas jako parametr, więc test sprawdza granicę doby co do sekundy.
 - **Rygorystyczna konfiguracja.** Ostrzeżenie PHP, przestarzała funkcja, test bez asercji i wypisanie czegokolwiek w trakcie testu kończą przebieg błędem. Wpis w `error_log()` jest dozwolony tylko w teście, który deklaruje go przez `expectErrorLog()`, np. przy brakującym tłumaczeniu albo zablokowanym logowaniu.
 
 ### Jak dodać test
@@ -3000,8 +3019,8 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
 
 ### Weryfikacja testów
 
-- **Wynik.** `composer test`: 182 testy, 378 asercji, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
-- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 182/182.
+- **Wynik.** `composer test`: 193 testy, 450 asercji, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
+- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 193/193.
 - **Testy wykrywają błędy.** Wprowadziłem do kodu po kolei celowe błędy i po każdym przywróciłem oryginalny plik:
 
   | Celowy błąd | Wynik testów |
@@ -3012,12 +3031,178 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   | limit prób logowania liczy o jedną próbę za dużo | 3 testy nie przechodzą |
   | `RequestGuard` nie sprawdza nazw pól | 1 test nie przechodzi |
   | `Translator::forLocale()` zapamiętuje nieobsługiwany język | 1 test nie przechodzi |
+  | czyszczenie usuwa plik dopiero po ponad dobie (`>` zamiast `>=`) | 1 test nie przechodzi |
+  | czyszczenie nie sprawdza odwołań z bazy | 1 test nie przechodzi |
+  | plik, którego nie udało się usunąć, daje status `succeeded` | 1 test nie przechodzi |
+  | czyszczenie nie zamyka przerwanych uruchomień | 1 test nie przechodzi |
+  | lista plików uwzględnia dowiązania symboliczne | 1 test nie przechodzi |
+  | usunięcie pliku, którego już nie ma, jest błędem | 1 test nie przechodzi |
+  | lista plików pomija starszy format nazw `uniqid()` | 1 test nie przechodzi |
 
   Usunięcie warunku `//` z `LocalPath` nie psuje żadnego testu. Ten sam adres odrzuca już sprawdzenie przez `parse_url()` (host w adresie), więc warunek jest zabezpieczeniem nadmiarowym.
 - **Błąd znaleziony przy pisaniu testów.** `Translator::forLocale('de')` wczytywał katalog polski, ale zapamiętywał język `de`, więc `<html lang>` nie zgadzałby się z tekstami. Poprawiłem to: nieobsługiwany język zastępuje domyślny, także w `locale()`. Test `testUnsupportedLanguageFallsBackToTheDefaultCatalogAndLocale` pilnuje, żeby błąd nie wrócił.
-- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPUnit bez ręcznej instalacji. `composer test` daje tam 182/182.
-- **Jakość kodu.** PHP-CS-Fixer: 0 z 98 plików. `check-code-style`: 0 naruszeń w 164 plikach. `check-duplicates`: 0 powtórzonych bloków w 161 plikach.
+- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPUnit bez ręcznej instalacji. `composer test` daje tam 193/193.
+- **Jakość kodu.** PHP-CS-Fixer: 0 z 106 plików. `check-code-style`: 0 naruszeń w 172 plikach. `check-duplicates`: 0 powtórzonych bloków w 169 plikach.
 - **Aplikacja po zmianach.** Na tym samym nowym środowisku test tłumaczeń (97 sprawdzeń stron, walidacji, błędów, powiadomień i e-maili w obu językach) przechodzi w całości, więc poprawka w `Translator` nie zmieniła działania aplikacji.
+
+## Zadanie cykliczne (CRON)
+
+Codziennie o 03:30 UTC usługa `scheduler` uruchamia [bin/cleanup.php](bin/cleanup.php). Skrypt usuwa dane, których aplikacja już nie potrzebuje. Wynik każdego uruchomienia trafia do tabeli `maintenance_runs` i do logu kontenera. Zadanie można bezpiecznie powtórzyć: ponowne uruchomienie usuwa tylko to, co nadal spełnia warunki, a dwa uruchomienia naraz są niemożliwe.
+
+### Co zadanie czyści i dlaczego
+
+| Dane | Skąd się biorą | Dlaczego je usuwać | Warunek usunięcia |
+|---|---|---|---|
+| Pliki zdjęć bez odwołania w bazie (`public/uploads/spots`, `public/uploads/avatars`) | Zdjęcie trafia na dysk przed zapisem rekordu. Plik bez rekordu zostaje, gdy żądanie zostanie przerwane albo zapis w bazie się nie uda. Zostaje też po usunięciu spotu, gdy pliku nie dało się skasować (aplikacja zapisuje wtedy tylko wpis w logu) | Zajmują miejsce w wolumenie `uploads`, a nikt ich już nie zobaczy | Nazwa nadana przez aplikację: `spot_` albo `avatar_`, identyfikator i `.jpg`, `.jpeg` lub `.png`. Identyfikator to 32 znaki szesnastkowe albo starszy format `uniqid()`, np. `spot_6af1b5fb4ee4e5.14720217.jpg`, używany do 3 grudnia 2026. Plik jest starszy niż doba. Ścieżki nie ma w `spots.image_path`, `spot_images.image_path` ani `users.avatar_path` |
+| Nieudane próby logowania (`login_attempts`) | Każda nieudana próba logowania ([limit prób](#limit-prób-logowania-i-dziennik)) | Limit sprawdza tylko ostatnie 15 minut. Starsze wiersze to niepotrzebne dane osobowe (adres IP, wpisany identyfikator), a zasada minimalizacji danych każe je usuwać | Starsze niż doba |
+| Historia uruchomień (`maintenance_runs`) | To zadanie, przy każdym uruchomieniu | Tabela nie rośnie bez końca, a 90 dni wystarcza do wglądu w wyniki | Zakończone uruchomienia starsze niż 90 dni |
+
+Wcześniej stare próby logowania usuwało każde nieudane logowanie dodatkowym `DELETE`. Teraz robi to zadanie, więc logowanie wykonuje mniej pracy.
+
+### Harmonogram
+
+- **Kiedy.** Domyślnie `30 3 * * *`, czyli codziennie o 03:30 UTC (04:30 zimą i 05:30 latem w Polsce), w porze najmniejszego ruchu. Kontener nie ma ustawionej strefy czasowej, więc harmonogram jest w UTC.
+- **Dlaczego raz dziennie.** Pliki i próby logowania mają dobowy próg, więc częstsze uruchomienia nie usunęłyby niczego więcej. Pominięte uruchomienie (np. wyłączony komputer) też niczego nie psuje: następne usunie zaległe dane.
+- **Zmiana.** Ustaw `CLEANUP_SCHEDULE` w `.env` (5 pól crona: minuta, godzina, dzień miesiąca, miesiąc, dzień tygodnia), np. `CLEANUP_SCHEDULE="0 */6 * * *"` (co 6 godzin), i uruchom `docker compose up -d scheduler`. Harmonogram z inną liczbą pól zatrzymuje kontener z komunikatem błędu, zamiast cicho nie uruchamiać zadania.
+
+### Polecenie
+
+```bash
+docker compose exec php php bin/cleanup.php --dry-run    # podgląd: lista danych do usunięcia, bez żadnych zmian
+docker compose exec -u www-data php php bin/cleanup.php  # uruchomienie ręczne, z tymi samymi uprawnieniami co cron
+docker compose logs scheduler                            # uruchomienia z crona
+```
+
+| Kod wyjścia | Znaczenie |
+|---|---|
+| `0` | Zadanie wykonane albo pominięte, bo poprzednie uruchomienie jeszcze trwa |
+| `1` | Błąd (np. brak połączenia z bazą) albo plik, którego nie udało się usunąć |
+| `2` | Nieprawidłowe argumenty (`--help` wyświetla opis) |
+
+Skrypt działa tylko z wiersza poleceń. Katalog `bin/` jest poza katalogiem publicznym serwera, a przy innym sposobie wywołania skrypt odpowiada 404.
+
+### Jak działa harmonogram
+
+Usługa `scheduler` w [docker-compose.yaml](docker-compose.yaml) używa tego samego obrazu, kodu, wolumenu `uploads` i zmiennych bazy co usługa `php`. Procesem głównym kontenera jest `crond` z BusyBox, który jest częścią obrazu Alpine, więc projekt nie ma nowych zależności. PHP-FPM zostaje jedynym procesem kontenera `php`.
+
+Skrypt startowy [docker/cron/start-cron.sh](docker/cron/start-cron.sh):
+1. sprawdza, czy `CLEANUP_SCHEDULE` ma 5 pól;
+2. zapisuje zmienne środowiskowe kontenera do pliku dostępnego tylko dla roota (uprawnienia `600`), bo `crond` uruchamia zadania bez tych zmiennych;
+3. tworzy crontab z jednym zadaniem i uruchamia `crond` na pierwszym planie.
+
+```text
+30 3 * * * . /run/spotscout-cron.env && su -s /bin/sh www-data -c "/usr/local/bin/php /app/bin/cleanup.php" > /proc/1/fd/1 2> /proc/1/fd/2
+```
+
+Zadanie działa jako `www-data`, z tymi samymi uprawnieniami co aplikacja. Jego wyjście trafia do logu kontenera (`docker compose logs scheduler`).
+
+Kod zadania:
+- [bin/cleanup.php](bin/cleanup.php) tylko łączy obiekty i wypisuje log;
+- logikę ma [CleanupService](src/Service/CleanupService.php), który korzysta z repozytoriów i magazynu zdjęć przez interfejsy, więc testy jednostkowe podstawiają atrapy.
+
+```text
+CleanupService::run()
+├─ blokada pg_try_advisory_lock            (zajęta: zapis "skipped" i koniec)
+├─ przerwane uruchomienia: running → failed
+├─ start: wiersz "running" w maintenance_runs
+├─ login_attempts starsze niż doba
+├─ pliki bez odwołań, starsze niż doba     (błąd jednego pliku nie przerywa pozostałych)
+├─ maintenance_runs starsze niż 90 dni
+└─ zapis statusu i wyniku, zwolnienie blokady
+```
+
+### Wynik i log
+
+Każde uruchomienie wypisuje wiersze z czasem UTC w formacie `klucz=wartość`, wygodnym do przeszukiwania (`docker compose logs scheduler | grep status=failed`):
+
+```text
+scheduler-1  | [2026-12-08T20:01:02+00:00] cleanup deleted /uploads/spots/spot_9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a.png
+scheduler-1  | [2026-12-08T20:01:02+00:00] cleanup run=16 status=succeeded login_attempts=0 orphan_files=1 failed_files=0 old_runs=0
+```
+
+Ten sam wynik zostaje w tabeli `maintenance_runs` ([migracja 27](database/27-maintenance-runs.sql)):
+
+```bash
+docker compose exec db psql -U wdpai_user -d wdpai_db -c "SELECT id, status, started_at, finished_at, result FROM maintenance_runs ORDER BY id DESC LIMIT 5"
+```
+
+| Status | Znaczenie |
+|---|---|
+| `running` | Zadanie trwa. Wiersz, który został po przerwanym procesie, następne uruchomienie zmienia na `failed` z `"error": "interrupted"` |
+| `succeeded` | Wszystkie kroki wykonane |
+| `failed` | Błąd albo plik, którego nie udało się usunąć. `result` zawiera komunikat błędu (`error`) i listę takich plików (`failed_files`) |
+| `skipped` | Pominięte, bo poprzednie uruchomienie jeszcze trwa (`"reason": "already_running"`) |
+
+Przykładowy `result`:
+
+```json
+{"login_attempts_deleted": 3, "orphan_files_deleted": 2, "deleted_files": ["/uploads/avatars/avatar_b2b2…png", "/uploads/spots/spot_a1a1…jpg"], "failed_files": [], "old_runs_deleted": 1}
+```
+
+Ograniczenia `CHECK` w bazie pilnują poprawności historii: dozwolone statusy, czas zakończenia tylko dla zakończonych uruchomień i nie wcześniejszy niż start, wynik zawsze jako obiekt JSON.
+
+### Bezpieczne ponowienie
+
+- **Idempotentność.** Każdy krok usuwa tylko to, co w chwili uruchomienia spełnia warunki. Ponowne uruchomienie zaraz po poprzednim kończy się wynikiem `login_attempts=0 orphan_files=0`.
+- **Jedno uruchomienie naraz.** Zadanie zakłada blokadę doradczą PostgreSQL (`pg_try_advisory_lock`). Drugie uruchomienie w tym samym czasie, np. ręczne w trakcie zadania z crona, zapisuje `skipped` i kończy się kodem 0. Blokada należy do połączenia z bazą, więc baza zwalnia ją sama także wtedy, gdy proces zostanie zabity.
+- **Przerwane uruchomienie.** Wiersz `running` po przerwanym procesie następne uruchomienie (już z blokadą) oznacza jako `failed` z `"error": "interrupted"`, więc historia nie pokazuje zadania, które „trwa” w nieskończoność.
+- **Błąd jednego pliku.** Plik, którego nie da się usunąć, trafia do logu i do `failed_files`, a zadanie usuwa pozostałe pliki i wykonuje kolejne kroki. Status to `failed` i kod 1, a następne uruchomienie spróbuje ponownie.
+- **Błąd bazy.** Uruchomienie kończy się statusem `failed` z komunikatem błędu. Każdy krok to jedno polecenie SQL, więc krok wykonuje się w całości albo wcale.
+- **Doba zapasu dla plików.** Plik bez odwołania w bazie może należeć do żądania, które właśnie zapisuje spot. Usuwane są tylko pliki starsze niż doba. Lista plików powstaje przed odczytem odwołań z bazy, więc plik zapisany w międzyczasie jest zawsze młodszy niż doba.
+- **Tylko pliki aplikacji.** Zadanie pomija inne nazwy plików (np. dodane ręcznie), podkatalogi i dowiązania symboliczne. Nie rusza też zdjęć demonstracyjnych z `public/images/demo/`, bo są poza katalogiem uploadów. Usuwanie przechodzi przez `LocalImageStorage::delete()`, który odrzuca ścieżki wychodzące poza katalog uploadów.
+- **Podgląd bez skutków.** `--dry-run` niczego nie usuwa i nie zapisuje historii, więc można go uruchomić w dowolnym momencie.
+
+### Jak przetestować
+
+Polecenia działają w PowerShell i w bashu. Na świeżym środowisku katalog uploadów jest pusty, bo zdjęcia demo leżą w `public/images/demo/`.
+
+1. **Usługa działa.** `docker compose ps scheduler` pokazuje stan `running`, a `docker compose logs scheduler` wiersz `[scheduler] cleanup: harmonogram "30 3 * * *" (UTC)`.
+2. **Plik testowy.** Utwórz plik bez odwołania w bazie z datą 1 stycznia 2025, czyli starszy niż doba:
+   ```bash
+   docker compose exec -u www-data php touch -d @1735689600 /app/public/uploads/spots/spot_abababababababababababababababab.jpg
+   ```
+3. **Podgląd.** `docker compose exec php php bin/cleanup.php --dry-run` wypisuje `cleanup would_delete /uploads/spots/spot_abab…jpg` i podsumowanie ze `status=dry_run`. Plik nadal istnieje.
+4. **Czyszczenie.** `docker compose exec -u www-data php php bin/cleanup.php` wypisuje `cleanup deleted …` i `status=succeeded … orphan_files=1`.
+5. **Ponowienie.** To samo polecenie jeszcze raz daje `orphan_files=0`, a w tabeli pojawia się drugi wiersz `succeeded` (zapytanie z sekcji [Wynik i log](#wynik-i-log)).
+6. **Równoległe uruchomienie.** W jednym terminalu zajmij blokadę na 30 sekund:
+   ```bash
+   docker compose exec db psql -U wdpai_user -d wdpai_db -c "SELECT pg_advisory_lock(hashtextextended('spotscout.cleanup', 0)), pg_sleep(30)"
+   ```
+   W tym czasie w drugim terminalu uruchom czyszczenie (krok 4). Wynik to `cleanup status=skipped reason=already_running` i kod 0.
+7. **Uruchomienie przez crond.** Utwórz plik testowy jak w kroku 2 i ustaw harmonogram co minutę.
+
+   Bash:
+   ```bash
+   CLEANUP_SCHEDULE="* * * * *" docker compose up -d scheduler
+   ```
+
+   PowerShell:
+   ```powershell
+   $env:CLEANUP_SCHEDULE = "* * * * *"; docker compose up -d scheduler; Remove-Item Env:CLEANUP_SCHEDULE
+   ```
+
+   Po minucie `docker compose logs scheduler` pokazuje `cleanup deleted …` i `status=succeeded`. `docker compose up -d scheduler` przywraca harmonogram z `.env` albo domyślny.
+8. **Testy jednostkowe.** `docker compose exec php composer test -- --filter "CleanupServiceTest|LocalImageStorageTest"`.
+
+### Weryfikacja zadania cyklicznego
+
+- **Testy jednostkowe.** 7 testów `CleanupServiceTest` i 4 nowe testy `LocalImageStorageTest`. Siedem celowych błędów w logice zadania wykrywa po jednym teście (tabela w sekcji [Weryfikacja testów](#weryfikacja-testów)).
+- **Podgląd na bazie z historią.** Na środowisku, na którym aplikacja działała od listopada, `--dry-run` wskazał 38 plików bez odwołań, wszystkie w starszym formacie nazw `uniqid()`. Pominął 6 plików, do których odwołuje się baza. Nie zmienił przy tym plików ani tabel. Pierwsza wersja wzorca znała tylko obecny format nazw i nie znalazła tych plików, dlatego zadanie rozpoznaje oba formaty.
+- **Scenariusz na świeżym środowisku demo (57 sprawdzeń, wszystkie przechodzą).**
+  - Usługa `scheduler`: proces `crond`, domyślny crontab, plik zmiennych z uprawnieniami `600`, zadanie działa jako `www-data` z danymi połączenia.
+  - Migracja 27 uruchomiona drugi raz bez błędu. Baza odrzuca nieznany status, `running` z czasem zakończenia, zakończenie bez czasu, zakończenie przed startem, wynik niebędący obiektem i niepoprawną nazwę zadania.
+  - Pliki:
+    - usunięte zostały 3 pliki bez odwołań, starsze niż doba: spotu, awatara i plik w starszym formacie nazw;
+    - zostały pliki z odwołaniem w `spots`, `spot_images` i `users`, plik sprzed godziny, obce nazwy, plik z innego katalogu i zdjęcia demo.
+  - Próby logowania: usunięte 3 starsze niż doba, została próba sprzed 5 minut.
+  - Historia: usunięte uruchomienie sprzed 100 dni, zostało sprzed 89 dni, a przerwane `running` zmieniło się na `failed` z `interrupted`.
+  - `--dry-run` pokazał dokładnie te same 3 pliki, 3 próby i 1 stare uruchomienie, nie zmieniając plików, tabel ani historii.
+  - Drugie uruchomienie: `orphan_files=0`, kod 0.
+  - Blokada zajęta w `psql`: `skipped`; po jej zwolnieniu: `succeeded`. Dwa procesy uruchomione jednocześnie: jeden `succeeded`, drugi `skipped`.
+  - Brak połączenia z bazą i brak zmiennej środowiskowej: kod 1. Nieznany argument: kod 2. Niepoprawny harmonogram zatrzymuje kontener. Adres `/bin/cleanup.php` w przeglądarce: 404.
+  - Harmonogram co minutę: `crond` uruchomił zadanie, które usunęło plik testowy i zapisało `succeeded` w tabeli i w logu kontenera.
+- **Błąd pliku na prawdziwym dysku.** Katalog `uploads/spots` ustawiony tylko do odczytu: plik w nim trafił do `failed_files` (status `failed`, kod 1), a plik w `uploads/avatars` został usunięty. Po przywróceniu uprawnień ponowne uruchomienie usunęło pozostały plik i zakończyło się `succeeded`.
+- **Eksport bazy.** `bin/check-database-export.sh` potwierdza, że [database-export.sql](database-export.sql) ma schemat migracji 01–27 (183 elementy) i aktualne dane demo.
 
 ## Pierwsze konto administratora
 

@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Exception\UserFacingException;
 use App\I18n\Message;
+use App\Model\StoredFile;
 use ErrorException;
 
 /**
@@ -22,6 +23,13 @@ final class LocalImageStorage implements ImageStorageInterface
     private const ALLOWED_TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
     private const SPOT_DIRECTORY = 'spots';
     private const AVATAR_DIRECTORY = 'avatars';
+    /** Prefiks nazwy pliku w każdym katalogu uploadów; po nim store() dopisuje 32 znaki szesnastkowe. */
+    private const FILENAME_PREFIXES = [self::SPOT_DIRECTORY => 'spot_', self::AVATAR_DIRECTORY => 'avatar_'];
+    /**
+     * Identyfikator w nazwie pliku zapisanego przez aplikację: 32 znaki szesnastkowe z random_bytes() albo
+     * format uniqid($prefix, true), np. 6af1b5fb4ee4e5.14720217, którego aplikacja używała do 3 grudnia 2026.
+     */
+    private const STORED_ID_PATTERN = '([0-9a-f]{32}|[0-9a-f]{13}[0-9]\.[0-9]{8})';
     /** Pola wpisu z $_FILES, bez których przesłanego pliku nie da się sprawdzić. */
     private const UPLOAD_FIELDS = ['name', 'tmp_name', 'error', 'size'];
 
@@ -56,7 +64,7 @@ final class LocalImageStorage implements ImageStorageInterface
                     'tmp_name' => $files['tmp_name'][$index] ?? '',
                     'error' => $files['error'][$index] ?? UPLOAD_ERR_NO_FILE,
                     'size' => $files['size'][$index] ?? 0,
-                ], self::SPOT_DIRECTORY, 'spot_');
+                ], self::SPOT_DIRECTORY, self::FILENAME_PREFIXES[self::SPOT_DIRECTORY]);
             }
         } catch (UserFacingException $exception) {
             $this->deleteAll($paths);
@@ -69,39 +77,33 @@ final class LocalImageStorage implements ImageStorageInterface
     /** @throws UserFacingException Gdy plik jest nieprawidłowy lub nie udało się go zapisać */
     public function storeAvatar(mixed $file): string
     {
-        return $this->store($file, self::AVATAR_DIRECTORY, 'avatar_');
+        return $this->store($file, self::AVATAR_DIRECTORY, self::FILENAME_PREFIXES[self::AVATAR_DIRECTORY]);
     }
 
-    /** Usuwa plik wskazany ścieżką publiczną. Ścieżki spoza katalogów uploadów są ignorowane. */
-    public function delete(?string $publicPath): void
+    /**
+     * Usuwa plik wskazany ścieżką publiczną. Ścieżki spoza katalogów uploadów są ignorowane.
+     *
+     * @return bool True, gdy pliku już nie ma (usunięty teraz albo wcześniej); false dla ścieżki
+     *              spoza katalogów uploadów i dla pliku, którego nie udało się usunąć
+     */
+    public function delete(?string $publicPath): bool
     {
-        if ($publicPath === null) {
-            return;
-        }
-
-        foreach ([self::SPOT_DIRECTORY, self::AVATAR_DIRECTORY] as $directory) {
+        foreach (array_keys(self::FILENAME_PREFIXES) as $directory) {
             $prefix = '/uploads/' . $directory . '/';
-            if (!str_starts_with($publicPath, $prefix)) {
+            if ($publicPath === null || !str_starts_with($publicPath, $prefix)) {
                 continue;
             }
 
             $filename = substr($publicPath, strlen($prefix));
-            $absolutePath = $this->publicDirectory . $publicPath;
             // Dopuszczamy wyłącznie samą nazwę pliku, co blokuje ścieżki wychodzące poza katalog uploadów.
-            if ($filename !== '' && basename($filename) === $filename && is_file($absolutePath)) {
-                try {
-                    unlink($absolutePath);
-                } catch (ErrorException $exception) {
-                    // Rekord w bazie jest już usunięty, więc plik, którego nie da się skasować (np. brak
-                    // uprawnień), nie przerywa żądania. Wpis w logu pozwala go później usunąć ręcznie.
-                    error_log(
-                        '[SpotScout] Nie udało się usunąć pliku ' . $publicPath . ': ' . $exception->getMessage(),
-                    );
-                }
+            if ($filename === '' || basename($filename) !== $filename) {
+                return false;
             }
 
-            return;
+            return $this->deleteFile($publicPath);
         }
+
+        return false;
     }
 
     /** @param iterable<string|null> $publicPaths */
@@ -109,6 +111,54 @@ final class LocalImageStorage implements ImageStorageInterface
     {
         foreach ($publicPaths as $publicPath) {
             $this->delete($publicPath);
+        }
+    }
+
+    /**
+     * Pliki zapisane przez aplikację w katalogach uploadów, rozpoznawane po nazwie nadawanej przy zapisie
+     * (STORED_ID_PATTERN). Inne pliki (np. dodane ręcznie), podkatalogi i dowiązania symboliczne są pomijane.
+     *
+     * @return list<StoredFile> Posortowane według ścieżki
+     */
+    public function storedFiles(): array
+    {
+        $files = [];
+        $extensions = implode('|', array_keys(self::ALLOWED_TYPES));
+        foreach (self::FILENAME_PREFIXES as $directory => $filenamePrefix) {
+            $absoluteDirectory = $this->publicDirectory . '/uploads/' . $directory;
+            if (!is_dir($absoluteDirectory)) {
+                continue;
+            }
+            $pattern = '/^' . $filenamePrefix . self::STORED_ID_PATTERN . '\.(' . $extensions . ')$/';
+            foreach (new \DirectoryIterator($absoluteDirectory) as $entry) {
+                $filename = $entry->getFilename();
+                if ($entry->isFile() && !$entry->isLink() && preg_match($pattern, $filename) === 1) {
+                    $files[] = new StoredFile('/uploads/' . $directory . '/' . $filename, $entry->getMTime());
+                }
+            }
+        }
+        usort($files, static fn (StoredFile $a, StoredFile $b): int => strcmp($a->publicPath, $b->publicPath));
+
+        return $files;
+    }
+
+    /** Usuwa plik o sprawdzonej ścieżce publicznej z katalogu uploadów. */
+    private function deleteFile(string $publicPath): bool
+    {
+        $absolutePath = $this->publicDirectory . $publicPath;
+        if (!is_file($absolutePath)) {
+            // Brak pliku to oczekiwany wynik, np. przy ponownym czyszczeniu. Katalog o tej nazwie nim nie jest.
+            return !file_exists($absolutePath);
+        }
+
+        try {
+            return unlink($absolutePath);
+        } catch (ErrorException $exception) {
+            // Plik, którego nie da się skasować (np. brak uprawnień), nie przerywa żądania ani czyszczenia.
+            // Wpis w logu pozwala go później usunąć ręcznie.
+            error_log('[SpotScout] Nie udało się usunąć pliku ' . $publicPath . ': ' . $exception->getMessage());
+
+            return false;
         }
     }
 

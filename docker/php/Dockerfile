@@ -52,4 +52,9 @@ RUN { \
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --no-progress --optimize-autoloader
 
+# Punkt startowy usługi scheduler (zadanie cykliczne, crond z BusyBox). Na Windowsie (core.autocrlf) plik
+# może mieć końce linii CRLF, z którymi sh go nie uruchomi, dlatego obraz dostaje kopię z końcami LF.
+COPY docker/cron/start-cron.sh /usr/local/bin/start-cron
+RUN sed -i 's/\r$//' /usr/local/bin/start-cron && chmod +x /usr/local/bin/start-cron
+
 COPY . .

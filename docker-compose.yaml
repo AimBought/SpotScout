@@ -1,3 +1,16 @@
+# Zmienne środowiskowe kodu PHP, wspólne dla aplikacji (php) i zadania cyklicznego (scheduler).
+x-php-environment: &php-environment
+  POSTGRES_HOST: ${POSTGRES_HOST:-db}
+  POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:-5432}
+  POSTGRES_DB: ${POSTGRES_DB:-wdpai_db}
+  POSTGRES_USER: ${POSTGRES_USER:-wdpai_user}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wdpai_password}
+  # Limit nieudanych logowań: tyle prób na parę konto i adres IP oraz na sam adres IP
+  # w oknie czasowym, potem odpowiedź 429 do końca okna.
+  LOGIN_MAX_FAILURES_PER_ACCOUNT: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:-5}
+  LOGIN_MAX_FAILURES_PER_IP: ${LOGIN_MAX_FAILURES_PER_IP:-20}
+  LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
+
 services:
   server:
     build:
@@ -66,17 +79,29 @@ services:
       - .:/app
       - php-vendor:/app/vendor
       - uploads:/app/public/uploads
+    environment: *php-environment
+    networks:
+      - pg-network
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Zadanie cykliczne: crond uruchamia bin/cleanup.php według CLEANUP_SCHEDULE (domyślnie codziennie
+  # o 03:30 UTC). Ten sam obraz, kod i wolumen uploadów co usługa php. Wynik: `docker compose logs scheduler`
+  # i tabela maintenance_runs. Opis: README, sekcja "Zadanie cykliczne (CRON)".
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: ["start-cron"]
+    volumes:
+      - .:/app
+      - php-vendor:/app/vendor
+      - uploads:/app/public/uploads
     environment:
-      POSTGRES_HOST: ${POSTGRES_HOST:-db}
-      POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:-5432}
-      POSTGRES_DB: ${POSTGRES_DB:-wdpai_db}
-      POSTGRES_USER: ${POSTGRES_USER:-wdpai_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wdpai_password}
-      # Limit nieudanych logowań: tyle prób na parę konto i adres IP oraz na sam adres IP
-      # w oknie czasowym, potem odpowiedź 429 do końca okna.
-      LOGIN_MAX_FAILURES_PER_ACCOUNT: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:-5}
-      LOGIN_MAX_FAILURES_PER_IP: ${LOGIN_MAX_FAILURES_PER_IP:-20}
-      LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
+      <<: *php-environment
+      # Pięć pól crona (minuta, godzina, dzień miesiąca, miesiąc, dzień tygodnia), czas UTC.
+      CLEANUP_SCHEDULE: ${CLEANUP_SCHEDULE:-30 3 * * *}
     networks:
       - pg-network
     depends_on:

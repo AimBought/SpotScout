@@ -4,7 +4,7 @@
 --   psql -v ON_ERROR_STOP=1 -U <użytkownik> -d <pusta_baza> -f database-export.sql
 -- Cały import działa w jednej transakcji: przy błędzie baza zostaje pusta.
 --
--- Schemat jest identyczny z wynikiem migracji database/01–25, a sekcja danych to dokładna
+-- Schemat jest identyczny z wynikiem migracji database/01–27, a sekcja danych to dokładna
 -- kopia database/demo-data.sql. Zgodność obu części sprawdza bin/check-database-export.sh.
 -- Plik nie zawiera danych osobowych ani sekretów (szczegóły w sekcji danych).
 
@@ -93,14 +93,24 @@ CREATE TABLE spot_bookmarks (
 CREATE INDEX idx_spot_bookmarks_user_created ON spot_bookmarks (user_id, created_at DESC);
 CREATE INDEX spot_bookmarks_spot_id_idx ON spot_bookmarks (spot_id);
 
+-- Powiadomienie zapisuje klucz tekstu z katalogu tłumaczeń i parametry (migracja 26), a zdanie
+-- powstaje przy wyświetleniu, w języku osoby, która je czyta. Kolejność kolumn jest taka jak po
+-- migracjach (migracja 26 dodała kolumny na końcu), więc zrzuty obu baz są identyczne.
 CREATE TABLE notifications (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    message TEXT NOT NULL,
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT notifications_message_not_blank CHECK (btrim(message) <> '')
+    message_key TEXT NOT NULL,
+    message_params JSONB NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT notifications_message_key_format CHECK (message_key ~ '^notification\.[a-z_]+$'),
+    CONSTRAINT notifications_message_params_object CHECK (jsonb_typeof(message_params) = 'object')
 );
+
+COMMENT ON COLUMN notifications.message_key IS
+    'Klucz tekstu powiadomienia z katalogu tłumaczeń (translations/*.php), np. notification.spot_approved.';
+COMMENT ON COLUMN notifications.message_params IS
+    'Parametry tekstu jako obiekt JSON, np. {"title": "...", "reason": "..."}; tekst powstaje w języku czytającego.';
 
 CREATE INDEX notifications_user_unread_created_idx
     ON notifications (user_id, created_at DESC) WHERE is_read = FALSE;
@@ -172,6 +182,33 @@ COMMENT ON COLUMN login_attempts.identifier IS
 CREATE INDEX login_attempts_identifier_ip_idx ON login_attempts (identifier, ip_address, attempted_at);
 CREATE INDEX login_attempts_ip_idx ON login_attempts (ip_address, attempted_at);
 CREATE INDEX login_attempts_attempted_at_idx ON login_attempts (attempted_at);
+
+-- Historia zadań cyklicznych (migracja 27): status i wynik każdego uruchomienia bin/cleanup.php.
+CREATE TABLE maintenance_runs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    task VARCHAR(64) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'running',
+    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at TIMESTAMPTZ,
+    result JSONB NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT maintenance_runs_task_format CHECK (task ~ '^[a-z][a-z_]*$'),
+    CONSTRAINT maintenance_runs_status_check CHECK (status IN ('running', 'succeeded', 'failed', 'skipped')),
+    CONSTRAINT maintenance_runs_finished_check CHECK (
+        (status = 'running') = (finished_at IS NULL) AND (finished_at IS NULL OR finished_at >= started_at)
+    ),
+    CONSTRAINT maintenance_runs_result_object CHECK (jsonb_typeof(result) = 'object')
+);
+
+COMMENT ON TABLE maintenance_runs IS
+    'Historia zadań cyklicznych: status i wynik każdego uruchomienia; wiersze starsze niż 90 dni są usuwane.';
+COMMENT ON COLUMN maintenance_runs.task IS 'Nazwa zadania, np. cleanup (bin/cleanup.php).';
+COMMENT ON COLUMN maintenance_runs.status IS
+    'running (trwa albo przerwane), succeeded, failed (błąd lub plik, którego nie udało się usunąć), skipped.';
+COMMENT ON COLUMN maintenance_runs.result IS
+    'Wynik jako obiekt JSON, np. {"login_attempts_deleted": 3, "orphan_files_deleted": 2, "failed_files": []}.';
+
+CREATE INDEX maintenance_runs_task_started_idx ON maintenance_runs (task, started_at DESC);
+CREATE INDEX maintenance_runs_started_idx ON maintenance_runs (started_at);
 
 -- ===== WIDOKI, FUNKCJE I WYZWALACZE (migracje 23–24) =====
 
@@ -440,36 +477,37 @@ FROM reports r
 JOIN spots s ON s.id = r.spot_id
 WHERE r.report_type = 'photo' AND s.title = 'Drewniany kościół w Dębnie';
 
--- Powiadomienia w tych samych formatach, które tworzy aplikacja.
-INSERT INTO notifications (user_id, message, is_read, created_at)
-SELECT u.id, n.message, n.is_read, n.created_at
+-- Powiadomienia w tych samych formatach, które tworzy aplikacja: klucz tekstu z katalogu tłumaczeń
+-- i parametry (migracja 26), więc każdy widzi je w języku swojego interfejsu.
+INSERT INTO notifications (user_id, message_key, message_params, is_read, created_at)
+SELECT u.id, n.message_key, n.message_params, n.is_read, n.created_at
 FROM (VALUES
-    ('ola@spotscout.example', 'Twój spot „Morskie Oko o świcie” został zaakceptowany!', TRUE, TIMESTAMPTZ '2026-10-11 10:00:00+02'),
-    ('marek@spotscout.example', 'Your photo contribution to "Zalany kamieniołom Zakrzówek" was approved.', TRUE, '2026-10-09 08:00:00+02'),
-    ('marek@spotscout.example', 'Your photo contribution to "Morskie Oko o świcie" was approved.', FALSE, '2026-10-21 08:00:00+02'),
-    ('ola@spotscout.example', 'Twój spot „Podwórko kamienicy przy Ząbkowskiej” został odrzucony. Powód: Podwórko jest zamknięte i dostępne tylko dla mieszkańców. Dodaj spot w miejscu publicznym.', FALSE, '2026-11-03 09:00:00+01')
-) AS n(email, message, is_read, created_at)
+    ('ola@spotscout.example', 'notification.spot_approved', jsonb_build_object('title', 'Morskie Oko o świcie'), TRUE, TIMESTAMPTZ '2026-10-11 10:00:00+02'),
+    ('marek@spotscout.example', 'notification.photo_approved', jsonb_build_object('title', 'Zalany kamieniołom Zakrzówek'), TRUE, '2026-10-09 08:00:00+02'),
+    ('marek@spotscout.example', 'notification.photo_approved', jsonb_build_object('title', 'Morskie Oko o świcie'), FALSE, '2026-10-21 08:00:00+02'),
+    ('ola@spotscout.example', 'notification.spot_rejected', jsonb_build_object('title', 'Podwórko kamienicy przy Ząbkowskiej', 'reason', 'Podwórko jest zamknięte i dostępne tylko dla mieszkańców. Dodaj spot w miejscu publicznym.'), FALSE, '2026-11-03 09:00:00+01')
+) AS n(email, message_key, message_params, is_read, created_at)
 JOIN users u ON u.email = n.email
 ORDER BY n.created_at;
 
 -- Powiadomienia moderacji o oczekujących spotach, zdjęciu i zgłoszeniach (jak w NotificationRepository).
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New spot "%s" is awaiting moderation. (#%s)', s.title, s.id), s.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_spot', jsonb_build_object('title', s.title, 'id', s.id), s.created_at
 FROM spots s
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> s.user_id
 WHERE s.status = 'pending'
 ORDER BY s.created_at, u.id;
 
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New photo for "%s" is awaiting moderation. (#%s)', s.title, si.id), si.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_photo', jsonb_build_object('title', s.title, 'id', si.id), si.created_at
 FROM spot_images si
 JOIN spots s ON s.id = si.spot_id
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> si.contributor_user_id
 WHERE si.status = 'pending'
 ORDER BY si.created_at, u.id;
 
-INSERT INTO notifications (user_id, message, created_at)
-SELECT u.id, format('New report for spot "%s" is awaiting moderation. (#%s)', s.title, r.id), r.created_at
+INSERT INTO notifications (user_id, message_key, message_params, created_at)
+SELECT u.id, 'notification.pending_report', jsonb_build_object('title', s.title, 'id', r.id), r.created_at
 FROM reports r
 JOIN spots s ON s.id = r.spot_id
 JOIN users u ON u.role IN ('moderator', 'admin') AND u.id <> r.reporter_id
