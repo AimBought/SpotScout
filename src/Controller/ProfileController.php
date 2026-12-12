@@ -10,7 +10,7 @@ use App\Model\Spot;
 use App\Model\User;
 use App\Repository\SpotRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
-use App\Service\ImageStorageInterface;
+use App\Service\AvatarService;
 use App\Service\UserSession;
 
 /** Profil zalogowanego użytkownika (opis, awatar, spoty, zakładki) i profile publiczne. */
@@ -22,7 +22,7 @@ final class ProfileController extends AppController
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly SpotRepositoryInterface $spots,
-        private readonly ImageStorageInterface $images,
+        private readonly AvatarService $avatars,
         UserSession $session,
         Translator $translator,
         array $sharedViewData,
@@ -85,7 +85,7 @@ final class ProfileController extends AppController
             $errors[] = $this->text(self::CSRF_ERROR);
         } else {
             try {
-                $avatarPath = $this->images->storeAvatar($_FILES['avatar'] ?? null);
+                $this->avatars->replace($user, $_FILES['avatar'] ?? null);
             } catch (UserFacingException $exception) {
                 // Nieprawidłowy plik (typ, rozmiar, treść) to błąd danych od klienta.
                 http_response_code(400);
@@ -94,7 +94,6 @@ final class ProfileController extends AppController
         }
 
         if ($errors === []) {
-            $this->users->updateAvatar($user->getId(), $avatarPath);
             $this->redirect('/profile?avatar=updated');
         }
         $this->renderProfile($user, $errors);

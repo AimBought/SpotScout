@@ -9,6 +9,7 @@ use App\Model\MaintenanceStatus;
 use App\Repository\LoginAttemptRepository;
 use App\Repository\MaintenanceRepository;
 use App\Service\CleanupService;
+use App\Service\ImageFileValidator;
 use App\Service\LocalImageStorage;
 
 /**
@@ -74,7 +75,7 @@ try {
     $cleanup = new CleanupService(
         new MaintenanceRepository($database),
         new LoginAttemptRepository($database),
-        new LocalImageStorage(dirname(__DIR__) . '/public'),
+        new LocalImageStorage(dirname(__DIR__) . '/public', new ImageFileValidator()),
     );
     $result = $cleanup->run(time(), $dryRun);
 } catch (Throwable $exception) {
