@@ -27,7 +27,8 @@ trap cleanup EXIT
 query() { docker exec -i "$CONTAINER" psql -X -q -t -A -v ON_ERROR_STOP=1 -U check -d "$1"; }
 
 echo "Obraz bazy: $IMAGE"
-docker run -d --name "$CONTAINER" -e POSTGRES_USER=check -e POSTGRES_PASSWORD=check -e POSTGRES_DB=from_migrations \
+# Kontener nie publikuje portów i znika po teście, więc baza działa bez hasła (trust).
+docker run -d --name "$CONTAINER" -e POSTGRES_USER=check -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=from_migrations \
     -v "$(host_path "$PWD/database"):/docker-entrypoint-initdb.d:ro" \
     -v "$(host_path "$PWD/$EXPORT"):/export/database-export.sql:ro" \
     "$IMAGE" >/dev/null
