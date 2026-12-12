@@ -11,6 +11,10 @@ final class LoginAttemptRepository extends Repository implements LoginAttemptRep
     /** Dłużej niż doba wiersze nie są potrzebne: okno limitu trwa kilkanaście minut. */
     private const RETENTION = '1 day';
 
+    /** Wiersze starsze niż RETENTION. Usuwa je zadanie cykliczne (bin/cleanup.php), a nie żądanie logowania. */
+    private const EXPIRED = 'FROM login_attempts '
+        . "WHERE attempted_at < CURRENT_TIMESTAMP - INTERVAL '" . self::RETENTION . "'";
+
     /** Liczba nieudanych prób z okna limitu i wiek najstarszej z nich. Metody dopisują stały warunek konta lub IP. */
     private const RECENT_FAILURES = 'SELECT COUNT(*) AS failures, '
         . 'EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - MIN(attempted_at)))::int AS oldest_age '
@@ -38,9 +42,6 @@ final class LoginAttemptRepository extends Repository implements LoginAttemptRep
             'INSERT INTO login_attempts (identifier, ip_address) VALUES (:identifier, CAST(:ip AS inet))',
         );
         $insert->execute(['identifier' => $identifier, 'ip' => $ipAddress]);
-        $this->database->exec(
-            "DELETE FROM login_attempts WHERE attempted_at < CURRENT_TIMESTAMP - INTERVAL '" . self::RETENTION . "'",
-        );
     }
 
     public function clearForAccount(string $identifier, string $ipAddress): void
@@ -49,6 +50,16 @@ final class LoginAttemptRepository extends Repository implements LoginAttemptRep
             'DELETE FROM login_attempts WHERE identifier = :identifier AND ip_address = CAST(:ip AS inet)',
         );
         $statement->execute(['identifier' => $identifier, 'ip' => $ipAddress]);
+    }
+
+    public function deleteExpired(): int
+    {
+        return (int) $this->database->exec('DELETE ' . self::EXPIRED);
+    }
+
+    public function countExpired(): int
+    {
+        return (int) $this->database->query('SELECT COUNT(*) ' . self::EXPIRED)->fetchColumn();
     }
 
     /**
