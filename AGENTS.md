@@ -17,7 +17,8 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
   - `src/Model/`, `src/DTO/`, `src/Exception/`, `src/View/` – modele, obiekty danych, wyjątki i pomocnicy widoków.
 - `translations/` – katalogi tekstów interfejsu: `pl.php` (język domyślny) i `en.php`, te same klucze w obu.
 - `tests/` – testy jednostkowe PHPUnit (`App\Tests`): `tests/Unit/` odpowiada katalogom w `src/`, pomocnicy w `tests/Support/`.
-- `bin/` – skrypty CLI, w tym kontrola jakości kodu.
+- `bin/` – skrypty CLI, w tym kontrola jakości kodu i zadanie cykliczne `cleanup.php`.
+- `docker/cron/` – start usługi `scheduler` (crond uruchamia `bin/cleanup.php` według `CLEANUP_SCHEDULE`).
 
 ## Zasady pracy
 - Zachowuj `declare(strict_types=1)` we wszystkich nowych plikach PHP.
@@ -36,6 +37,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - Aktualizacja mapy klas: `docker compose exec php composer dump-autoload`
 - Instalacja pakietów (np. PHPUnit po pobraniu zmian): `docker compose exec php composer install`
 - Testy jednostkowe: `docker compose exec php composer test`
+- Zadanie cykliczne (czyszczenie): podgląd bez zmian `docker compose exec php php bin/cleanup.php --dry-run`,
+  uruchomienie `docker compose exec -u www-data php php bin/cleanup.php`, log `docker compose logs scheduler`.
+  Nie uruchamiaj czyszczenia bez `--dry-run` na danych użytkownika bez jego zgody.
 - Po dodaniu nowej trasy sprawdź poprawny adres docelowy oraz odpowiedź 404 dla nieistniejącego adresu.
 - Formatowanie PHP (PSR-12): `docker run --rm -v "${PWD}:/code" -w /code ghcr.io/php-cs-fixer/php-cs-fixer:3.95-php8.3 check`
 - Czytelność kodu (długość linii i funkcji, białe znaki): `docker compose exec php php bin/check-code-style.php`
