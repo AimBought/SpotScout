@@ -6,12 +6,13 @@ namespace App\Tests\Unit\Service;
 
 use App\Exception\UserFacingException;
 use App\I18n\Message;
+use App\Model\StoredFile;
 use App\Service\LocalImageStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Walidacja przesłanych zdjęć i usuwanie plików. Test pracuje na własnym katalogu tymczasowym,
+ * Walidacja przesłanych zdjęć, usuwanie i lista zapisanych plików. Test pracuje na własnym katalogu tymczasowym,
  * który tworzy przed każdym testem i usuwa po nim, więc nie dotyka public/uploads.
  */
 final class LocalImageStorageTest extends TestCase
@@ -73,9 +74,13 @@ final class LocalImageStorageTest extends TestCase
         $path = $this->publicDirectory . '/uploads/spots/spot_abc.jpg';
         file_put_contents($path, 'obraz');
 
-        $this->storage->delete('/uploads/spots/spot_abc.jpg');
-
+        self::assertTrue($this->storage->delete('/uploads/spots/spot_abc.jpg'));
         self::assertFileDoesNotExist($path);
+    }
+
+    public function testDeletingAFileThatIsAlreadyGoneIsNotAnError(): void
+    {
+        self::assertTrue($this->storage->delete('/uploads/spots/nie-ma.jpg'));
     }
 
     #[DataProvider('ignoredPathProvider')]
@@ -83,10 +88,11 @@ final class LocalImageStorageTest extends TestCase
     {
         $outside = $this->publicDirectory . '/config.php';
         file_put_contents($outside, '<?php');
+        mkdir($this->publicDirectory . '/uploads/spots/katalog');
 
-        $this->storage->delete($publicPath);
-
+        self::assertFalse($this->storage->delete($publicPath));
         self::assertFileExists($outside);
+        self::assertDirectoryExists($this->publicDirectory . '/uploads/spots/katalog');
     }
 
     /** @return iterable<string, array{?string}> */
@@ -95,6 +101,67 @@ final class LocalImageStorageTest extends TestCase
         yield 'wyjście z katalogu (..)' => ['/uploads/spots/../../config.php'];
         yield 'inny katalog' => ['/config.php'];
         yield 'brak ścieżki' => [null];
-        yield 'plik, którego nie ma' => ['/uploads/spots/nie-ma.jpg'];
+        yield 'katalog zamiast pliku' => ['/uploads/spots/katalog'];
+        yield 'sam katalog uploadów' => ['/uploads/spots/'];
+    }
+
+    public function testStoredFilesListsOnlyFilesSavedByTheApplication(): void
+    {
+        mkdir($this->publicDirectory . '/uploads/avatars');
+        $spot = 'spot_' . str_repeat('a1', 16) . '.jpg';
+        $avatar = 'avatar_' . str_repeat('0f', 16) . '.png';
+        $legacySpot = 'spot_6af1b5fb4ee4e5.14720217.jpeg';
+        $this->createUpload('spots/' . $spot, 1_700_000_000);
+        $this->createUpload('avatars/' . $avatar, 1_700_000_100);
+        $this->createUpload('spots/' . $legacySpot, 1_600_000_000);
+        foreach (self::foreignUploads() as $path) {
+            $this->createUpload($path, 1_600_000_000);
+        }
+        mkdir($this->publicDirectory . '/uploads/spots/spot_' . str_repeat('b2', 16) . '.jpg');
+        symlink($this->publicDirectory . '/uploads/spots/notatki.txt', $this->publicDirectory
+            . '/uploads/spots/spot_' . str_repeat('c3', 16) . '.png');
+
+        $files = $this->storage->storedFiles();
+
+        self::assertEquals([
+            new StoredFile('/uploads/avatars/' . $avatar, 1_700_000_100),
+            new StoredFile('/uploads/spots/' . $legacySpot, 1_600_000_000),
+            new StoredFile('/uploads/spots/' . $spot, 1_700_000_000),
+        ], $files);
+    }
+
+    public function testStoredFilesSkipsMissingDirectories(): void
+    {
+        rmdir($this->publicDirectory . '/uploads/spots');
+
+        self::assertSame([], $this->storage->storedFiles());
+    }
+
+    /**
+     * Pliki w katalogach uploadów, których nazwy nie nadała aplikacja (lista ma je pominąć).
+     *
+     * @return list<string> Ścieżki względem katalogu uploads/
+     */
+    private static function foreignUploads(): array
+    {
+        return [
+            'spots/.gitkeep',
+            'spots/notatki.txt',
+            'spots/spot_abc.jpg',
+            'spots/spot_' . str_repeat('a1', 16) . '.gif',
+            'spots/spot_' . str_repeat('A1', 16) . '.jpg',
+            'spots/spot_6af1b5fb4ee4e5.1472.jpg',
+            'spots/spot_6af1b5fb4ee4ea.14720217.jpg',
+            'spots/avatar_' . str_repeat('0f', 16) . '.png',
+            'avatars/spot_' . str_repeat('a1', 16) . '.jpg',
+        ];
+    }
+
+    /** Tworzy plik w katalogu uploadów z podanym czasem modyfikacji. */
+    private function createUpload(string $relativePath, int $modifiedAt): void
+    {
+        $path = $this->publicDirectory . '/uploads/' . $relativePath;
+        file_put_contents($path, 'obraz');
+        touch($path, $modifiedAt);
     }
 }
