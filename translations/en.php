@@ -404,8 +404,13 @@ return [
     'mail.welcome.greeting' => 'Hi {name},',
     'mail.welcome.body' => 'Welcome to SpotScout! Your account is ready. Discover remarkable locations and share '
         . 'them with other photographers and filmmakers.',
+    'mail.welcome.login_hint' => 'Log in with your e-mail address or username to save spots for later and add '
+        . 'your own.',
     'mail.welcome.closing' => 'See you out in the field,',
     'mail.signature' => 'The SpotScout Team',
+    'mail.login_action' => 'Log in to SpotScout',
+    'mail.footer' => 'This message was sent automatically after the registration form was submitted with this '
+        . 'e-mail address. Please do not reply.',
     'mail.account_exists.subject' => 'SpotScout: registration attempt with your e-mail address',
     'mail.account_exists.greeting' => 'Hi,',
     'mail.account_exists.body' => 'someone (perhaps you) tried to create a SpotScout account with this e-mail '
