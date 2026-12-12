@@ -1,0 +1,46 @@
+# Produkcja: docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up --build -d
+# Różnice względem środowiska lokalnego:
+#   - hasła trafiają do kontenerów jako pliki /run/secrets/*, a nie jako zmienne środowiskowe,
+#   - adres aplikacji i serwer pocztowy nie mają wartości domyślnych,
+#   - nie ma pgAdmin, Mailpit, portu bazy na zewnątrz ani kont demonstracyjnych.
+# Opis: README, sekcja "Konfiguracja i sekrety".
+
+x-prod-php-environment: &prod-php-environment
+  # Aplikacja czyta hasło z pliku wskazanego przez zmienną z końcówką _FILE (App\Environment::secret()).
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+  MAIL_PASSWORD_FILE: /run/secrets/mail_password
+  APP_URL: ${APP_URL:?ustaw publiczny adres aplikacji, np. https://spotscout.example.com}
+  MAIL_HOST: ${MAIL_HOST:?ustaw serwer SMTP}
+  MAIL_PORT: ${MAIL_PORT:?ustaw port serwera SMTP, np. 587}
+  MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:?ustaw starttls albo tls}
+  MAIL_USERNAME: ${MAIL_USERNAME:?ustaw login do serwera SMTP}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?ustaw adres nadawcy}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-SpotScout}
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      # Konta demo mają publicznie znane hasło, więc zamiast nich baza dostaje pusty skrypt.
+      - ./docker/db/no-demo-data.sql:/docker-entrypoint-initdb.d/demo-data.sql:ro
+
+  php:
+    environment: *prod-php-environment
+    secrets: &php-secrets
+      - postgres_password
+      - mail_password
+
+  scheduler:
+    environment: *prod-php-environment
+    secrets: *php-secrets
+
+# Wartości pochodzą ze zmiennych ustawionych przy wdrożeniu, np. odczytanych z menedżera sekretów.
+# Zamiast `environment` można podać `file` ze ścieżką do pliku z sekretem na serwerze.
+secrets:
+  postgres_password:
+    environment: POSTGRES_PASSWORD
+  mail_password:
+    environment: MAIL_PASSWORD

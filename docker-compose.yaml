@@ -1,25 +1,19 @@
+# Część wspólna wszystkich środowisk. Sama nie wystarcza do startu: nie ma tu haseł ani ich wartości domyślnych.
+#   Lokalnie:  docker compose up            (dołącza automatycznie docker-compose.override.yaml)
+#   Produkcja: docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up
+# Opis: README, sekcja "Konfiguracja i sekrety".
+
 # Zmienne środowiskowe kodu PHP, wspólne dla aplikacji (php) i zadania cyklicznego (scheduler).
 x-php-environment: &php-environment
   POSTGRES_HOST: ${POSTGRES_HOST:-db}
   POSTGRES_INTERNAL_PORT: ${POSTGRES_INTERNAL_PORT:-5432}
   POSTGRES_DB: ${POSTGRES_DB:-wdpai_db}
   POSTGRES_USER: ${POSTGRES_USER:-wdpai_user}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wdpai_password}
   # Limit nieudanych logowań: tyle prób na parę konto i adres IP oraz na sam adres IP
   # w oknie czasowym, potem odpowiedź 429 do końca okna.
   LOGIN_MAX_FAILURES_PER_ACCOUNT: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:-5}
   LOGIN_MAX_FAILURES_PER_IP: ${LOGIN_MAX_FAILURES_PER_IP:-20}
   LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
-  # Publiczny adres aplikacji: początek linków w e-mailach.
-  APP_URL: ${APP_URL:-https://localhost:${APP_HTTPS_PORT:-8443}}
-  # Serwer pocztowy. Domyślnie Mailpit: bez szyfrowania i logowania, wiadomości nie wychodzą do internetu.
-  MAIL_HOST: ${MAIL_HOST:-mailpit}
-  MAIL_PORT: ${MAIL_PORT:-1025}
-  MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
-  MAIL_USERNAME: ${MAIL_USERNAME:-}
-  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@spotscout.local}
-  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-SpotScout}
 
 services:
   server:
@@ -51,12 +45,9 @@ services:
     # `docker compose up -d db` i `docker compose logs -f db`. Domyślnie none, bo log
     # zawiera wartości parametrów zapytań (np. adresy e-mail).
     command: ["postgres", "-c", "log_statement=${POSTGRES_LOG_STATEMENT:-none}"]
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-wdpai_db}
       POSTGRES_USER: ${POSTGRES_USER:-wdpai_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wdpai_password}
     networks:
       - pg-network
     volumes:
@@ -117,23 +108,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-
-  mailpit:
-    image: axllent/mailpit:v1.34.0
-    ports:
-      - "${MAILPIT_PORT:-8025}:8025"
-    networks:
-      - pg-network
-
-  pgadmin-wdpai:
-    image: dpage/pgadmin4:9.19.0
-    environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-spotscout_local_admin}
-    ports:
-      - "${PGADMIN_PORT:-5050}:80"
-    networks:
-      - pg-network
 
 networks:
   pg-network:

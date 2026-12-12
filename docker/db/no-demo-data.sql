@@ -1,0 +1,2 @@
+-- Produkcja (docker-compose.prod.yaml) podstawia ten plik w miejsce database/demo-data.sql,
+-- żeby nowa baza nie dostała kont demonstracyjnych ze znanym hasłem.
