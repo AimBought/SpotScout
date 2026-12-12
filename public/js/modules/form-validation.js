@@ -62,9 +62,9 @@ export function maxLengthRule(field, messageFor, {min = 1, ...options} = {}) {
 }
 
 /**
- * Sprawdza zdjęcia wybrane w polu typu file, tak jak LocalImageStorage na serwerze:
+ * Sprawdza zdjęcia wybrane w polu typu file, tak jak LocalImageStorage i ImageFileValidator na serwerze:
  * od 1 do 5 plików, każdy do 5 MB, rozszerzenie i typ JPEG lub PNG.
- * Rzeczywistą treść pliku (czy to naprawdę obraz) sprawdza tylko serwer.
+ * Rzeczywistą treść pliku (czy to naprawdę obraz) i jego wymiary sprawdza tylko serwer.
  */
 export function imageFilesError(fileList) {
     const files = [...fileList];
@@ -72,7 +72,8 @@ export function imageFilesError(fileList) {
     if (files.length > MAX_IMAGES_PER_UPLOAD) return t('validation.image_count', {max: MAX_IMAGES_PER_UPLOAD});
 
     for (const file of files) {
-        if (file.size < 1 || file.size > MAX_IMAGE_SIZE) {
+        if (file.size === 0) return fileError(file, t('validation.image_empty'));
+        if (file.size > MAX_IMAGE_SIZE) {
             return fileError(file, t('validation.image_too_large', {max: MAX_IMAGE_SIZE / (1024 * 1024)}));
         }
         if (!isJpegOrPng(file)) return fileError(file, t('validation.image_invalid'));

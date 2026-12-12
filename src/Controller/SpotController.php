@@ -88,6 +88,7 @@ final class SpotController extends AppController
             if ($errors === []) {
                 $errors = $this->createSpot($user, $form);
             }
+            http_response_code(self::formErrorStatus($errors));
         }
 
         $this->render('add-spot', [
@@ -150,6 +151,7 @@ final class SpotController extends AppController
                 $page['moderationReason'],
                 $page['moderationReasonRequired'],
             );
+            http_response_code(self::formErrorStatus($page['errors']));
         }
 
         $this->render('edit-spot', $page);
@@ -362,7 +364,7 @@ final class SpotController extends AppController
     }
 
     /**
-     * Pola formularza spotu z żądania i ich błędy, łącznie z błędem tokenu CSRF (odpowiedź 403).
+     * Pola formularza spotu z żądania i ich błędy, łącznie z błędem tokenu CSRF (klucz _form).
      *
      * @return array{0: SpotForm, 1: array<string, string>}
      */
@@ -371,11 +373,21 @@ final class SpotController extends AppController
         $form = $this->readSpotForm();
         $errors = $this->spotFormErrors($form);
         if (!$this->hasValidCsrfToken()) {
-            http_response_code(403);
             $errors = ['_form' => $this->text(self::CSRF_ERROR)] + $errors;
         }
 
         return [$form, $errors];
+    }
+
+    /**
+     * Kod odpowiedzi dla formularza spotu wyświetlanego ponownie z błędami (zapisany spot przekierowuje wcześniej):
+     * 403 przy nieprawidłowym tokenie CSRF, 400 przy błędach pól i zdjęć.
+     *
+     * @param array<string, string> $errors
+     */
+    private static function formErrorStatus(array $errors): int
+    {
+        return isset($errors['_form']) ? 403 : 400;
     }
 
     /**

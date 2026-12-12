@@ -10,7 +10,8 @@ use App\Model\StoredFile;
 use ErrorException;
 
 /**
- * Przechowywanie zdjęć na lokalnym dysku: weryfikacja, zapis i usuwanie.
+ * Przechowywanie zdjęć na lokalnym dysku: zapis pod losową nazwą, lista i usuwanie.
+ * Treść pliku sprawdza przed zapisem ImageFileValidator.
  *
  * Pliki trafiają do katalogów public/uploads/spots i public/uploads/avatars,
  * a do bazy zapisywana jest wyłącznie ścieżka publiczna, np. /uploads/spots/spot_<hex>.jpg.
@@ -18,9 +19,7 @@ use ErrorException;
  */
 final class LocalImageStorage implements ImageStorageInterface
 {
-    private const MAX_FILE_SIZE = 5 * 1024 * 1024;
     private const MAX_SPOT_IMAGES = 5;
-    private const ALLOWED_TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
     private const SPOT_DIRECTORY = 'spots';
     private const AVATAR_DIRECTORY = 'avatars';
     /** Prefiks nazwy pliku w każdym katalogu uploadów; po nim store() dopisuje 32 znaki szesnastkowe. */
@@ -31,11 +30,13 @@ final class LocalImageStorage implements ImageStorageInterface
      */
     private const STORED_ID_PATTERN = '([0-9a-f]{32}|[0-9a-f]{13}[0-9]\.[0-9]{8})';
     /** Pola wpisu z $_FILES, bez których przesłanego pliku nie da się sprawdzić. */
-    private const UPLOAD_FIELDS = ['name', 'tmp_name', 'error', 'size'];
+    private const UPLOAD_FIELDS = ['name', 'tmp_name', 'error'];
 
     /** @param string $publicDirectory Bezwzględna ścieżka do katalogu public/ */
-    public function __construct(private string $publicDirectory)
-    {
+    public function __construct(
+        private readonly string $publicDirectory,
+        private readonly ImageFileValidator $validator,
+    ) {
     }
 
     /**
@@ -63,7 +64,6 @@ final class LocalImageStorage implements ImageStorageInterface
                     'name' => $files['name'][$index] ?? '',
                     'tmp_name' => $files['tmp_name'][$index] ?? '',
                     'error' => $files['error'][$index] ?? UPLOAD_ERR_NO_FILE,
-                    'size' => $files['size'][$index] ?? 0,
                 ], self::SPOT_DIRECTORY, self::FILENAME_PREFIXES[self::SPOT_DIRECTORY]);
             }
         } catch (UserFacingException $exception) {
@@ -123,7 +123,7 @@ final class LocalImageStorage implements ImageStorageInterface
     public function storedFiles(): array
     {
         $files = [];
-        $extensions = implode('|', array_keys(self::ALLOWED_TYPES));
+        $extensions = implode('|', array_keys(ImageFileValidator::ALLOWED_TYPES));
         foreach (self::FILENAME_PREFIXES as $directory => $filenamePrefix) {
             $absoluteDirectory = $this->publicDirectory . '/uploads/' . $directory;
             if (!is_dir($absoluteDirectory)) {
@@ -173,7 +173,7 @@ final class LocalImageStorage implements ImageStorageInterface
     }
 
     /**
-     * Sprawdza rozmiar, rozszerzenie, rzeczywisty typ MIME i treść obrazu.
+     * Sprawdza, czy plik przyszedł w całości przez formularz, a potem jego treść (ImageFileValidator).
      *
      * @return string Rozszerzenie pliku: jpg, jpeg albo png
      * @throws UserFacingException Gdy plik nie jest prawidłowym zdjęciem
@@ -186,22 +186,8 @@ final class LocalImageStorage implements ImageStorageInterface
         if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
             throw new UserFacingException(new Message('validation.image_upload_failed'));
         }
-        if ((int) $file['size'] < 1 || (int) $file['size'] > self::MAX_FILE_SIZE) {
-            throw new UserFacingException(
-                new Message('validation.image_too_large', ['max' => intdiv(self::MAX_FILE_SIZE, 1024 * 1024)]),
-            );
-        }
 
-        $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file((string) $file['tmp_name']);
-        // getimagesize() zgłasza ostrzeżenie dla uszkodzonego obrazu. Wynik false obsługujemy niżej,
-        // więc ostrzeżenie jest wyciszone, żeby celowo zepsute pliki nie zaśmiecały logów.
-        $isImage = @getimagesize((string) $file['tmp_name']) !== false;
-        if (!isset(self::ALLOWED_TYPES[$extension]) || $mime !== self::ALLOWED_TYPES[$extension] || !$isImage) {
-            throw new UserFacingException(new Message('validation.image_invalid'));
-        }
-
-        return $extension;
+        return $this->validator->validatedExtension((string) $file['tmp_name'], (string) $file['name']);
     }
 
     /** @throws UserFacingException Gdy katalogu nie da się utworzyć albo pliku przenieść */

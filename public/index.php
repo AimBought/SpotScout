@@ -28,6 +28,8 @@ use App\Repository\UserRepository;
 use App\RequestGuard;
 use App\Routing;
 use App\Service\Authenticator;
+use App\Service\AvatarService;
+use App\Service\ImageFileValidator;
 use App\Service\LocalImageStorage;
 use App\Service\LoginThrottle;
 use App\Service\MailService;
@@ -82,7 +84,7 @@ $userRepository = new UserRepository($database);
 $spotRepository = new SpotRepository($database);
 $notificationRepository = new NotificationRepository($database);
 $reportRepository = new ReportRepository($database);
-$imageStorage = new LocalImageStorage(__DIR__);
+$imageStorage = new LocalImageStorage(__DIR__, new ImageFileValidator());
 $mailTransport = new SmtpMailTransport(new SmtpSettings(...$config['mail']));
 $mailer = new MailService($translator, $mailTransport, $config['appUrl']);
 
@@ -119,7 +121,7 @@ $spotController = new SpotController(
 $profileController = new ProfileController(
     $userRepository,
     $spotRepository,
-    $imageStorage,
+    new AvatarService($userRepository, $imageStorage),
     $userSession,
     $translator,
     $sharedViewData,

@@ -99,7 +99,7 @@ SpotScout to aplikacja w czystym PHP 8.3, bez frameworka, zbudowana według wzor
 | Front Controller | `public/index.php`, `config.php` | Konfiguracja (obsługa błędów, start sesji), tworzenie obiektów i wstrzykiwanie zależności, rejestracja tras | Wszystkich warstw, bo tylko tu powstają obiekty |
 | Routing | `src/Routing.php` | Dopasowanie metody HTTP i ścieżki (wzorzec `{id}` zamieniany na wyrażenie regularne), walidacja parametrów, wywołanie akcji kontrolera | Kontrolerów |
 | Kontrolery | `src/Controller/` | Obsługa żądania: odczyt i walidacja danych wejściowych, sprawdzenie uprawnień, wywołanie serwisów i repozytoriów, wybór odpowiedzi (widok, JSON albo przekierowanie) | Serwisów i interfejsów repozytoriów, modeli, widoków |
-| Serwisy | `src/Service/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `Authenticator` (sprawdzanie haseł i ich hashe), `LoginRedirect` (bezpieczny adres powrotu po zalogowaniu), `LocalImageStorage` (zdjęcia), `MailService` (treść e-maili), `SmtpMailTransport` (wysyłka przez PHPMailer), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
+| Serwisy | `src/Service/` | Reguły biznesowe i logika spoza pojedynczego żądania: `SpotService` (publikacja, moderacja, usuwanie i zgłoszenia spotów, powiadomienia), `ModerationQueue` (kolejka moderacji dla paneli), `UserSession` (sesja, tożsamość, CSRF, komunikaty flash), `Authenticator` (sprawdzanie haseł i ich hashe), `LoginRedirect` (bezpieczny adres powrotu po zalogowaniu), `LocalImageStorage` (zapis i usuwanie zdjęć), `ImageFileValidator` (reguły dla przesłanego zdjęcia), `AvatarService` (zmiana awatara), `MailService` (treść e-maili), `SmtpMailTransport` (wysyłka przez PHPMailer), `NotificationViewDataProvider` (powiadomienia w nagłówku) | Interfejsów repozytoriów i serwisów, modeli |
 | Repozytoria | `src/Repository/` | Jedyne miejsce z SQL: parametryzowane zapytania PDO, transakcje, mapowanie wierszy na modele, zamiana błędów bazy na wyjątki domenowe. Każde implementuje swój interfejs (szczegóły: [Baza danych PostgreSQL](#baza-danych-postgresql)). | Modeli, DTO, połączenia PDO (`src/Database.php`) |
 | Modele, DTO i wyjątki | `src/Model/`, `src/DTO/`, `src/Exception/` | Niemutowalne obiekty domeny z zachowaniem (`Spot`, `User`, `Report`, `Notification`, enum `SpotCategory`), obiekty danych `readonly` (`SpotInputDTO`, `MailMessage`, `SmtpSettings`) i wyjątki domenowe | Niczego |
 | Widoki | `public/views/`, `src/View/` | Wyłącznie prezentacja: szablony `.html.php` ze wspólnymi fragmentami w `partials/` (patrz [Szablony widoków i HTML](#szablony-widoków-i-html)), każda wypisywana wartość zabezpieczona `htmlspecialchars` | Danych przekazanych przez kontroler |
@@ -145,7 +145,7 @@ Kontrolery i serwisy współpracują przez interfejsy. Implementację wybiera ty
 | `MaintenanceRepositoryInterface` | `MaintenanceRepository` (PDO) | `CleanupService` ([zadanie cykliczne](#zadanie-cykliczne-cron)) |
 | `MailerInterface` | `MailService` | `SecurityController` |
 | `MailTransportInterface` | `SmtpMailTransport` (PHPMailer) | `MailService` ([wysyłka e-maili](#wysyłka-e-maili-smtp)) |
-| `ImageStorageInterface` | `LocalImageStorage` (dysk lokalny) | `SpotService`, `CleanupService`, `SpotController`, `ProfileController`, `ModerationController` |
+| `ImageStorageInterface` | `LocalImageStorage` (dysk lokalny) | `SpotService`, `AvatarService`, `CleanupService`, `SpotController`, `ModerationController` |
 
 ```mermaid
 classDiagram
@@ -338,7 +338,7 @@ Aplikacja działa na **PHP 8.3.37**, obraz `php:8.3.37-fpm-alpine3.24`, czyli na
 | Klasy i właściwości `readonly` | [SpotInputDTO](src/DTO/SpotInputDTO.php#L11), modele | Obiekty niezmienne po utworzeniu |
 | Promocja właściwości w konstruktorze | [Database](src/Database.php#L12) | Właściwości deklarowane w parametrach konstruktora |
 | Argumenty nazwane | [mapRowToSpot()](src/Repository/SpotRepository.php#L575) | Czytelne tworzenie obiektu z wieloma polami |
-| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L80) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
+| Rozpakowanie tablicy z kluczami (`...$config['database']`) | [index.php](public/index.php#L82) | Klucze tablicy konfiguracji trafiają do parametrów konstruktora o tych samych nazwach |
 | `match` | [SpotService::deletePhoto()](src/Service/SpotService.php#L159) | Wybór treści powiadomienia bez łańcucha `if` |
 | Typ `never` | [AppController::abort()](src/Controller/AppController.php#L86) | Metoda zawsze rzuca wyjątek, więc kod po niej nie wykona się (np. `find() ?? $this->abort(404)`) |
 | Operator `?->` i `??=` | [featured-spot-panel](public/views/partials/featured-spot-panel.html.php#L10), [AppController](src/Controller/AppController.php#L263) | Bezpieczny dostęp do obiektu, który może być `null`, i wartość domyślna |
@@ -359,7 +359,7 @@ Każdy rodzaj błędu ma jedno, określone zachowanie:
 | Ostrzeżenie lub notatka PHP | odwołanie do nieistniejącego klucza tablicy | [ErrorHandler](src/ErrorHandler.php#L44) zamienia je na `ErrorException`: żądanie się przerywa, wpis trafia do logu, użytkownik widzi stronę 500 zamiast niepełnej strony |
 | Nieprzechwycony wyjątek | brak połączenia z bazą | [ErrorHandler](src/ErrorHandler.php#L28) zapisuje klasę, komunikat i miejsce w logu, potem pokazuje stronę 500 (dla Fetch API odpowiedź JSON `{"error": "…"}`) |
 | Błąd krytyczny | brak pamięci | [Funkcja zamykająca](src/ErrorHandler.php#L33) pokazuje stronę 500 zamiast pustej odpowiedzi; PHP sam zapisuje błąd w logu |
-| Spodziewana awaria zewnętrzna | niedostępny serwer SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje wyjątek w miejscu awarii ([SmtpMailTransport](src/Service/SmtpMailTransport.php#L44), [LocalImageStorage](src/Service/LocalImageStorage.php#L94)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
+| Spodziewana awaria zewnętrzna | niedostępny serwer SMTP, brak uprawnień do katalogu zdjęć | Kod przechwytuje wyjątek w miejscu awarii ([SmtpMailTransport](src/Service/SmtpMailTransport.php#L44), [LocalImageStorage](src/Service/LocalImageStorage.php#L207)): rejestracja kończy się komunikatem, że e-mail nie został wysłany, a formularz pokazuje błąd zapisu |
 
 Operator `@` jest użyty tylko tam, gdzie zaraz potem sprawdzany jest wynik funkcji, np. `@getimagesize()` dla uszkodzonego obrazu. Obsługa błędów działa też w skrypcie CLI [bin/promote-first-admin.php](bin/promote-first-admin.php).
 
@@ -370,8 +370,8 @@ Ustawienia PHP w obrazie: `error_reporting = E_ALL`, `display_errors = Off` (uż
 | Funkcja | Gdzie | Dlaczego |
 |---|---|---|
 | `password_hash()`, `password_verify()`, `password_needs_rehash()` | [Authenticator](src/Service/Authenticator.php#L29) (rejestracja i logowanie), [UserCredentials](src/Model/UserCredentials.php#L28) | Hash bcrypt z solą; hasło nigdy nie jest zapisywane ani porównywane jawnie. Hash ze starszymi ustawieniami jest przeliczany po zalogowaniu (patrz [Logowanie i sesja](#logowanie-i-sesja)) |
-| `random_bytes()`, `bin2hex()` | [nazwy plików](src/Service/LocalImageStorage.php#L119), token CSRF | Kryptograficznie bezpieczne losowanie |
-| `finfo`, `getimagesize()` | [upload](src/Service/LocalImageStorage.php#L146) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
+| `random_bytes()`, `bin2hex()` | [nazwy plików](src/Service/LocalImageStorage.php#L169), token CSRF | Kryptograficznie bezpieczne losowanie |
+| `finfo`, `getimagesize()` | [upload](src/Service/ImageFileValidator.php#L32) | Sprawdzenie rzeczywistego typu i treści pliku, a nie tylko rozszerzenia |
 | `filter_var()` | e-mail, identyfikatory, współrzędne | Walidacja z gotowymi filtrami `FILTER_VALIDATE_*` |
 | `htmlspecialchars(…, ENT_QUOTES, 'UTF-8')` | wszystkie widoki | Ochrona przed XSS przy wyświetlaniu danych |
 | `mb_strlen()`, `mb_check_encoding()` | [walidacja długości](src/Controller/SecurityController.php#L214), [RequestGuard](src/RequestGuard.php#L34) | Długość w znakach, a nie w bajtach, zgodnie z `maxlength` w formularzu |
@@ -456,8 +456,8 @@ flowchart LR
 
 | Zdarzenie | Gdzie | Do czego |
 |---|---|---|
-| `submit` | [walidacja](public/js/modules/form-validation.js#L134), [upvote i zakładki](public/js/modules/toggle-button.js#L36), [oznaczanie powiadomień](public/js/site-header.js#L176), [potwierdzenia](public/js/modules/dialog.js#L35) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
-| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L152), [filtry Explore](public/js/explore-filters.js#L112), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
+| `submit` | [walidacja](public/js/modules/form-validation.js#L135), [upvote i zakładki](public/js/modules/toggle-button.js#L36), [oznaczanie powiadomień](public/js/site-header.js#L176), [potwierdzenia](public/js/modules/dialog.js#L35) | zatrzymanie formularza z błędami albo wysłanie go przez Fetch API. Upvote i zakładki obsługuje jeden nasłuchiwacz na dokumencie dla wszystkich kart (delegacja zdarzeń) |
+| `input`, `change` | [walidacja](public/js/modules/form-validation.js#L153), [filtry Explore](public/js/explore-filters.js#L112), licznik znaków | komunikat znika w trakcie poprawiania pola; wyniki filtrują się podczas pisania |
 | `click` | mapy Leaflet, galerie, okna `<dialog>`, paginacja | wybór lokalizacji, przewijanie zdjęć, zamknięcie podglądu kliknięciem w tło |
 | `toggle` | [powiadomienia](public/js/site-header.js#L82), panel filtrów | pobranie powiadomień przy otwarciu `<details>`, anulowanie żądania przy zamknięciu |
 | `visibilitychange` | [powiadomienia](public/js/site-header.js#L88) | odświeżenie licznika na dzwonku po powrocie do karty przeglądarki |
@@ -490,7 +490,7 @@ flowchart LR
 
 ### Walidacja po stronie klienta
 
-[enableValidation()](public/js/modules/form-validation.js#L123) przyjmuje formularz i listę reguł. Komunikat błędu jest tym samym elementem, który renderuje serwer ([FormErrors](src/View/FormErrors.php)):
+[enableValidation()](public/js/modules/form-validation.js#L124) przyjmuje formularz i listę reguł. Komunikat błędu jest tym samym elementem, który renderuje serwer ([FormErrors](src/View/FormErrors.php)):
 
 - `<p class="field-error" id="{pole}-error">` pod polem;
 - `aria-invalid="true"` na polu;
@@ -515,14 +515,14 @@ Błąd z JavaScriptu i błąd z serwera wyglądają więc tak samo, a czytnik ek
 |---|---|---|
 | Rejestracja | nazwa 1–100 znaków; e-mail ≤ 100 znaków w poprawnym formacie (Constraint Validation API, a wzorzec dodatkowo odrzuca np. `a@localhost`, jak `FILTER_VALIDATE_EMAIL`); hasło od 8 znaków do 72 bajtów (`TextEncoder`); zgodne hasła; akceptacja regulaminu | [SecurityController::register()](src/Controller/SecurityController.php#L99) |
 | Logowanie | login i hasło niepuste; `maxlength` 255 i 4096 | [SecurityController::login()](src/Controller/SecurityController.php#L60) (dane sprawdza tylko serwer) |
-| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/Controller/SpotController.php#L552), [LocalImageStorage](src/Service/LocalImageStorage.php#L116) |
-| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/Controller/SpotController.php#L134) |
-| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/Controller/SpotController.php#L181) |
-| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/Controller/SpotController.php#L200) |
+| Dodanie spotu | nazwa 1–150 znaków, opis ≤ 2000, co najmniej jedna kategoria, 1–5 zdjęć JPEG/PNG po ≤ 5 MB, lokalizacja na mapie | [readSpotForm()](src/Controller/SpotController.php#L564), [LocalImageStorage](src/Service/LocalImageStorage.php#L50), [ImageFileValidator](src/Service/ImageFileValidator.php#L32) |
+| Edycja spotu | jak wyżej (bez zdjęć) oraz szerokość −90…90 i długość −180…180; powód zmian, gdy edytuje moderacja | [SpotController::edit()](src/Controller/SpotController.php#L135) |
+| Zgłoszenie spotu | typ; pinezka dla typu „Lokalizacja”; co najmniej jedno zdjęcie dla typu „Zdjęcie”; opis 1–2000 znaków | [SpotController::report()](src/Controller/SpotController.php#L183) |
+| Dodawanie zdjęć do spotu | jak przy dodaniu spotu oraz limit 5 własnych zdjęć przy spocie (liczba wolnych miejsc w `data-remaining-slots`) | [contribute()](src/Controller/SpotController.php#L202) |
 | Opis profilu, awatar | opis ≤ 500 znaków; awatar to JPEG/PNG, który przeglądarka potrafi wyświetlić | [ProfileController](src/Controller/ProfileController.php#L58) |
-| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/Controller/SpotController.php#L158), [ModerationController](src/Controller/ModerationController.php#L58) |
+| Usunięcie spotu lub zdjęcia, moderacja, zgłoszenia | powód lub wiadomość 1–1000 znaków; co najmniej jedna kategoria przy zmianie kategorii | [deletePhoto()](src/Controller/SpotController.php#L160), [ModerationController](src/Controller/ModerationController.php#L58) |
 
-Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem, sprawdza serwer (`finfo`, `getimagesize()`). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
+Przy błędzie zdjęcia komunikat serwera jest poprzedzony nazwą pliku, np. `duze.png: Zdjęcie musi mieć maksymalnie 5 MB.` Przeglądarka sprawdza rozmiar, rozszerzenie i typ pliku. To, czy plik jest naprawdę obrazem i czy nie ma za dużych wymiarów, sprawdza serwer (patrz [Przesyłanie zdjęć](#przesyłanie-zdjęć)). Akceptację regulaminu przy rejestracji sprawdza teraz także serwer, bo atrybut `required` da się obejść.
 
 ### Fetch API
 
@@ -575,7 +575,7 @@ Serwer odpowiada JSON-em, gdy żądanie ma nagłówek `Accept: application/json`
 | 404 | spot nie istnieje albo użytkownik nie może go zobaczyć | `{"error": "Spot o tym identyfikatorze nie istnieje."}` | komunikat z serwera |
 | 405 | zła metoda HTTP | `{"error": "…"}` i nagłówek `Allow` | interfejs zawsze używa właściwej metody |
 | 409 | głos na spot oczekujący na weryfikację | `{"error": "Spot oczekuje na weryfikację i nie można go jeszcze oceniać."}` | komunikat z serwera |
-| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L58)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
+| 500 | błąd serwera, np. brak połączenia z bazą | `{"error": "Wystąpił nieoczekiwany błąd serwera. …"}` ([index.php](public/index.php#L60)) | „Błąd serwera (HTTP 500). Spróbuj ponownie za chwilę.” |
 | brak odpowiedzi | brak sieci albo wyłączony serwer | brak | „Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.” |
 | brak odpowiedzi | serwer nie odpowiada przez 10 s | brak | „Serwer nie odpowiada. Spróbuj ponownie za chwilę.” |
 | 200 bez poprawnego JSON | np. strona błędu serwera pośredniczącego | brak | „Serwer zwrócił nieprawidłową odpowiedź.” |
@@ -829,11 +829,11 @@ Pliki są w [docs/screenshots/](docs/screenshots): sam widok bez przewijania, da
 
 | Zapytanie | Gdzie | Co zmienia i dlaczego |
 |---|---|---|
-| `width < 48rem` | [layout.css](public/css/layout.css#L828), [components.css](public/css/components.css#L1121), [pages.css](public/css/pages.css#L1171) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
+| `width < 48rem` | [layout.css](public/css/layout.css#L829), [components.css](public/css/components.css#L1121), [pages.css](public/css/pages.css#L1171) | Telefon. Menu w nagłówku nie zmieściłoby się obok wyszukiwarki, więc zastępuje je dolna nawigacja w zasięgu kciuka. Tabela i zakładki paneli zamieniają się w karty i dwie kolumny, bo w bok nic się nie przewija. Akcje w kolumnie |
 | `width >= 48rem` | [layout.css](public/css/layout.css#L772), [pages.css](public/css/pages.css#L1158) | Tablet i komputer: menu konta w nagłówku, wyższa mapa, dwie kolumny w karcie oczekującego spotu |
-| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L801) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
-| `width < 30rem` | [layout.css](public/css/layout.css#L1069), [components.css](public/css/components.css#L1220), [pages.css](public/css/pages.css#L1315) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
-| `height < 30rem` | [layout.css](public/css/layout.css#L1110) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
+| `48rem <= width < 70rem` | [layout.css](public/css/layout.css#L802) | Węższy komputer i tablet poziomo: logo, wyszukiwarka, dzwonek i menu konta nie mieszczą się w jednym wierszu, więc menu przechodzi do drugiego |
+| `width < 30rem` | [layout.css](public/css/layout.css#L1070), [components.css](public/css/components.css#L1220), [pages.css](public/css/pages.css#L1315) | Wąskie telefony (np. 320–360 px): mniejsze marginesy kafelków, 2 kolumny kategorii w filtrach, nagłówek publicznego profilu w jednej kolumnie |
+| `height < 30rem` | [layout.css](public/css/layout.css#L1121) | Niski ekran (telefon w poziomie, 375–390 px wysokości): przypięty nagłówek i dolna nawigacja zajmowałyby ponad 40% ekranu. Nagłówek przewija się więc ze stroną, a nawigacja pokazuje same ikony (podpisy zostają dla czytników ekranu) |
 
 ### Weryfikacja responsywności
 
@@ -870,7 +870,7 @@ Motyw to atrybut `data-theme="light"` albo `data-theme="dark"` na elemencie `<ht
 ### Jak to działa
 
 1. **Skrypt w `<head>`** ([head.html.php](public/views/partials/head.html.php#L23)) stoi przed arkuszami stylów. Czyta zapisany wybór, a gdy go nie ma, pyta system przez `matchMedia('(prefers-color-scheme: dark)')`. Potem ustawia `data-theme`.
-2. **Tokeny CSS.** Blok `[data-theme="dark"]` w [tokens.css](public/css/tokens.css#L150) nadpisuje kolory, cienie i filtr mapy. Arkusze komponentów używają tylko tokenów, więc nie mają osobnych reguł dla motywów. Wyjątek to przełącznik, który w ciemnym motywie przesuwa kółko ([layout.css](public/css/layout.css#L560)). `color-scheme: dark` sprawia, że ciemne są także elementy rysowane przez przeglądarkę: paski przewijania, rozwijane listy i pola wyboru.
+2. **Tokeny CSS.** Blok `[data-theme="dark"]` w [tokens.css](public/css/tokens.css#L150) nadpisuje kolory, cienie i filtr mapy. Arkusze komponentów używają tylko tokenów, więc nie mają osobnych reguł dla motywów. Wyjątek to przełącznik, który w ciemnym motywie przesuwa kółko ([layout.css](public/css/layout.css#L586)). `color-scheme: dark` sprawia, że ciemne są także elementy rysowane przez przeglądarkę: paski przewijania, rozwijane listy i pola wyboru.
 3. **[theme.js](public/js/theme.js)** (moduł, po wczytaniu strony) obsługuje:
    - przełącznik: zmienia motyw, zapisuje wybór, ustawia `aria-pressed` i opis „Włącz jasny motyw” / „Włącz ciemny motyw”;
    - zmianę motywu systemu przy otwartej stronie, jeśli użytkownik niczego nie wybrał;
@@ -1234,7 +1234,7 @@ Ustaw w `.env` z powrotem `POSTGRES_LOG_STATEMENT=none` i uruchom `docker compos
 
 ## Widoki, wyzwalacze, funkcje i transakcje
 
-Baza ma widok, funkcję PL/pgSQL i wyzwalacz utworzone przez migrację [23-spot-overview-and-updated-at-trigger.sql](database/23-spot-overview-and-updated-at-trigger.sql). Te same obiekty są w [database-export.sql](database-export.sql#L158). Repozytoria używają też transakcji. Każdy mechanizm rozwiązuje konkretny problem aplikacji:
+Baza ma widok, funkcję PL/pgSQL i wyzwalacz utworzone przez migrację [23-spot-overview-and-updated-at-trigger.sql](database/23-spot-overview-and-updated-at-trigger.sql). Te same obiekty są w [database-export.sql](database-export.sql#L219). Repozytoria używają też transakcji. Każdy mechanizm rozwiązuje konkretny problem aplikacji:
 
 | Mechanizm | Obiekt | Problem, który rozwiązuje | Gdzie działa |
 |---|---|---|---|
@@ -1453,7 +1453,7 @@ Obie akcje blokują usunięcie wiersza, na który coś wskazuje. `RESTRICT` spra
 
 ### Co aplikacja robi wokół kaskady
 
-- **Pliki zdjęć.** Kaskada usuwa wiersze, ale nie pliki na dysku. [SpotService::delete()](src/Service/SpotService.php#L223) najpierw zbiera ścieżki zdjęć spotu ([findImagePaths()](src/Repository/SpotRepository.php#L416)), potem usuwa spot (kaskada w bazie), a na końcu pliki. [LocalImageStorage::delete()](src/Service/LocalImageStorage.php#L76) usuwa tylko pliki z katalogu `/uploads/`.
+- **Pliki zdjęć.** Kaskada usuwa wiersze, ale nie pliki na dysku. [SpotService::delete()](src/Service/SpotService.php#L223) najpierw zbiera ścieżki zdjęć spotu ([findImagePaths()](src/Repository/SpotRepository.php#L416)), potem usuwa spot (kaskada w bazie), a na końcu pliki. [LocalImageStorage::delete()](src/Service/LocalImageStorage.php#L89) usuwa tylko pliki z katalogu `/uploads/`.
 - **Usunięcie zgłoszonego spotu.** [deleteReportedSpot()](src/Controller/ModerationController.php#L130) nie zmienia statusu zgłoszenia, bo zgłoszenie znika razem ze spotem. Wcześniejszy kod oznaczał je jako rozwiązane przed usunięciem. Przy nieudanym usunięciu zostawało „rozwiązane” zgłoszenie przy istniejącym spocie.
 - **Zgłoszenie usuniętego konta.** Kolejka moderacji pokazuje je z podpisem „Użytkownik”. [rejectReport()](src/Controller/ModerationController.php#L148) nie wysyła wtedy powiadomienia o odrzuceniu, bo nie ma odbiorcy.
 - **Usuwanie konta.** Aplikacja nie ma tej funkcji. Akcje kluczy wskazujących `users` działają tylko przy ręcznym `DELETE FROM users`, np. przez administratora bazy. Takie usunięcie nie kasuje plików zdjęć z dysku. To ograniczenie do rozwiązania razem z funkcją usuwania konta.
@@ -1745,7 +1745,7 @@ Router i kontrolery zgłaszają `HttpException`. Front Controller przechwytuje j
 
 | Kod | Kiedy | Przykład |
 |---|---|---|
-| 400 | Nieprawidłowy identyfikator w ścieżce lub parametrze albo błędne dane akcji | `GET /spot/details/0`, `GET /spot/edit?id=abc` |
+| 400 | Nieprawidłowy identyfikator w ścieżce lub parametrze albo błędne dane akcji lub formularza | `GET /spot/details/0`, `GET /spot/edit?id=abc`, `POST /spot/add` ze złym zdjęciem |
 | 401 | Chroniona trasa bez zalogowania | `GET /explore` jako gość |
 | 403 | Brak wymaganej roli, cudzy zasób albo nieprawidłowy token CSRF | `GET /admin` jako zwykły użytkownik |
 | 404 | Brak trasy albo zasobu | `GET /spot/details/999999`, `GET /spot/details/abc`, `GET /explore/category/xyz` |
@@ -2426,8 +2426,8 @@ Rola każdej trasy jest też w kolumnie „Dostęp” w [Liście tras](#lista-tr
 
 1. **Najpierw tożsamość i rola.** Każda chroniona akcja zaczyna się od [requireLogin()](src/Controller/AppController.php#L121) albo [requireRole()](src/Controller/AppController.php#L145), jeszcze przed sprawdzeniem tokenu CSRF i odczytem danych. Rola pochodzi z bazy (patrz [Sesja użytkownika](#sesja-użytkownika)).
 2. **Potem konkretny obiekt.** Akcja wczytuje spot, zdjęcie albo zgłoszenie i sprawdza, czy użytkownik jest właścicielem lub członkiem zespołu moderacji. Przykłady:
-   - [SpotController::edit()](src/Controller/SpotController.php#L134) i [canView()](src/Controller/SpotController.php#L340);
-   - [deleteImage()](src/Controller/SpotController.php#L220);
+   - [SpotController::edit()](src/Controller/SpotController.php#L135) i [canView()](src/Controller/SpotController.php#L342);
+   - [deleteImage()](src/Controller/SpotController.php#L222);
    - [ModerationController::validatedPendingSpot()](src/Controller/ModerationController.php#L228) (moderator nie zatwierdzi własnego spotu);
    - [validatedReport()](src/Controller/ModerationController.php#L266).
 3. **Dopiero potem operacja.** Gdy operacja sama sprawdza autora w bazie (np. `DELETE … WHERE contributor_user_id = :user_id`), przy braku zmian serwer rozróżnia, czy obiektu nie ma (404), czy należy do kogoś innego (403).
@@ -2478,7 +2478,7 @@ Wszystkie 25 pól karty Security Bingo jest zaznaczonych. Kolumna „Sprawdzenie
 | A1 | Ochrona przed SQL injection | Każde zapytanie z danymi użytkownika to `prepare()` z parametrami `:nazwa`. `ATTR_EMULATE_PREPARES => false`, więc wartości idą do bazy osobno od treści zapytania | [UserRepository::findCredentialsByEmailOrName()](src/Repository/UserRepository.php#L21), [Database](src/Database.php#L25) | Logowanie z `' OR '1'='1' --` daje 401. Wyszukiwanie `'; DROP TABLE users; --` nie zmienia bazy. Nazwa z apostrofem zapisuje się dosłownie. W `src/` żadne zapytanie nie dokleja zmiennej |
 | B1 | Nie zdradzam, czy e-mail istnieje | Wspólny komunikat „Nieprawidłowa nazwa użytkownika, adres e-mail lub hasło.” (401) i ten sam czas odpowiedzi dla nieznanego konta | [SecurityController::login()](src/Controller/SecurityController.php#L60), [Authenticator::authenticate()](src/Service/Authenticator.php#L29) | Nieznane konto i złe hasło: ten sam komunikat i status |
 | C1 | Walidacja formatu e-maila po stronie serwera | `filter_var(…, FILTER_VALIDATE_EMAIL)` i limit 100 znaków przy rejestracji | [SecurityController::register()](src/Controller/SecurityController.php#L99) | `zly@` daje 400 z komunikatem przy polu |
-| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L81) | `new UserRepository(` występuje w kodzie dokładnie raz |
+| D1 | `UserRepository` jako singleton / DI | Wstrzykiwanie zależności: jedna instancja tworzona w Front Controllerze i przekazywana konstruktorom jako `UserRepositoryInterface` | [public/index.php](public/index.php#L83) | `new UserRepository(` występuje w kodzie dokładnie raz |
 | E1 | Logowanie i rejestracja tylko przez HTTPS | nginx z certyfikatem na porcie 443. HTTP odpowiada 301 na ten sam adres przez HTTPS, zanim żądanie trafi do PHP | [default.conf.template](docker/nginx/default.conf.template#L21), [docker-compose.yaml](docker-compose.yaml) | `GET` i `POST /login` oraz `GET /register` przez HTTP: 301 na HTTPS bez przetwarzania danych. Certyfikat dla `localhost` i `127.0.0.1` |
 | A2 | Login i rejestracja przyjmują dane tylko przez POST | Router rejestruje dla `/login` i `/register` tylko GET (formularz) i POST (obsługa). Inna metoda daje 405 z nagłówkiem `Allow` | [public/index.php](public/index.php), [Routing](src/Routing.php#L100) | `PUT /login`: 405, `Allow: GET, POST, HEAD`. `DELETE /register`: 405 |
 | B2 | Token CSRF w formularzu logowania | Ukryte pole `_csrf_token` porównywane przez `hash_equals()` | [UserSession::isCsrfTokenValid()](src/Service/UserSession.php#L137), [login.html.php](public/views/login.html.php) | `POST /login` bez tokenu: 403 |
@@ -2555,7 +2555,7 @@ Adres IP pochodzi z `REMOTE_ADDR`. W Dockerze wszystkie połączenia z hosta maj
 
 | Nagłówek | Wartość | Po co | Gdzie |
 |---|---|---|---|
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L47) |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' https://unpkg.com 'nonce-…'`; `style-src 'self' https://unpkg.com 'unsafe-inline'`; `img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` | Wstrzyknięty skrypt się nie wykona: dopuszczone są tylko własne pliki, Leaflet z unpkg i skrypt motywu z jednorazowym nonce. `'unsafe-inline'` w `style-src` dotyczy atrybutów `style` z adresem zdjęcia (kafelki spotów) | [ContentSecurityPolicy](src/ContentSecurityPolicy.php#L33), wysyłany w [public/index.php](public/index.php#L49) |
 | `X-Content-Type-Options` | `nosniff` | Przeglądarka nie zgaduje typu pliku, np. nie uruchomi przesłanego pliku jako skryptu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Inne witryny nie dostają ścieżki ani parametrów adresu | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
 | `X-Frame-Options` | `DENY` | Strony nie da się osadzić w ramce (clickjacking), także w starszych przeglądarkach | [security-headers.conf](docker/nginx/snippets/security-headers.conf) |
@@ -2566,13 +2566,7 @@ Nagłówki z nginx dotyczą każdej odpowiedzi, także plików statycznych i bł
 
 ### Bezpieczny upload
 
-[LocalImageStorage::store()](src/Service/LocalImageStorage.php#L116) przyjmuje plik dopiero po spełnieniu wszystkich warunków:
-1. Plik przyszedł przez formularz (`is_uploaded_file`) bez błędu.
-2. Rozmiar to od 1 B do 5 MB.
-3. Rozszerzenie jest na liście JPEG i PNG, a typ MIME odczytany z treści pliku (`finfo`) mu odpowiada.
-4. `getimagesize()` potwierdza, że plik jest obrazem.
-
-Plik dostaje losową nazwę (`random_bytes`) z rozszerzeniem z listy, więc nie da się nadpisać innego pliku ani zapisać `.php`. Usuwanie działa tylko w katalogu `/uploads/`. Błędny plik daje 400 z komunikatem przy formularzu. Test przesłał skrypt PHP z rozszerzeniem `.jpg` i SVG ze skryptem: oba zostały odrzucone, a w katalogu uploadów nie powstał żaden plik `.php` ani `.svg`.
+Zanim plik trafi na dysk, serwer sprawdza jego rozmiar, rozszerzenie, typ MIME odczytany z treści i wymiary obrazu, niezależnie od przeglądarki. Plik dostaje losową nazwę (`random_bytes`) z rozszerzeniem z listy, więc nie da się nadpisać innego pliku ani zapisać `.php`. Gdyby taki plik pojawił się w katalogu uploadów inną drogą, nginx go nie wykona. Reguły, komunikaty i sposób sprawdzenia opisuje sekcja [Przesyłanie zdjęć](#przesyłanie-zdjęć).
 
 ### Autoryzacja po stronie serwera
 
@@ -2635,7 +2629,7 @@ Skrypt [bin/check-duplicates.php](bin/check-duplicates.php) wyszukuje powtórzon
 | Powiadomienie moderacji z pominięciem osoby, której zdarzenie dotyczy | [NotificationRepository::notifyStaffExcept()](src/Repository/NotificationRepository.php#L98) | nowy spot, nowe zdjęcie, nowe zgłoszenie |
 | Powiadomienia użytkownika i mapowanie wiersza | [NotificationRepository::findByUserId()](src/Repository/NotificationRepository.php#L133) | menu powiadomień (nieprzeczytane), strona powiadomień (wszystkie) |
 | Mapowanie wiersza na `User` i na `Spot` | [UserRepository::mapRowToUser()](src/Repository/UserRepository.php#L169), [SpotRepository::findSpots()](src/Repository/SpotRepository.php#L530) | `findById()` i `findAll()`; 8 metod zwracających spoty |
-| Liczba nieudanych prób logowania | [LoginAttemptRepository::countRecent()](src/Repository/LoginAttemptRepository.php#L60) | limit dla pary konto i IP oraz dla samego IP |
+| Liczba nieudanych prób logowania | [LoginAttemptRepository::countRecent()](src/Repository/LoginAttemptRepository.php#L71) | limit dla pary konto i IP oraz dla samego IP |
 
 ### Walidacja
 
@@ -2645,8 +2639,8 @@ Skrypt [bin/check-duplicates.php](bin/check-duplicates.php) wyszukuje powtórzon
 | Powód lub wiadomość od moderacji: od 1 do 1000 znaków | [AppController::REASON_MAX_LENGTH](src/Controller/AppController.php#L35), [isValidReason()](src/Controller/AppController.php#L231), [requireReason()](src/Controller/AppController.php#L240) | 7 akcji w `SpotController` i `ModerationController`; widoki dostają limit jako `$reasonMaxLength`, a JavaScript czyta go z `maxlength` |
 | Token CSRF i komunikat o jego błędzie | [requireCsrfToken()](src/Controller/AppController.php#L156), [hasValidCsrfToken()](src/Controller/AppController.php#L167), stała `CSRF_ERROR` | wszystkie formularze. Wcześniej komunikat miał 5 brzmień w 7 miejscach. |
 | Kategorie: co najmniej jedna i tylko z listy | [SpotCategory::isValidSelection()](src/Model/SpotCategory.php#L43) i komunikat `SELECTION_ERROR` | formularz spotu, rozpatrzenie zgłoszenia kategorii |
-| Zakres współrzędnych | [SpotController::areValidCoordinates()](src/Controller/SpotController.php#L347) | formularz spotu, zgłoszenie nowej lokalizacji |
-| Spot widoczny dla użytkownika albo 404 | [findViewableSpot()](src/Controller/SpotController.php#L318), [findApprovedSpot()](src/Controller/SpotController.php#L329) | strona spotu, upvote, zakładka, zgłoszenie, dodawanie zdjęć |
+| Zakres współrzędnych | [SpotController::areValidCoordinates()](src/Controller/SpotController.php#L349) | formularz spotu, zgłoszenie nowej lokalizacji |
+| Spot widoczny dla użytkownika albo 404 | [findViewableSpot()](src/Controller/SpotController.php#L320), [findApprovedSpot()](src/Controller/SpotController.php#L331) | strona spotu, upvote, zakładka, zgłoszenie, dodawanie zdjęć |
 | Typy zgłoszeń i klucze ich etykiet | [Report::TYPES](src/Model/Report.php#L12), `RESOLVABLE_TYPES` | walidacja zgłoszenia, rozpatrzenie, lista w oknie zgłoszenia, karta zgłoszenia w panelu |
 | Bezpieczny adres powrotu (bez otwartego przekierowania) | [LocalPath::isSafe()](src/Service/LocalPath.php#L18) | powrót po zalogowaniu ([LoginRedirect](src/Service/LoginRedirect.php#L22)) i po oznaczeniu powiadomień ([NotificationController](src/Controller/NotificationController.php#L82)). Druga, słabsza kopia nie sprawdzała ukośnika wstecznego. |
 | Adresy zakładek paneli moderacji | [ModerationPanel](src/Service/ModerationPanel.php) | zakładki paneli, przekierowanie po decyzji moderacji, lista dozwolonych adresów powrotu |
@@ -2758,16 +2752,16 @@ Katalogi w `src/` odpowiadają przestrzeniom nazw (PSR-4): `src/Controller/` to 
 Długie metody zostały podzielone na metody, które robią jedną rzecz, a nazwa mówi jaką:
 
 - **Logowanie i rejestracja.** `login()` i `register()` w `SecurityController` miały 61 i 76 linii. Teraz sprawdzenie formularza robią [attemptLogin()](src/Controller/SecurityController.php#L139) z [loginBlocked()](src/Controller/SecurityController.php#L175) oraz [attemptRegistration()](src/Controller/SecurityController.php#L189), [registrationErrors()](src/Controller/SecurityController.php#L214) i [createAccount()](src/Controller/SecurityController.php#L247).
-- **Dodawanie i edycja spotu.** [readSubmittedSpotForm()](src/Controller/SpotController.php#L369), [createSpot()](src/Controller/SpotController.php#L388), [editPageData()](src/Controller/SpotController.php#L423) i [saveSpotEdit()](src/Controller/SpotController.php#L457).
+- **Dodawanie i edycja spotu.** [readSubmittedSpotForm()](src/Controller/SpotController.php#L371), [createSpot()](src/Controller/SpotController.php#L400), [editPageData()](src/Controller/SpotController.php#L435) i [saveSpotEdit()](src/Controller/SpotController.php#L469).
 - **Pozostałe.**
   - [Routing::methodNotAllowed()](src/Routing.php#L93);
-  - [LocalImageStorage::validatedImageExtension()](src/Service/LocalImageStorage.php#L131) i [moveUploadedFile()](src/Service/LocalImageStorage.php#L158);
+  - [LocalImageStorage::validatedImageExtension()](src/Service/LocalImageStorage.php#L181) i [moveUploadedFile()](src/Service/LocalImageStorage.php#L194);
   - [SpotRepository::groupContributionsBySpot()](src/Repository/SpotRepository.php#L603);
   - [UserSession::expirationMessage()](src/Service/UserSession.php#L202);
   - [AdminPanelController::requireRoleChange()](src/Controller/AdminPanelController.php#L67);
   - rozpatrzenie zgłoszenia w [ModerationController::resolveReport()](src/Controller/ModerationController.php#L85) wybiera zmianę przez `match`.
 - **JavaScript.** Oprócz trzech klas: paginacja, walidacja formularzy i strona spotu mają małe funkcje modułu zamiast funkcji zagnieżdżonych w jednej dużej.
-- **Widoki.** Karta zgłoszenia w panelu moderacji jest szablonem [report-card](public/views/partials/report-card.html.php), a nie domknięciem PHP w środku widoku. Suma upvote'ów na profilu jest liczona w [ProfileController](src/Controller/ProfileController.php#L121), a nie w szablonie.
+- **Widoki.** Karta zgłoszenia w panelu moderacji jest szablonem [report-card](public/views/partials/report-card.html.php), a nie domknięciem PHP w środku widoku. Suma upvote'ów na profilu jest liczona w [ProfileController](src/Controller/ProfileController.php#L120), a nie w szablonie.
 
 | Miara | Przed (gałąź `main`) | Po zmianach |
 |---|---|---|
@@ -2854,7 +2848,7 @@ Interfejs działa po polsku (język domyślny) i po angielsku. Przełącznik „
 
 | Warstwa | Jak pobiera tekst | Przykład |
 |---|---|---|
-| Front Controller | Tworzy jednego tłumacza dla żądania: [Translator::forLocale()](src/I18n/Translator.php#L30) z językiem z [Locale::fromCookie()](src/I18n/Locale.php#L30) | [public/index.php](public/index.php#L52) |
+| Front Controller | Tworzy jednego tłumacza dla żądania: [Translator::forLocale()](src/I18n/Translator.php#L30) z językiem z [Locale::fromCookie()](src/I18n/Locale.php#L30) | [public/index.php](public/index.php#L54) |
 | Widoki | [Lang::text()](src/View/Lang.php#L35) zwraca tekst zabezpieczony przez `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`. Są też `Lang::plural()`, `Lang::category()`, `Lang::dateTime()` i `Lang::message()` | `<?= Lang::text('auth.login_heading') ?>` |
 | Kontrolery | [AppController::text()](src/Controller/AppController.php#L61) zwraca tekst komunikatu. Błąd HTTP przekazuje do [abort()](src/Controller/AppController.php#L86) tylko klucz, a tekst w języku użytkownika składa `ErrorController` | `$this->abort(404, 'error.spot_not_found')` |
 | Serwisy i repozytoria | Nie znają języka osoby, która przeczyta komunikat. Przekazują dalej [Message](src/I18n/Message.php) (klucz i parametry) albo [UserFacingException](src/Exception/UserFacingException.php#L14) | `new Message('notification.spot_rejected', ['title' => …, 'reason' => …])` |
@@ -2967,7 +2961,7 @@ docker compose exec php php bin/check-translations.php
 
 ## Testy jednostkowe
 
-Repozytorium zawiera 226 testów jednostkowych istotnej logiki backendu w 24 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
+Repozytorium zawiera 254 testy jednostkowe istotnej logiki backendu w 26 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
 
 ### Uruchomienie
 
@@ -2982,7 +2976,7 @@ docker compose exec php composer test -- --order-by=random       # losowa kolejn
 Oczekiwany wynik:
 
 ```text
-OK (226 tests, 563 assertions)
+OK (254 tests, 616 assertions)
 ```
 
 PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dokładne wersje pakietów zapisuje [composer.lock](composer.lock), więc każdy uruchamia testy z tymi samymi wersjami. Konfiguracja jest w [phpunit.xml.dist](phpunit.xml.dist), a [Dockerfile](docker/php/Dockerfile) instaluje pakiety przy budowaniu obrazu.
@@ -2995,7 +2989,7 @@ PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dok�
 | Logowanie | [LoginThrottleTest](tests/Unit/Service/LoginThrottleTest.php) (7), [AuthenticatorTest](tests/Unit/Service/AuthenticatorTest.php) (5), [UserCredentialsTest](tests/Unit/Model/UserCredentialsTest.php) (3) | logowanie poniżej limitów; dobre hasło; stary hash przeliczony po zalogowaniu | blokada po limicie konta i IP z czasem odblokowania; złe hasło; nieznane konto |
 | Routing i żądania | [RoutingTest](tests/Unit/RoutingTest.php) (15), [RequestGuardTest](tests/Unit/RequestGuardTest.php) (5) | parametr `{id}` jako `int`, HEAD obsługiwane jak GET, parametr tekstowy, poprawny UTF-8 | 404; 405 z nagłówkiem `Allow`; 400 dla `0`, `007` i liczby poza zakresem; bajty spoza UTF-8 w wartości i w nazwie pola |
 | Adresy powrotu | [LocalPathTest](tests/Unit/Service/LocalPathTest.php) (15), [LoginRedirectTest](tests/Unit/Service/LoginRedirectTest.php) (9) | ścieżki tej aplikacji z parametrami | `//evil.com`, `https://…`, odwrotny ukośnik, nowa linia, za długi adres, powrót na stronę logowania |
-| Pliki zdjęć | [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (14) | usunięcie pliku z katalogu uploadów; usunięcie pliku, którego już nie ma; lista plików zapisanych przez aplikację z datą modyfikacji | brak plików, 6 zdjęć, błąd uploadu, plik spoza formularza; ścieżki poza katalogiem uploadów i katalogi są pomijane; lista pomija obce nazwy, inne rozszerzenia, podkatalogi i dowiązania symboliczne |
+| Zdjęcia | [ImageFileValidatorTest](tests/Unit/Service/ImageFileValidatorTest.php) (20), [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (19), [AvatarServiceTest](tests/Unit/Service/AvatarServiceTest.php) (3) | JPEG i PNG, dokładnie 5 MB, dokładnie limit pikseli; losowa, niepowtarzalna nazwa także dla `../../evil.jpg`; usunięcie pliku; stary awatar usunięty po zapisie nowej ścieżki; lista plików zapisanych przez aplikację | pusty plik, 5 MB i 1 bajt, skrypt PHP jako `.jpg`, JPEG jako `.php`, PNG jako `.jpg`, GIF, SVG, 30000 × 30000 px; brak plików, 6 zdjęć, plik spoza formularza, nieudane przeniesienie; jeden zły plik usuwa zapisane wcześniej; błąd pliku albo bazy zostawia stary awatar; ścieżki poza katalogiem uploadów są pomijane |
 | Zadanie cykliczne | [CleanupServiceTest](tests/Unit/Service/CleanupServiceTest.php) (7) | usuwa pliki bez odwołań starsze niż doba i zapisuje wynik; kolejność: blokada, zamknięcie przerwanych uruchomień, start, wynik, zwolnienie blokady; podgląd `--dry-run` niczego nie zmienia | trwające uruchomienie: `skipped` bez usuwania; plik, którego nie da się usunąć: `failed`, a pozostałe pliki są usuwane; błąd bazy zapisany jako `failed`; blokada zwolniona, nawet gdy nie da się zapisać wyniku |
 | Wysyłka e-maili | [MailServiceTest](tests/Unit/Service/MailServiceTest.php) (9), [SmtpMailTransportTest](tests/Unit/Service/SmtpMailTransportTest.php) (12), [SmtpSettingsTest](tests/Unit/DTO/SmtpSettingsTest.php) (12) | odbiorca, język i link w wiadomości; HTML i zwykły tekst; STARTTLS przed logowaniem; TLS od początku połączenia | niedostępny serwer, złe hasło, odrzucony nadawca i odbiorca (błąd bez hasła w treści); adres z nową linią odrzucony przed połączeniem; HTML w nazwie użytkownika; błędne zmienne `MAIL_*` i `APP_URL` |
 | Modele | [UserTest](tests/Unit/Model/UserTest.php) (9), [SpotCategoryTest](tests/Unit/Model/SpotCategoryTest.php) (13), [SpotImageTest](tests/Unit/Model/SpotImageTest.php) (14), [ReportTest](tests/Unit/Model/ReportTest.php) (8), [SpotTest](tests/Unit/Model/SpotTest.php) (5) | role i uprawnienia, wybór kategorii, klucze zdjęć, typy zgłoszeń, niemutowalna kopia spotu | nieznana rola, nieznana kategoria, zły klucz zdjęcia i nieznany typ zgłoszenia |
@@ -3019,7 +3013,7 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   - testy nie łączą się z bazą ani siecią i nie używają sesji ani superglobali;
   - `SmtpMailTransportTest` używa prawdziwego PHPMailera, ale klasę połączenia (`SMTP`) zastępuje atrapa;
   - [RecordingController](tests/Support/RecordingController.php) zapisuje wywołane akcje i nie uruchamia sesji;
-  - `LocalImageStorageTest` tworzy własny katalog tymczasowy przed każdym testem i usuwa go po teście;
+  - `LocalImageStorageTest` tworzy własny katalog tymczasowy przed każdym testem i usuwa go po teście. `is_uploaded_file()` i `move_uploaded_file()` działają tylko na plikach z żądania HTTP, więc w teście zastępują je funkcje z [upload-functions.php](tests/Support/upload-functions.php);
   - `LangTest` przywraca w `tearDown()` statyczne pole tłumacza.
 - **Bez zależności od czasu.** Limit prób logowania dostaje liczby prób z repozytorium, więc test podaje je wprost zamiast czekać. Zadanie czyszczenia dostaje bieżący czas jako parametr, więc test sprawdza granicę doby co do sekundy.
 - **Rygorystyczna konfiguracja.** Ostrzeżenie PHP, przestarzała funkcja, test bez asercji i wypisanie czegokolwiek w trakcie testu kończą przebieg błędem. Wpis w `error_log()` jest dozwolony tylko w teście, który deklaruje go przez `expectErrorLog()`, np. przy brakującym tłumaczeniu albo zablokowanym logowaniu.
@@ -3032,8 +3026,8 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
 
 ### Weryfikacja testów
 
-- **Wynik.** `composer test`: 226 testów, 563 asercje, wszystkie przechodzą w około 10 s. Najwięcej czasu zajmuje bcrypt w testach haseł.
-- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 226/226.
+- **Wynik.** `composer test`: 254 testy, 616 asercji, wszystkie przechodzą w kilka sekund. Najwięcej czasu zajmuje bcrypt w testach haseł.
+- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 254/254.
 - **Testy wykrywają błędy.** Wprowadziłem do kodu po kolei celowe błędy i po każdym przywróciłem oryginalny plik:
 
   | Celowy błąd | Wynik testów |
@@ -3057,11 +3051,17 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   | pominięte STARTTLS albo logowanie do SMTP (dwa osobne błędy) | 2 testy i 1 test nie przechodzą |
   | wyjątek PHPMailera nie jest zamieniany na `RuntimeException` | 7 testów nie przechodzi |
   | domyślny limit czekania na serwer (300 s) | 1 test nie przechodzi |
+  | zdjęcie bez limitu 5 MB albo z limitem przesuniętym o bajt (dwa osobne błędy) | po 1 teście nie przechodzi |
+  | typ MIME zdjęcia nie jest sprawdzany | 1 test nie przechodzi |
+  | zdjęcie bez limitu megapikseli | 2 testy nie przechodzą |
+  | nazwa pliku zdjęcia z formularza zamiast losowej | 2 testy nie przechodzą |
+  | zdjęcia zapisane przed błędnym plikiem zostają na dysku | 1 test nie przechodzi |
+  | stary awatar usuwany przed zapisem nowej ścieżki w bazie | 2 testy nie przechodzą |
 
   Usunięcie warunku `//` z `LocalPath` nie psuje żadnego testu. Ten sam adres odrzuca już sprawdzenie przez `parse_url()` (host w adresie), więc warunek jest zabezpieczeniem nadmiarowym.
 - **Błąd znaleziony przy pisaniu testów.** `Translator::forLocale('de')` wczytywał katalog polski, ale zapamiętywał język `de`, więc `<html lang>` nie zgadzałby się z tekstami. Poprawiłem to: nieobsługiwany język zastępuje domyślny, także w `locale()`. Test `testUnsupportedLanguageFallsBackToTheDefaultCatalogAndLocale` pilnuje, żeby błąd nie wrócił.
-- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPMailer i PHPUnit bez ręcznej instalacji. `composer test` daje tam 226/226.
-- **Jakość kodu.** PHP-CS-Fixer: 0 z 114 plików. `check-code-style`: 0 naruszeń w 181 plikach. `check-duplicates`: 0 powtórzonych bloków w 178 plikach.
+- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPMailer i PHPUnit bez ręcznej instalacji. `composer test` daje tam 254/254.
+- **Jakość kodu.** PHP-CS-Fixer: 0 z 121 plików. `check-code-style`: 0 naruszeń w 188 plikach. `check-duplicates`: 0 powtórzonych bloków w 185 plikach.
 - **Aplikacja po zmianach.** Na tym samym nowym środowisku test tłumaczeń (97 sprawdzeń stron, walidacji, błędów, powiadomień i e-maili w obu językach) przechodzi w całości, więc poprawka w `Translator` nie zmieniła działania aplikacji.
 
 ## Zadanie cykliczne (CRON)
@@ -3072,7 +3072,7 @@ Codziennie o 03:30 UTC usługa `scheduler` uruchamia [bin/cleanup.php](bin/clean
 
 | Dane | Skąd się biorą | Dlaczego je usuwać | Warunek usunięcia |
 |---|---|---|---|
-| Pliki zdjęć bez odwołania w bazie (`public/uploads/spots`, `public/uploads/avatars`) | Zdjęcie trafia na dysk przed zapisem rekordu. Plik bez rekordu zostaje, gdy żądanie zostanie przerwane albo zapis w bazie się nie uda. Zostaje też po usunięciu spotu, gdy pliku nie dało się skasować (aplikacja zapisuje wtedy tylko wpis w logu) | Zajmują miejsce w wolumenie `uploads`, a nikt ich już nie zobaczy | Nazwa nadana przez aplikację: `spot_` albo `avatar_`, identyfikator i `.jpg`, `.jpeg` lub `.png`. Identyfikator to 32 znaki szesnastkowe albo starszy format `uniqid()`, np. `spot_6af1b5fb4ee4e5.14720217.jpg`, używany do 3 grudnia 2026. Plik jest starszy niż doba. Ścieżki nie ma w `spots.image_path`, `spot_images.image_path` ani `users.avatar_path` |
+| Pliki zdjęć bez odwołania w bazie (`public/uploads/spots`, `public/uploads/avatars`) | Zdjęcie trafia na dysk przed zapisem rekordu. Plik bez rekordu zostaje, gdy żądanie zostanie przerwane albo zapis w bazie się nie uda. Zostaje też po usunięciu spotu albo zmianie awatara, gdy pliku nie dało się skasować (aplikacja zapisuje wtedy tylko wpis w logu). Do 12 grudnia 2026 zostawał po każdej zmianie awatara | Zajmują miejsce w wolumenie `uploads`, a nikt ich już nie zobaczy | Nazwa nadana przez aplikację: `spot_` albo `avatar_`, identyfikator i `.jpg`, `.jpeg` lub `.png`. Identyfikator to 32 znaki szesnastkowe albo starszy format `uniqid()`, np. `spot_6af1b5fb4ee4e5.14720217.jpg`, używany do 3 grudnia 2026. Plik jest starszy niż doba. Ścieżki nie ma w `spots.image_path`, `spot_images.image_path` ani `users.avatar_path` |
 | Nieudane próby logowania (`login_attempts`) | Każda nieudana próba logowania ([limit prób](#limit-prób-logowania-i-dziennik)) | Limit sprawdza tylko ostatnie 15 minut. Starsze wiersze to niepotrzebne dane osobowe (adres IP, wpisany identyfikator), a zasada minimalizacji danych każe je usuwać | Starsze niż doba |
 | Historia uruchomień (`maintenance_runs`) | To zadanie, przy każdym uruchomieniu | Tabela nie rośnie bez końca, a 90 dni wystarcza do wglądu w wyniki | Zakończone uruchomienia starsze niż 90 dni |
 
@@ -3311,6 +3311,94 @@ Po zmianie uruchom `docker compose up -d php`. Hasło ze znakami specjalnymi (np
 - **Aktualizacja istniejącego środowiska.** Na starym wolumenie `php-vendor`, bez PHPMailera, strony działają, a błąd 500 daje tylko rejestracja. Po `docker compose exec php composer install` wysyłka działa.
 - **Wygląd.** Wiadomość sprawdzona w przeglądarce przy szerokości 800 i 360 px: mieści się bez przewijania w poziomie.
 - **Bezpieczeństwo pakietów.** `composer audit` nie zgłasza znanych podatności (12 grudnia 2026).
+
+## Przesyłanie zdjęć
+
+Użytkownik przesyła zdjęcia w trzech miejscach: przy dodawaniu spotu (od 1 do 5), do istniejącego spotu (do 5 własnych) i jako awatar. Serwer sprawdza każdy plik, zapisuje go pod losową nazwą w katalogu uploadów, a w bazie trzyma tylko względną ścieżkę.
+
+```mermaid
+flowchart LR
+    form["Formularz<br/>pole typu file"] -->|"POST multipart"| tmp["Plik tymczasowy PHP"]
+    tmp --> validator["ImageFileValidator<br/>rozmiar, typ, wymiary"]
+    validator -->|"błąd: 400 i komunikat"| form
+    validator --> storage["LocalImageStorage<br/>losowa nazwa"]
+    storage -->|plik| volume["public/uploads/<br/>wolumen uploads"]
+    storage -->|"/uploads/spots/spot_….jpg"| db[("PostgreSQL<br/>image_path")]
+```
+
+### Co sprawdza serwer
+
+Pierwszy warunek sprawdza [LocalImageStorage](src/Service/LocalImageStorage.php#L181), a pozostałe [ImageFileValidator](src/Service/ImageFileValidator.php#L32), w tej kolejności:
+
+| Warunek | Jak | Komunikat przy błędzie |
+|---|---|---|
+| Plik przyszedł w całości przez formularz | kod błędu uploadu i `is_uploaded_file()` | „Przesyłanie zdjęcia nie powiodło się.” |
+| Plik nie jest pusty | `filesize()` | „Plik jest pusty. Wybierz inne zdjęcie.” |
+| Najwyżej 5 MB | `filesize()` | „Zdjęcie musi mieć maksymalnie 5 MB.” |
+| Rozszerzenie `.jpg`, `.jpeg` albo `.png`, a rzeczywisty typ MIME mu odpowiada | lista `ALLOWED_TYPES` i `finfo`, które czyta treść pliku | „Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.” |
+| Plik ma nagłówek obrazu z wymiarami | `getimagesize()` | jak wyżej |
+| Najwyżej 50 megapikseli | szerokość × wysokość z `getimagesize()` | „Zdjęcie może mieć maksymalnie 50 megapikseli.” |
+
+- **Dane od klienta nie decydują.** Nagłówek `Content-Type` z formularza jest pomijany. Z nazwy pliku liczy się tylko rozszerzenie, i tylko jeśli jest na liście.
+- **Limit wymiarów.** PNG 30000 × 30000 px w jednym kolorze ma około 100 KB, ale po rozpakowaniu zajmuje ponad 3 GB. Limit rozmiaru pliku by go przepuścił, a przeglądarka moderatora musiałaby go wyświetlić. Zdjęcia z aparatów 50 Mpx (do 8192 × 6144 px) mieszczą się w limicie.
+- **Odpowiedź.** Formularz spotu i awatara wraca z kodem 400 i komunikatem, a formularz spotu zachowuje wpisane dane. Dodawanie zdjęć do istniejącego spotu przekierowuje na jego stronę z komunikatem.
+- **Przeglądarka** sprawdza wcześniej liczbę, rozmiar i typ plików ([form-validation.js](public/js/modules/form-validation.js#L69)), ale tylko dla wygody użytkownika.
+
+### Nazwa i miejsce zapisu
+
+- **Losowa nazwa.** Plik nazywa się `spot_` albo `avatar_`, 32 losowe znaki szesnastkowe (`random_bytes(16)`) i rozszerzenie z listy. Nazwa z komputera użytkownika nie jest używana, więc `../../evil.jpg` nie wyjdzie poza katalog, a dwa pliki `foto.jpg` się nie nadpiszą.
+- **Osobny katalog.** Pliki trafiają do `public/uploads/spots` i `public/uploads/avatars`. To wolumen Dockera `uploads`, a nie kod z repozytorium: Git pomija ten katalog, a serwer nginx ma go tylko do odczytu.
+- **Bez wykonywania kodu.** Z adresów `/uploads/` nginx wydaje tylko pliki JPEG i PNG, a na resztę odpowiada 404 ([spotscout-app.conf](docker/nginx/snippets/spotscout-app.conf#L16)). Gdyby plik `.php` trafił tam inną drogą, nie zostanie wykonany. Nagłówek `X-Content-Type-Options: nosniff` nie pozwala też przeglądarce potraktować zdjęcia jako strony albo skryptu.
+- **Wszystko albo nic.** Gdy jedno z kilku zdjęć jest błędne, zapisane wcześniej w tym samym żądaniu są usuwane, a spot nie powstaje.
+- **Zmiana awatara.** [AvatarService](src/Service/AvatarService.php#L26) zapisuje nowy plik, potem ścieżkę w bazie, a na końcu usuwa stary plik. Przy błędzie użytkownik zostaje ze starym awatarem. Pliki, które mimo to zostaną bez odwołania, usuwa [zadanie cykliczne](#zadanie-cykliczne-cron).
+
+### Co jest w bazie
+
+Baza nie ma żadnej kolumny binarnej. Zdjęcie to względna ścieżka w kolumnie `VARCHAR(255)`:
+
+| Kolumna | Zdjęcie | Przykład |
+|---|---|---|
+| `spots.image_path` | główne zdjęcie spotu | `/uploads/spots/spot_be59c906d18700efeb8f356c6cabc2f2.jpg` |
+| `spot_images.image_path` | pozostałe zdjęcia galerii | `/uploads/spots/spot_299231b4d30242728bd5e56e278ae5d8.png` |
+| `users.avatar_path` | awatar; `NULL` oznacza obrazek domyślny | `/uploads/avatars/avatar_ed5239c3c59611b55601a166c0bc08d1.jpg` |
+
+Ścieżka jest zarazem adresem zdjęcia w przeglądarce. Nie zawiera domeny, więc po przeniesieniu aplikacji pod inny adres danych nie trzeba zmieniać. Spoty demonstracyjne wskazują ilustracje z repozytorium, np. `/images/demo/quarry-lake.svg`.
+
+### Jak sprawdzić upload
+
+Po pobraniu zmian przebuduj obrazy (`docker compose up --build -d`), bo konfiguracja nginx jest w obrazie.
+
+1. **Poprawne zdjęcie.** Dodaj spot ze zdjęciem (konto `marek`, hasło `Demo1234!`). Zobacz ścieżkę w bazie i plik na dysku:
+   ```bash
+   docker compose exec db psql -U wdpai_user -d wdpai_db -c "SELECT id, title, image_path FROM spots ORDER BY id DESC LIMIT 1"
+   docker compose exec php ls -l /app/public/uploads/spots
+   ```
+2. **Udawane zdjęcie.** Zapisz plik tekstowy pod nazwą `test.jpg` i dodaj go w formularzu. Przeglądarka go przepuści, bo rozszerzenie się zgadza, a serwer odpowie 400 z komunikatem „Dozwolone są wyłącznie prawidłowe pliki JPEG i PNG.” Kod odpowiedzi widać w narzędziach deweloperskich, w zakładce *Network*.
+3. **Za duży plik.** Wybierz zdjęcie większe niż 5 MB. Komunikat pojawi się od razu pod polem.
+4. **Zmiana awatara.** Zmień awatar dwa razy i sprawdź `docker compose exec php ls -l /app/public/uploads/avatars`. Każda zmiana podmienia plik, zamiast dodawać kolejny.
+5. **PHP w katalogu uploadów.** Skopiuj tam plik PHP i otwórz https://localhost:8443/uploads/spots/test.php. Odpowiedź to 404. Potem usuń plik:
+   ```bash
+   docker compose exec php cp /app/public/index.php /app/public/uploads/spots/test.php
+   docker compose exec php rm /app/public/uploads/spots/test.php
+   ```
+6. **Testy jednostkowe.** `docker compose exec php composer test -- --filter "Image|Avatar"`.
+
+### Weryfikacja przesyłania zdjęć
+
+- **Testy jednostkowe.** 28 nowych testów na prawdziwych, małych plikach (tabela w sekcji [Co jest testowane](#co-jest-testowane)). Piętnaście celowych błędów w kodzie uploadu zostało wykrytych, najważniejsze są w sekcji [Weryfikacja testów](#weryfikacja-testów).
+- **Scenariusz na świeżym środowisku demo (59 sprawdzeń, wszystkie przechodzą).** Prawdziwe pliki wysłane przez HTTP:
+  - 7 poprawnych awatarów, w tym plik o rozmiarze dokładnie 5 MB i nazwy `../../evil.jpg` oraz `shell.php.jpg`: za każdym razem powstaje nowy plik, a stary znika z dysku.
+  - 11 błędnych plików, m.in. skrypt PHP jako `.jpg`, SVG ze skryptem, WebP jako `.png` i PNG 30000 × 30000 px: odpowiedź 400, właściwy komunikat, stary awatar zostaje.
+  - Formularz spotu: 6 zdjęć, jedno złe wśród dobrych, brak pliku i zły token CSRF nie zostawiają pliku na dysku. Ścieżki w bazie odpowiadają plikom.
+  - Serwer WWW: JPEG z kodem PHP w komentarzu jest wysyłany jako `image/jpeg`, a pliki `.php` i `.svg` wstawione ręcznie do katalogu uploadów dają 404.
+  - Baza nie ma kolumn `bytea` ani `oid`, a log PHP nie zawiera ostrzeżeń.
+- **Przeglądarka (9 sprawdzeń).** Komunikaty pod polem przed wysłaniem i po odpowiedzi serwera, zmiana awatara przez okno kadrowania, brak błędów skryptów.
+
+### Ograniczenia
+
+- **Zdjęcia nie są kodowane od nowa.** Serwer zapisuje plik bez zmian, żeby nie tracić jakości i nie zużywać pamięci na rozpakowanie dużych zdjęć. Zdjęcia spotów zachowują więc dane EXIF, także współrzędne GPS, jeśli zapisał je aparat. Awatar wysłany z profilu ich nie ma, bo przeglądarka rysuje go od nowa przy kadrowaniu.
+- **Ucięty plik przejdzie.** `getimagesize()` czyta nagłówek obrazu, a nie wszystkie piksele. Zdjęcie z uszkodzoną końcówką zostanie zapisane i wyświetli się w części. Wychwyci to moderator.
+- **Żądanie powyżej 32 MB** odrzuca nginx własną stroną 413. Pięć zdjęć po 5 MB mieści się w tym limicie, a większe pliki zatrzymuje wcześniej przeglądarka.
 
 ## Pierwsze konto administratora
 
