@@ -239,7 +239,8 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── .php-cs-fixer.dist.php  # reguły formatowania PHP (PSR-12)
 ├── .editorconfig           # wcięcia, końce linii i limity długości linii dla edytora
 ├── .gitattributes          # końce linii LF w repozytorium i kopii roboczej
-├── config.php              # konfiguracja przekazywana do konstruktorów (baza, poczta)
+├── config.php              # konfiguracja przekazywana do konstruktorów (baza, poczta), czytana ze zmiennych środowiskowych
+├── .env.example            # wzór pliku .env z nazwami wszystkich zmiennych, bez prawdziwych haseł
 ├── database/               # migracje SQL i dane demonstracyjne (demo-data.sql) ładowane przy pierwszym starcie
 ├── database-export.sql     # eksport schematu i danych demonstracyjnych
 ├── docker/                 # Dockerfile'e, konfiguracja nginx i start usługi scheduler (cron/)
@@ -255,6 +256,7 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── src/
 │   ├── Routing.php         # router
 │   ├── Database.php        # połączenie PDO z PostgreSQL
+│   ├── Environment.php     # odczyt zmiennych środowiskowych i plików z hasłami
 │   ├── ErrorHandler.php    # obsługa ostrzeżeń, wyjątków i błędów krytycznych PHP
 │   ├── RequestGuard.php    # odrzucanie żądań z niepoprawnym UTF-8
 │   ├── Controller/         # kontrolery (App\Controller)
@@ -269,7 +271,9 @@ Zwykłe strony przechodzą tę samą drogę. Różnica jest na końcu: zamiast z
 ├── phpunit.xml.dist        # konfiguracja testów jednostkowych
 ├── composer.json           # autoloader PSR-4: App\ → src/ (katalog = przestrzeń nazw), PHPMailer, PHPUnit jako zależność deweloperska
 ├── composer.lock           # dokładne wersje pakietów (te same u każdego)
-└── docker-compose.yaml
+├── docker-compose.yaml           # usługi wspólne dla wszystkich środowisk
+├── docker-compose.override.yaml  # środowisko lokalne, dołączane automatycznie (Mailpit, pgAdmin, porty narzędzi)
+└── docker-compose.prod.yaml      # produkcja: hasła z plików, wymagany adres aplikacji i serwer SMTP
 ```
 
 ### Szablony widoków i HTML
@@ -1068,8 +1072,8 @@ Wszystkie dane aplikacji są w PostgreSQL 16 (usługa `db`). SQL występuje wył
 Dane połączenia nie są zapisane w kodzie. Trafiają z pliku `.env` do PDO w czterech krokach:
 
 1. Plik `.env` ustawia `POSTGRES_HOST`, `POSTGRES_INTERNAL_PORT`, `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD`. Wzór jest w [.env.example](.env.example), a sam `.env` nie trafia do repozytorium.
-2. [docker-compose.yaml](docker-compose.yaml) przekazuje te wartości kontenerom `db` i `php` jako zmienne środowiskowe.
-3. [config.php](config.php) czyta je przez `getenv()`. Nie ma tam wartości domyślnych. Brak zmiennej kończy się błędem „Brak zmiennej środowiskowej …”, a nieprawidłowy port błędem walidacji.
+2. Docker Compose przekazuje te wartości kontenerom `db`, `php` i `scheduler`. Na produkcji hasło trafia do nich jako plik (patrz [Konfiguracja i sekrety](#konfiguracja-i-sekrety)).
+3. [config.php](config.php) czyta je przez klasę [Environment](src/Environment.php). Nie ma tam wartości domyślnych. Brak zmiennej albo hasła kończy się błędem z jej nazwą, a nieprawidłowy port błędem walidacji.
 4. [public/index.php](public/index.php) przekazuje ustawienia do konstruktora [Database](src/Database.php), który otwiera połączenie PDO.
 
 Opcje PDO ustawione w `Database::connect()`:
@@ -1820,11 +1824,11 @@ curl -ik -H "Accept: application/json" https://localhost:8443/notifications/unre
 ```bash
 git clone https://github.com/AimBought/wdpai-project.git
 cd wdpai-project
-cp .env.example .env
+cp .env.example .env          # potem wpisz w .env własne hasła zamiast zmien_to_haslo
 docker compose up --build -d
 ```
 
-W Windows PowerShell zamiast `cp` użyj `Copy-Item .env.example .env`.
+W Windows PowerShell zamiast `cp` użyj `Copy-Item .env.example .env`. Plik `.env` jest potrzebny do startu, bo projekt nie ma domyślnych haseł. Ustaw je przed pierwszym uruchomieniem: baza zapamiętuje hasło przy tworzeniu (późniejszą zmianę opisuje [Zmiana hasła bazy](#zmiana-hasła-bazy)).
 
 Pierwsze uruchomienie buduje obrazy i tworzy bazę, co może potrwać kilka minut. Stan kontenerów sprawdzisz poleceniem `docker compose ps`. Usługa `db` powinna mieć stan `healthy`, a pozostałe `running`. Healthcheck bazy łączy się przez TCP (`pg_isready -h 127.0.0.1`), tak jak aplikacja, więc stan `healthy` pojawia się dopiero po migracjach i załadowaniu danych demo. Kontener `php` startuje po nim, a aplikacja od pierwszego żądania ma działające połączenie z bazą.
 
@@ -1846,9 +1850,11 @@ Przy pierwszym wejściu przeglądarka ostrzeże o certyfikacie, bo jest to certy
 | `server` | `nginx:1.31.10-alpine3.24` ([docker/nginx](docker/nginx)) | `8443 → 443` (HTTPS), `8080 → 80` (przekierowanie na HTTPS) | Serwer HTTPS. Wydaje pliki statyczne z `public/`, a żądania PHP przekazuje do `php:9000` |
 | `php` | `php:8.3.37-fpm-alpine3.24` ([docker/php](docker/php)) | brak (port `9000` tylko w sieci Dockera) | Aplikacja (PHP-FPM, `pdo_pgsql`, Composer) |
 | `scheduler` | ten sam obraz co `php` | brak | [Zadanie cykliczne](#zadanie-cykliczne-cron): crond uruchamia `bin/cleanup.php` według `CLEANUP_SCHEDULE` |
-| `db` | `postgres:16.16-alpine3.24` ([docker/db](docker/db)) | `5433 → 5432` | Baza danych PostgreSQL |
-| `mailpit` | `axllent/mailpit:v1.34.0` | `8025 → 8025` (SMTP `1025` tylko w sieci Dockera) | Testowy serwer SMTP ze skrzynką WWW |
-| `pgadmin-wdpai` | `dpage/pgadmin4:9.19.0` | `5050 → 80` | Panel administracyjny bazy |
+| `db` | `postgres:16.16-alpine3.24` ([docker/db](docker/db)) | `127.0.0.1:5433 → 5432` | Baza danych PostgreSQL |
+| `mailpit` | `axllent/mailpit:v1.34.0` | `127.0.0.1:8025 → 8025` (SMTP `1025` tylko w sieci Dockera) | Testowy serwer SMTP ze skrzynką WWW |
+| `pgadmin-wdpai` | `dpage/pgadmin4:9.19.0` | `127.0.0.1:5050 → 80` | Panel administracyjny bazy |
+
+Porty bazy, Mailpit i pgAdmin są otwarte tylko na adresie `127.0.0.1`, więc nie widać ich z innych komputerów w sieci. Na produkcji nie ma ich wcale.
 
 Wszystkie usługi należą do sieci `pg-network` i łączą się po nazwach usług, a nie przez `localhost`:
 
@@ -1933,6 +1939,8 @@ docker compose down                                    # zatrzymanie (dane zosta
 - **Po aktualizacji projektu `http://localhost:8080` nie przekierowuje na HTTPS.** Konfiguracja nginx jest w obrazie, więc trzeba go przebudować: `docker compose up --build -d`.
 - **Brakuje pakietu z `composer.json`** (np. `vendor/bin/phpunit` albo `Class "PHPMailer\PHPMailer\PHPMailer" not found` w logu przy rejestracji). Katalog `vendor` leży w wolumenie `php-vendor`, który nie odświeża się przy przebudowie obrazu. Uruchom `docker compose exec php composer install`.
 - **Strona 500 po pobraniu zmian, a w logu `Brak zmiennej środowiskowej …`.** Kontener działa ze starym zestawem zmiennych. Uruchom `docker compose up --build -d`.
+- **`required variable POSTGRES_PASSWORD is missing a value`.** Brakuje pliku `.env` albo hasła w nim. Skopiuj `.env.example` do `.env` i ustaw hasła. Jeśli baza powstała wcześniej bez `.env`, ma dawne hasło domyślne `wdpai_password`: wpisz je w `.env`, uruchom projekt i od razu je [zmień](#zmiana-hasła-bazy).
+- **Strona 500, a w logu `password authentication failed`.** Hasło w `.env` różni się od hasła, z którym powstała baza. Przywróć poprzednie albo wykonaj kroki z sekcji [Zmiana hasła bazy](#zmiana-hasła-bazy).
 - **E-mail nie przychodzi.** Przyczynę podaje `docker compose logs php` (wpis „Wiadomość po rejestracji nie została wysłana”). Typowe błędy opisuje [Obsługa błędów wysyłki](#obsługa-błędów-wysyłki).
 - **pgAdmin nie odpowiada zaraz po starcie.** Przy pierwszym uruchomieniu inicjalizuje się 1–2 minuty, mimo że kontener ma już stan `running`.
 - **Kontener pgAdmin kończy pracę z błędem `does not appear to be a valid email address`.** Ustaw w `PGADMIN_DEFAULT_EMAIL` zwykły adres, np. `admin@example.com`.
@@ -1940,9 +1948,9 @@ docker compose down                                    # zatrzymanie (dane zosta
 
 ## Zmienne środowiskowe
 
-Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.example`. Plik `.env` nie trafia do repozytorium. Każda zmienna ma też wartość domyślną w `docker-compose.yaml`, więc projekt uruchomi się nawet bez `.env`. Wartości z `.env.example` służą wyłącznie do lokalnego developmentu. Sama aplikacja nie ma wartości domyślnych: [config.php](config.php) czyta dane bazy i serwera pocztowego wyłącznie ze zmiennych środowiskowych.
+Konfiguracja lokalna znajduje się w pliku `.env`, który tworzysz z szablonu [.env.example](.env.example). Plik `.env` nie trafia do repozytorium. Hasła do bazy i pgAdmin są wymagane: bez nich Docker Compose nie uruchomi projektu i poda nazwę brakującej zmiennej. Pozostałe zmienne mają lokalne wartości domyślne w plikach Compose. Sama aplikacja nie ma żadnych wartości domyślnych: [config.php](config.php) czyta ustawienia wyłącznie ze środowiska. Zasady przechowywania haseł i uruchomienie na produkcji opisuje sekcja [Konfiguracja i sekrety](#konfiguracja-i-sekrety).
 
-| Zmienna | Domyślnie | Usługa | Opis |
+| Zmienna | Domyślnie (lokalnie) | Usługa | Opis |
 |---|---|---|---|
 | `APP_PORT` | `8080` | `server` | Port hosta dla HTTP (przekierowanie na HTTPS) |
 | `APP_HTTPS_PORT` | `8443` | `server` | Port hosta, pod którym działa aplikacja przez HTTPS. Trafia też do adresu przekierowania |
@@ -1951,8 +1959,8 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 | `LOGIN_MAX_FAILURES_PER_ACCOUNT` | `5` | `php`, `scheduler` | Nieudane logowania na parę konto i adres IP, po których logowanie jest blokowane (patrz [Limit prób logowania i dziennik](#limit-prób-logowania-i-dziennik)) |
 | `LOGIN_MAX_FAILURES_PER_IP` | `20` | `php`, `scheduler` | Nieudane logowania z jednego adresu IP (na różne konta), po których logowanie jest blokowane |
 | `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | `php`, `scheduler` | Okno liczenia nieudanych prób i czas blokady w minutach |
-| `APP_URL` | `https://localhost:APP_HTTPS_PORT` | `php`, `scheduler` | Publiczny adres aplikacji: początek linków w e-mailach |
-| `MAIL_HOST` | `mailpit` | `php`, `scheduler` | Nazwa albo adres IP serwera SMTP, bez protokołu i portu (patrz [Wysyłka e-maili](#wysyłka-e-maili-smtp)) |
+| `APP_URL` | `https://localhost:APP_HTTPS_PORT` | `php`, `scheduler` | Publiczny adres aplikacji: początek linków w e-mailach. Na produkcji wymagany |
+| `MAIL_HOST` | `mailpit` | `php`, `scheduler` | Nazwa albo adres IP serwera SMTP, bez protokołu i portu (patrz [Wysyłka e-maili](#wysyłka-e-maili-smtp)). Na produkcji wymagane są wszystkie zmienne `MAIL_*` oprócz `MAIL_FROM_NAME` |
 | `MAIL_PORT` | `1025` | `php`, `scheduler` | Port serwera SMTP |
 | `MAIL_ENCRYPTION` | `none` | `php`, `scheduler` | `none`, `starttls` (zwykle port 587) albo `tls` (zwykle port 465) |
 | `MAIL_USERNAME` | pusty | `php`, `scheduler` | Login do serwera SMTP. Pusty: wysyłka bez logowania |
@@ -1964,14 +1972,129 @@ Konfiguracja znajduje się w pliku `.env`, który tworzysz z szablonu `.env.exam
 | `POSTGRES_INTERNAL_PORT` | `5432` | `php`, `scheduler` | Port bazy w sieci Dockera |
 | `POSTGRES_DB` | `wdpai_db` | `db`, `php`, `scheduler` | Nazwa bazy danych |
 | `POSTGRES_USER` | `wdpai_user` | `db`, `php`, `scheduler` | Użytkownik bazy danych |
-| `POSTGRES_PASSWORD` | `wdpai_password` | `db`, `php`, `scheduler` | Hasło do bazy danych |
+| `POSTGRES_PASSWORD` | **brak, wymagane** | `db`, `php`, `scheduler` | Hasło do bazy danych |
 | `POSTGRES_LOG_STATEMENT` | `none` | `db` | Logowanie zapytań SQL: `none`, `ddl`, `mod` albo `all` (patrz [Podgląd zapytań na żywo](#podgląd-zapytań-na-żywo)) |
 | `MAILPIT_PORT` | `8025` | `mailpit` | Port hosta panelu WWW Mailpit |
 | `PGADMIN_DEFAULT_EMAIL` | `admin@example.com` | `pgadmin-wdpai` | Login do pgAdmin. Musi być poprawnym adresem e-mail; pgAdmin odrzuca domeny specjalne, np. `.local` |
-| `PGADMIN_DEFAULT_PASSWORD` | `spotscout_local_admin` | `pgadmin-wdpai` | Hasło do pgAdmin |
+| `PGADMIN_DEFAULT_PASSWORD` | **brak, wymagane** | `pgadmin-wdpai` | Hasło do pgAdmin, co najmniej 6 znaków |
 | `PGADMIN_PORT` | `5050` | `pgadmin-wdpai` | Port hosta panelu pgAdmin |
 
-Zmienne `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` są odczytywane tylko przy tworzeniu bazy. Zmiana po pierwszym uruchomieniu wymaga odtworzenia wolumenu `pg-data`.
+PostgreSQL odczytuje `POSTGRES_DB`, `POSTGRES_USER` i `POSTGRES_PASSWORD` tylko przy tworzeniu bazy. Hasło zmienisz później bez utraty danych (patrz [Zmiana hasła bazy](#zmiana-hasła-bazy)). Zmiana nazwy bazy albo użytkownika wymaga odtworzenia wolumenu `pg-data`.
+
+## Konfiguracja i sekrety
+
+Hasła nie są zapisane w kodzie ani w plikach Compose. Lokalnie podajesz je w pliku `.env`, którego Git nie śledzi. Na produkcji pochodzą ze środowiska wdrożenia albo z menedżera sekretów, a kontenery dostają je jako pliki.
+
+### Środowisko lokalne i produkcja
+
+Usługi wspólne opisuje [docker-compose.yaml](docker-compose.yaml). Różnice są w dwóch osobnych plikach:
+
+| | Lokalnie | Produkcja |
+|---|---|---|
+| Plik | [docker-compose.override.yaml](docker-compose.override.yaml), dołączany automatycznie przez `docker compose up` | [docker-compose.prod.yaml](docker-compose.prod.yaml), podawany jawnie |
+| Skąd są hasła | plik `.env` | zmienne środowiska wdrożenia, np. ustawione z menedżera sekretów |
+| Jak trafiają do kontenera | zmienna, np. `POSTGRES_PASSWORD` | plik `/run/secrets/postgres_password`, wskazany przez `POSTGRES_PASSWORD_FILE` |
+| Adres aplikacji i serwer SMTP | domyślnie `localhost` i Mailpit | wymagane, bez wartości domyślnych |
+| pgAdmin, Mailpit, port bazy | dostępne na `127.0.0.1` | brak |
+| Konta demo | tak | nie, zastępuje je pusty [no-demo-data.sql](docker/db/no-demo-data.sql) |
+
+W obu środowiskach brak hasła zatrzymuje start z nazwą brakującej zmiennej.
+
+### Jak chronione są sekrety
+
+- **Repozytorium.** [.gitignore](.gitignore) pomija `.env` i jego odmiany (np. `.env.production`), katalog `secrets/` oraz klucze i certyfikaty (`*.pem`, `*.key`, `*.crt`, `*.p12`, `*.pfx`). Wyjątkiem jest `.env.example`, który zawiera nazwy wszystkich zmiennych, a w miejscu haseł `zmien_to_haslo`.
+- **Obrazy Dockera.** [.dockerignore](.dockerignore) pomija te same pliki, więc hasła nie trafiają do warstw obrazu.
+- **Kod.** Konfigurację czyta klasa [Environment](src/Environment.php):
+  - `secret('POSTGRES_PASSWORD')` bierze hasło ze zmiennej albo z pliku wskazanego przez `POSTGRES_PASSWORD_FILE`. Tę samą zasadę stosuje obraz PostgreSQL;
+  - ustawienie obu naraz, brak pliku i pusty plik to błąd, a nie cichy wybór jednej z wartości;
+  - komunikat podaje nazwę zmiennej, nigdy hasło. Użytkownik widzi zwykłą stronę 500, a przyczyna jest w logu.
+- **Produkcja.** Hasła w plikach nie pojawiają się w `docker inspect`, w `docker compose config` ani w zmiennych procesów.
+
+### Uruchomienie na produkcji
+
+1. W pliku `.env` na serwerze ustaw zwykłą konfigurację, bez haseł. `COMPOSE_FILE` sprawia, że każde polecenie `docker compose` używa plików produkcyjnych (na Windows rozdziel je średnikiem):
+
+   ```dotenv
+   COMPOSE_FILE=docker-compose.yaml:docker-compose.prod.yaml
+   APP_PORT=80
+   APP_HTTPS_PORT=443
+   APP_URL=https://spotscout.example.com
+   MAIL_HOST=smtp.example.com
+   MAIL_PORT=587
+   MAIL_ENCRYPTION=starttls
+   MAIL_USERNAME=spotscout@example.com
+   MAIL_FROM_ADDRESS=noreply@example.com
+   ```
+
+2. Hasła ustaw jako zmienne środowiskowe w procesie, który uruchamia Compose. Przykład z Azure Key Vault:
+
+   ```bash
+   export POSTGRES_PASSWORD="$(az keyvault secret show --vault-name <magazyn> --name postgres-password --query value -o tsv)"
+   export MAIL_PASSWORD="$(az keyvault secret show --vault-name <magazyn> --name mail-password --query value -o tsv)"
+   docker compose up --build -d
+   ```
+
+   Inny menedżer sekretów wystarczy podstawić w miejsce polecenia `az`. Jeśli zapisuje hasła w plikach, w sekcji `secrets` zamiast `environment` podaj `file` ze ścieżką.
+
+3. Zarejestruj konto i nadaj mu rolę administratora (patrz [Pierwsze konto administratora](#pierwsze-konto-administratora)).
+
+Polecenia, które nie tworzą kontenerów (`ps`, `logs`, `exec`), nie wymagają ustawionych haseł.
+
+### Zmiana hasła bazy
+
+PostgreSQL zapisuje hasło przy tworzeniu bazy, więc sama zmiana w `.env` nie wystarczy. Dane zostają na miejscu:
+
+1. Zmień hasło w bazie. Polecenie zapyta o nie dwa razy i nie zapisze go w historii terminala ani w logu bazy:
+
+   ```bash
+   docker compose exec db psql -U wdpai_user -d wdpai_db -c '\password'
+   ```
+
+2. Wpisz nowe hasło w `.env`, a na produkcji w menedżerze sekretów, i ustaw zmienne od nowa.
+3. Odtwórz kontenery: `docker compose up -d --force-recreate`. Opcja `--force-recreate` jest potrzebna, bo Compose nie zauważa zmiany wartości sekretu.
+
+Między krokami 1 i 3 strony korzystające z bazy odpowiadają błędem 500.
+
+### Jak to sprawdzić
+
+```bash
+git ls-files | grep -i env                                   # .env.example i kod klasy Environment, bez .env
+git check-ignore -v .env .env.production secrets/db klucz.pem  # reguła z .gitignore dla każdego pliku
+POSTGRES_PASSWORD= docker compose config -q                  # błąd z nazwą brakującej zmiennej
+docker compose ps                                            # db, mailpit i pgadmin-wdpai tylko na 127.0.0.1
+docker compose exec php composer test -- --filter EnvironmentTest
+```
+
+Polecenia działają w bashu (na Windows w Git Bash). Konfigurację produkcyjną można obejrzeć bez uruchamiania. Wynik nie zawiera haseł, tylko ścieżki `/run/secrets/…`:
+
+```bash
+APP_URL=https://spotscout.example.com MAIL_HOST=smtp.example.com MAIL_PORT=587 MAIL_ENCRYPTION=starttls \
+MAIL_USERNAME=test MAIL_FROM_ADDRESS=noreply@example.com \
+docker compose -f docker-compose.yaml -f docker-compose.prod.yaml config
+```
+
+### Weryfikacja konfiguracji
+
+- **Testy jednostkowe.** [EnvironmentTest](tests/Unit/EnvironmentTest.php) ma 22 przypadki. Wprowadziłem do klasy 15 celowych błędów i testy wykryły wszystkie.
+- **Start lokalny.** Nowe środowisko z niezmienionego `.env.example` uruchamia się i działa. Z pustym plikiem `.env` start się zatrzymuje.
+- **Scenariusz produkcyjny (42 sprawdzenia, wszystkie przechodzą).** Osobne środowisko z `docker-compose.prod.yaml`, hasłami ze znakami `$` i `#` i serwerem SMTP z logowaniem:
+  - start bez haseł zatrzymuje się z nazwą zmiennej;
+  - haseł nie ma w `docker inspect`, w zmiennych kontenerów, w `docker compose config` ani w logach;
+  - rejestracja, e-mail przez STARTTLS, nadanie roli administratora, logowanie i zadanie cykliczne działają z hasłami z plików;
+  - nowa baza nie ma kont demo, nie publikuje portu i odrzuca hasło `wdpai_password`;
+  - błędna konfiguracja sekretu (zmienna i plik naraz, zła ścieżka, pusty plik, brak obu) daje stronę 500 bez szczegółów i przyczynę w logu;
+  - zmiana hasła według opisu wyżej zachowuje dane, a stare hasło przestaje działać.
+- **Zmiana hasła lokalnie.** Na środowisku demo, według kroków z sekcji [Zmiana hasła bazy](#zmiana-hasła-bazy): ten sam wolumen i konta, a nowego hasła nie ma w logu bazy.
+- **Regresja.** 25 zestawów testów aplikacji na środowiskach zbudowanych z nowych plików Compose przechodzi bez błędów.
+- **Nazwy zmiennych.** 26 nazw w `.env.example` odpowiada dokładnie zmiennym używanym w plikach Compose.
+- **Historia Gita.** Plik `.env` ani klucze nie występują w historii żadnej gałęzi.
+
+### Ograniczenia konfiguracji
+
+- **Dawne hasła lokalne są w historii.** `wdpai_password` i `spotscout_local_admin` były wartościami domyślnymi do pracy na własnym komputerze. Nie przepisywałem historii, ale nic już ich nie używa, więc traktuj je jako publiczne.
+- **Nie łączyłem projektu z prawdziwym Key Vault.** Scenariusz produkcyjny sprawdziłem ze zmiennymi środowiskowymi, które Compose zamienia na pliki. Polecenie `az` w opisie jest przykładem.
+- **Produkcyjny certyfikat HTTPS trzeba dostarczyć osobno.** Bez niego serwer utworzy certyfikat self-signed (patrz [HTTPS w środowisku lokalnym](#https-w-środowisku-lokalnym)).
+- **Nie zapisuj haseł w `.env` na serwerze.** Katalog projektu jest podmontowany w kontenerach, więc procesy PHP mogłyby odczytać ten plik. Przeglądarka go nie pobierze: serwer odpowiada 403.
 
 ## Import bazy i dane demonstracyjne
 
@@ -2020,7 +2143,7 @@ Daty w danych są stałe, więc każdy import daje identyczny wynik.
 - Tabela `users` zawiera tylko hashe bcrypt jawnego hasła demo. Plik nie zawiera haseł do bazy, kluczy, tokenów ani wartości z `.env`.
 - Ilustracje zostały przygotowane dla projektu, więc nie naruszają praw autorskich osób trzecich.
 - W historii repozytorium żaden plik `.sql` nie zawierał adresu e-mail, hasha hasła ani danych kont.
-- Konta demo mają publicznie znane hasło, dlatego służą wyłącznie do lokalnego uruchomienia i prezentacji. Przy wdrożeniu nie ładuj `database/demo-data.sql` (usuń go z katalogu inicjalizacji bazy) i utwórz administratora według sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora).
+- Konta demo mają publicznie znane hasło, dlatego służą wyłącznie do lokalnego uruchomienia i prezentacji. Konfiguracja produkcyjna ([docker-compose.prod.yaml](docker-compose.prod.yaml)) ich nie ładuje. Utwórz wtedy administratora według sekcji [Pierwsze konto administratora](#pierwsze-konto-administratora).
 
 ### Sprawdzenie eksportu
 
@@ -2961,7 +3084,7 @@ docker compose exec php php bin/check-translations.php
 
 ## Testy jednostkowe
 
-Repozytorium zawiera 254 testy jednostkowe istotnej logiki backendu w 26 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
+Repozytorium zawiera 276 testów jednostkowych istotnej logiki backendu w 27 klasach. Testy korzystają z PHPUnit 12, a każdy obszar ma przypadki poprawne i błędne. Testy nie łączą się z bazą ani siecią i przechodzą w dowolnej kolejności.
 
 ### Uruchomienie
 
@@ -2976,7 +3099,7 @@ docker compose exec php composer test -- --order-by=random       # losowa kolejn
 Oczekiwany wynik:
 
 ```text
-OK (254 tests, 616 assertions)
+OK (276 tests, 657 assertions)
 ```
 
 PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dokładne wersje pakietów zapisuje [composer.lock](composer.lock), więc każdy uruchamia testy z tymi samymi wersjami. Konfiguracja jest w [phpunit.xml.dist](phpunit.xml.dist), a [Dockerfile](docker/php/Dockerfile) instaluje pakiety przy budowaniu obrazu.
@@ -2992,6 +3115,7 @@ PHPUnit jest zależnością deweloperską w [composer.json](composer.json). Dok�
 | Zdjęcia | [ImageFileValidatorTest](tests/Unit/Service/ImageFileValidatorTest.php) (20), [LocalImageStorageTest](tests/Unit/Service/LocalImageStorageTest.php) (19), [AvatarServiceTest](tests/Unit/Service/AvatarServiceTest.php) (3) | JPEG i PNG, dokładnie 5 MB, dokładnie limit pikseli; losowa, niepowtarzalna nazwa także dla `../../evil.jpg`; usunięcie pliku; stary awatar usunięty po zapisie nowej ścieżki; lista plików zapisanych przez aplikację | pusty plik, 5 MB i 1 bajt, skrypt PHP jako `.jpg`, JPEG jako `.php`, PNG jako `.jpg`, GIF, SVG, 30000 × 30000 px; brak plików, 6 zdjęć, plik spoza formularza, nieudane przeniesienie; jeden zły plik usuwa zapisane wcześniej; błąd pliku albo bazy zostawia stary awatar; ścieżki poza katalogiem uploadów są pomijane |
 | Zadanie cykliczne | [CleanupServiceTest](tests/Unit/Service/CleanupServiceTest.php) (7) | usuwa pliki bez odwołań starsze niż doba i zapisuje wynik; kolejność: blokada, zamknięcie przerwanych uruchomień, start, wynik, zwolnienie blokady; podgląd `--dry-run` niczego nie zmienia | trwające uruchomienie: `skipped` bez usuwania; plik, którego nie da się usunąć: `failed`, a pozostałe pliki są usuwane; błąd bazy zapisany jako `failed`; blokada zwolniona, nawet gdy nie da się zapisać wyniku |
 | Wysyłka e-maili | [MailServiceTest](tests/Unit/Service/MailServiceTest.php) (9), [SmtpMailTransportTest](tests/Unit/Service/SmtpMailTransportTest.php) (12), [SmtpSettingsTest](tests/Unit/DTO/SmtpSettingsTest.php) (12) | odbiorca, język i link w wiadomości; HTML i zwykły tekst; STARTTLS przed logowaniem; TLS od początku połączenia | niedostępny serwer, złe hasło, odrzucony nadawca i odbiorca (błąd bez hasła w treści); adres z nową linią odrzucony przed połączeniem; HTML w nazwie użytkownika; błędne zmienne `MAIL_*` i `APP_URL` |
+| Konfiguracja i sekrety | [EnvironmentTest](tests/Unit/EnvironmentTest.php) (22) | zmienna, liczba i numer portu; hasło ze zmiennej i z pliku `_FILE`, z końcem linii i ze spacjami | brak zmiennej albo hasła (błąd z nazwą zmiennej), port `65536`, limit `0`; zmienna i plik naraz (błąd bez hasła w treści), brak pliku, pusty plik |
 | Modele | [UserTest](tests/Unit/Model/UserTest.php) (9), [SpotCategoryTest](tests/Unit/Model/SpotCategoryTest.php) (13), [SpotImageTest](tests/Unit/Model/SpotImageTest.php) (14), [ReportTest](tests/Unit/Model/ReportTest.php) (8), [SpotTest](tests/Unit/Model/SpotTest.php) (5) | role i uprawnienia, wybór kategorii, klucze zdjęć, typy zgłoszeń, niemutowalna kopia spotu | nieznana rola, nieznana kategoria, zły klucz zdjęcia i nieznany typ zgłoszenia |
 | Tłumaczenia | [TranslatorTest](tests/Unit/I18n/TranslatorTest.php) (21), [LocaleTest](tests/Unit/I18n/LocaleTest.php) (8), [LangTest](tests/Unit/View/LangTest.php) (5) | parametry, liczba mnoga (3 formy po polsku, 2 po angielsku), formaty dat, escapowanie | brakujący klucz (zwraca sam klucz i zapisuje wpis w logu), nieobsługiwany język, zła wartość ciasteczka |
 | Bezpieczeństwo widoków | [FormErrorsTest](tests/Unit/View/FormErrorsTest.php) (4), [JsonAndFormatTest](tests/Unit/View/JsonAndFormatTest.php) (4), [ContentSecurityPolicyTest](tests/Unit/ContentSecurityPolicyTest.php) (3) | atrybuty `aria-*` przy błędach, współrzędne, losowy nonce | escapowanie komunikatu; JSON bez znaków `<`, `>`, `&` i `'`; błąd przy niepoprawnym UTF-8; `script-src` bez `'unsafe-inline'` |
@@ -3026,8 +3150,8 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
 
 ### Weryfikacja testów
 
-- **Wynik.** `composer test`: 254 testy, 616 asercji, wszystkie przechodzą w kilka sekund. Najwięcej czasu zajmuje bcrypt w testach haseł.
-- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 254/254.
+- **Wynik.** `composer test`: 276 testów, 657 asercji, wszystkie przechodzą w kilka sekund. Najwięcej czasu zajmuje bcrypt w testach haseł.
+- **Powtarzalność.** Uruchomiłem testy trzy razy w losowej kolejności (różne ziarna) i raz w kolejności odwrotnej. Za każdym razem wynik to 276/276.
 - **Testy wykrywają błędy.** Wprowadziłem do kodu po kolei celowe błędy i po każdym przywróciłem oryginalny plik:
 
   | Celowy błąd | Wynik testów |
@@ -3057,11 +3181,15 @@ Repozytoriów (SQL) i kontrolerów nie testuję jednostkowo, bo to warstwa integ
   | nazwa pliku zdjęcia z formularza zamiast losowej | 2 testy nie przechodzą |
   | zdjęcia zapisane przed błędnym plikiem zostają na dysku | 1 test nie przechodzi |
   | stary awatar usuwany przed zapisem nowej ścieżki w bazie | 2 testy nie przechodzą |
+  | hasło w zmiennej i w pliku naraz dozwolone | 1 test nie przechodzi |
+  | koniec linii z pliku zostaje w haśle | 3 testy nie przechodzą |
+  | pusty plik z hasłem przechodzi | 2 testy nie przechodzą |
+  | port bez górnej granicy 65535 | 1 test nie przechodzi |
 
   Usunięcie warunku `//` z `LocalPath` nie psuje żadnego testu. Ten sam adres odrzuca już sprawdzenie przez `parse_url()` (host w adresie), więc warunek jest zabezpieczeniem nadmiarowym.
 - **Błąd znaleziony przy pisaniu testów.** `Translator::forLocale('de')` wczytywał katalog polski, ale zapamiętywał język `de`, więc `<html lang>` nie zgadzałby się z tekstami. Poprawiłem to: nieobsługiwany język zastępuje domyślny, także w `locale()`. Test `testUnsupportedLanguageFallsBackToTheDefaultCatalogAndLocale` pilnuje, żeby błąd nie wrócił.
-- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPMailer i PHPUnit bez ręcznej instalacji. `composer test` daje tam 254/254.
-- **Jakość kodu.** PHP-CS-Fixer: 0 z 121 plików. `check-code-style`: 0 naruszeń w 188 plikach. `check-duplicates`: 0 powtórzonych bloków w 185 plikach.
+- **Nowe środowisko.** Środowisko zbudowane od zera z nowego Dockerfile, ze świeżym wolumenem `vendor`, ma PHPMailer i PHPUnit bez ręcznej instalacji. `composer test` daje tam 276/276.
+- **Jakość kodu.** PHP-CS-Fixer: 0 z 123 plików. `check-code-style`: 0 naruszeń w 190 plikach. `check-duplicates`: 0 powtórzonych bloków w 187 plikach.
 - **Aplikacja po zmianach.** Na tym samym nowym środowisku test tłumaczeń (97 sprawdzeń stron, walidacji, błędów, powiadomień i e-maili w obu językach) przechodzi w całości, więc poprawka w `Translator` nie zmieniła działania aplikacji.
 
 ## Zadanie cykliczne (CRON)
@@ -3253,7 +3381,7 @@ PHPMailer zastąpił własnego klienta SMTP z wcześniejszej wersji. Tamten nie 
 
 ### Dane serwera ze środowiska
 
-Zmienne `MAIL_*` i `APP_URL` opisuje tabela w sekcji [Zmienne środowiskowe](#zmienne-środowiskowe). Domyślne wartości wskazują Mailpit, więc demo działa bez konfiguracji. Zewnętrzny serwer ustawisz w `.env`, np.:
+Zmienne `MAIL_*` i `APP_URL` opisuje tabela w sekcji [Zmienne środowiskowe](#zmienne-środowiskowe). Lokalne wartości domyślne wskazują Mailpit, więc demo działa bez konfiguracji. Zewnętrzny serwer ustawisz w `.env`, np.:
 
 ```dotenv
 APP_URL=https://spotscout.example.com
@@ -3268,7 +3396,7 @@ MAIL_FROM_NAME=SpotScout
 
 Po zmianie uruchom `docker compose up -d php`. Hasło ze znakami specjalnymi (np. `$`, `#` albo spacja) zapisz w pojedynczym cudzysłowie, inaczej Docker Compose może je zmienić przy odczycie.
 
-- **Hasło nie trafia do repozytorium ani do logu.** Jest tylko w pliku `.env`, którego Git nie śledzi. Komunikaty błędów go nie zawierają, co sprawdzają testy.
+- **Hasło nie trafia do repozytorium ani do logu.** Lokalnie jest w pliku `.env`, którego Git nie śledzi, a na produkcji w [sekrecie](#konfiguracja-i-sekrety). Komunikaty błędów go nie zawierają, co sprawdzają testy.
 - **Hasło nie idzie otwartym tekstem.** Logowanie wymaga `starttls` albo `tls`, a certyfikat serwera musi być zaufany. Bez tego wiadomość nie zostanie wysłana.
 - **Link nie zależy od żądania.** Adres w wiadomości pochodzi z `APP_URL`, a nie z nagłówka `Host`, który może podać każdy. Inaczej ktoś mógłby wysłać cudzemu adresowi wiadomość z linkiem do własnej strony.
 
@@ -3458,7 +3586,7 @@ chore(db): add consolidated SQL export with current schema and safe demo data
 
 - Jedna gałąź i jeden Pull Request na jedną funkcję lub poprawkę.
 - Małe, logiczne commity zamiast jednego zbiorczego.
-- Hasła i klucze tylko w pliku `.env`, który nie trafia do repozytorium (patrz [Zmienne środowiskowe](#zmienne-środowiskowe)).
+- Hasła i klucze tylko w pliku `.env` albo w menedżerze sekretów, nigdy w repozytorium (patrz [Konfiguracja i sekrety](#konfiguracja-i-sekrety)).
 
 Historię zmian scalonych do `main` (jeden wpis na Pull Request) pokazuje polecenie:
 

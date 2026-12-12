@@ -2,14 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Environment;
+
 /**
  * Konfiguracja aplikacji. Plik zwraca tablicę, którą punkty wejścia (public/index.php,
  * bin/*.php) przekazują do konstruktorów klas. Klasy nie czytają konfiguracji same.
  *
- * Dane połączenia z bazą i serwerem pocztowym pochodzą wyłącznie ze zmiennych środowiskowych.
- * Docker Compose ustawia je na podstawie pliku .env (wzór: .env.example). W kodzie nie ma
- * wartości domyślnych, więc brak zmiennej kończy się czytelnym błędem, a nie cichym użyciem
- * hasła zapisanego w repozytorium.
+ * Wartości pochodzą wyłącznie ze zmiennych środowiskowych (App\Environment). Lokalnie ustawia je Docker Compose
+ * na podstawie pliku .env (wzór: .env.example), a na serwerze docker-compose.prod.yaml, gdzie hasła są plikami
+ * /run/secrets/*. W kodzie nie ma wartości domyślnych, więc brak zmiennej kończy się czytelnym błędem,
+ * a nie cichym użyciem hasła zapisanego w repozytorium.
  *
  * @return array{
  *     database: array{host: string, port: int, name: string, user: string, password: string},
@@ -27,63 +29,32 @@ declare(strict_types=1);
  * }
  */
 
-$requireEnv = static function (string $name): string {
-    $value = getenv($name);
-    if (!is_string($value) || $value === '') {
-        throw new RuntimeException(sprintf(
-            'Brak zmiennej środowiskowej %s. Uruchom aplikację przez docker compose albo uzupełnij plik .env.',
-            $name,
-        ));
-    }
-
-    return $value;
-};
-
-$requirePositiveInt = static function (string $name) use ($requireEnv): int {
-    $value = $requireEnv($name);
-    if (!ctype_digit($value) || (int) $value < 1) {
-        throw new RuntimeException(sprintf('Zmienna środowiskowa %s musi być dodatnią liczbą całkowitą.', $name));
-    }
-
-    return (int) $value;
-};
-
-$requirePort = static function (string $name) use ($requireEnv): int {
-    $value = $requireEnv($name);
-    if (!ctype_digit($value) || (int) $value < 1 || (int) $value > 65535) {
-        throw new RuntimeException(sprintf('Zmienna środowiskowa %s musi być numerem portu (1-65535).', $name));
-    }
-
-    return (int) $value;
-};
-
-/** Zmienna, która może być pusta albo nieustawiona (serwer pocztowy bez logowania). */
-$optionalEnv = static fn (string $name): string => (string) getenv($name);
+$env = new Environment(getenv(...));
 
 return [
     'database' => [
-        'host' => $requireEnv('POSTGRES_HOST'),
-        'port' => $requirePort('POSTGRES_INTERNAL_PORT'),
-        'name' => $requireEnv('POSTGRES_DB'),
-        'user' => $requireEnv('POSTGRES_USER'),
-        'password' => $requireEnv('POSTGRES_PASSWORD'),
+        'host' => $env->required('POSTGRES_HOST'),
+        'port' => $env->port('POSTGRES_INTERNAL_PORT'),
+        'name' => $env->required('POSTGRES_DB'),
+        'user' => $env->required('POSTGRES_USER'),
+        'password' => $env->secret('POSTGRES_PASSWORD'),
     ],
     // Publiczny adres aplikacji: początek linków w e-mailach.
-    'appUrl' => $requireEnv('APP_URL'),
-    // Serwer pocztowy (domyślne wartości w docker-compose.yaml: Mailpit). Poprawność sprawdza SmtpSettings.
+    'appUrl' => $env->required('APP_URL'),
+    // Serwer pocztowy (lokalnie domyślnie Mailpit). Poprawność sprawdza SmtpSettings.
     'mail' => [
-        'host' => $requireEnv('MAIL_HOST'),
-        'port' => $requirePort('MAIL_PORT'),
-        'encryption' => $requireEnv('MAIL_ENCRYPTION'),
-        'username' => $optionalEnv('MAIL_USERNAME'),
-        'password' => $optionalEnv('MAIL_PASSWORD'),
-        'fromAddress' => $requireEnv('MAIL_FROM_ADDRESS'),
-        'fromName' => $requireEnv('MAIL_FROM_NAME'),
+        'host' => $env->required('MAIL_HOST'),
+        'port' => $env->port('MAIL_PORT'),
+        'encryption' => $env->required('MAIL_ENCRYPTION'),
+        'username' => $env->optional('MAIL_USERNAME'),
+        'password' => $env->optionalSecret('MAIL_PASSWORD'),
+        'fromAddress' => $env->required('MAIL_FROM_ADDRESS'),
+        'fromName' => $env->required('MAIL_FROM_NAME'),
     ],
     // Limit nieudanych logowań (domyślne wartości w docker-compose.yaml: 5, 20 i 15 minut).
     'loginThrottle' => [
-        'maxFailuresPerAccount' => $requirePositiveInt('LOGIN_MAX_FAILURES_PER_ACCOUNT'),
-        'maxFailuresPerIp' => $requirePositiveInt('LOGIN_MAX_FAILURES_PER_IP'),
-        'windowSeconds' => $requirePositiveInt('LOGIN_FAILURE_WINDOW_MINUTES') * 60,
+        'maxFailuresPerAccount' => $env->positiveInt('LOGIN_MAX_FAILURES_PER_ACCOUNT'),
+        'maxFailuresPerIp' => $env->positiveInt('LOGIN_MAX_FAILURES_PER_IP'),
+        'windowSeconds' => $env->positiveInt('LOGIN_FAILURE_WINDOW_MINUTES') * 60,
     ],
 ];

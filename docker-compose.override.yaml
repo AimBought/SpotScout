@@ -1,0 +1,46 @@
+# Środowisko lokalne. `docker compose up` dołącza ten plik automatycznie do docker-compose.yaml.
+# Hasła pochodzą z pliku .env (wzór: .env.example). Bez nich Compose nie wystartuje i poda nazwę zmiennej.
+# Porty narzędzi są dostępne tylko z tego komputera (127.0.0.1), a nie z całej sieci.
+
+x-local-php-environment: &local-php-environment
+  POSTGRES_PASSWORD: &postgres-password ${POSTGRES_PASSWORD:?ustaw hasło do bazy w pliku .env (wzór .env.example)}
+  # Publiczny adres aplikacji: początek linków w e-mailach.
+  APP_URL: ${APP_URL:-https://localhost:${APP_HTTPS_PORT:-8443}}
+  # Serwer pocztowy. Domyślnie Mailpit: bez szyfrowania i logowania, wiadomości nie wychodzą do internetu.
+  MAIL_HOST: ${MAIL_HOST:-mailpit}
+  MAIL_PORT: ${MAIL_PORT:-1025}
+  MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@spotscout.local}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-SpotScout}
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_PASSWORD: *postgres-password
+
+  php:
+    environment: *local-php-environment
+
+  scheduler:
+    environment: *local-php-environment
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    networks:
+      - pg-network
+
+  pgadmin-wdpai:
+    image: dpage/pgadmin4:9.19.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?ustaw hasło do pgAdmin w pliku .env (wzór .env.example)}
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    networks:
+      - pg-network

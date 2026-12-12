@@ -1,4 +1,13 @@
+# Konfiguracja i sekrety: w repozytorium jest tylko wzór bez prawdziwych haseł.
 .env
+.env.*
+!.env.example
+/secrets/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
 .idea/
 .vscode/
 .DS_Store
