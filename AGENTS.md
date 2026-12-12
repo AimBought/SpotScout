@@ -10,6 +10,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - `public/css/` – arkusze stylów oparte na zmiennych CSS (`tokens.css`), Flexbox i Grid.
 - `public/js/` – skrypty stron (moduły ES), części wspólne w `public/js/modules/`.
 - `src/Routing.php` – dopasowanie tras i uruchamianie kontrolerów.
+- `config.php` i `src/Environment.php` – konfiguracja ze zmiennych środowiskowych i plików z hasłami.
+- `docker-compose.yaml` – usługi wspólne. `docker-compose.override.yaml` – środowisko lokalne (dołączane automatycznie),
+  `docker-compose.prod.yaml` – produkcja.
 - `src/` – kod PHP według PSR-4: katalog odpowiada przestrzeni nazw (`src/Controller/` to `App\Controller`).
   - `src/Controller/` – kontrolery dziedziczące po `AppController`.
   - `src/Service/` – logika aplikacji (sesja, moderacja, zapis plików, poczta).
@@ -36,7 +39,7 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
   ani siecią: zależności zastępują atrapy interfejsów (`createStub`, `createMock`).
 
 ## Uruchamianie i weryfikacja
-- Start środowiska: `docker compose up --build -d`
+- Start środowiska: `docker compose up --build -d` (wymaga pliku `.env`, wzór: `.env.example`)
 - Aplikacja dostępna pod adresem: `http://localhost:8080`
 - Aktualizacja mapy klas: `docker compose exec php composer dump-autoload`
 - Instalacja pakietów (PHPMailer, PHPUnit) po pobraniu zmian: `docker compose exec php composer install`
@@ -54,6 +57,9 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 
 ## Bezpieczeństwo
 - Nie odczytuj ani nie commituj plików `.env` zawierających sekrety.
+- Nie wpisuj haseł, tokenów ani kluczy w kodzie ani plikach Compose, także jako wartości domyślnych. Hasło w Compose
+  zapisuj jako `${NAZWA:?komunikat}`, a w `config.php` czytaj przez `Environment::secret()` (obsługuje też `NAZWA_FILE`).
+- Nową zmienną dodaj do `.env.example` (hasło jako `zmien_to_haslo`), plików Compose i tabeli zmiennych w README.
 - Plik od użytkownika zapisuj tylko przez `ImageStorageInterface`: reguły (rozmiar, typ MIME, rozszerzenie, wymiary)
   są w `src/Service/ImageFileValidator.php`, plik trafia do `public/uploads/`, a do bazy wyłącznie jego ścieżka.
 - Nie wykonuj destrukcyjnych poleceń w terminalu bez potwierdzenia przez użytkownika.
