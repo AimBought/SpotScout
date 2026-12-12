@@ -54,5 +54,7 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 
 ## Bezpieczeństwo
 - Nie odczytuj ani nie commituj plików `.env` zawierających sekrety.
+- Plik od użytkownika zapisuj tylko przez `ImageStorageInterface`: reguły (rozmiar, typ MIME, rozszerzenie, wymiary)
+  są w `src/Service/ImageFileValidator.php`, plik trafia do `public/uploads/`, a do bazy wyłącznie jego ścieżka.
 - Nie wykonuj destrukcyjnych poleceń w terminalu bez potwierdzenia przez użytkownika.
 - Nie zmieniaj automatycznie wygenerowanych plików w katalogu `vendor/`.
