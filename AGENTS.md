@@ -23,6 +23,7 @@ SpotScout – platforma dla fotografów i filmowców do odkrywania lokacji. Pros
 - `tests/` – testy jednostkowe PHPUnit (`App\Tests`): `tests/Unit/` odpowiada katalogom w `src/`, pomocnicy w `tests/Support/`.
 - `bin/` – skrypty CLI, w tym kontrola jakości kodu i zadanie cykliczne `cleanup.php`.
 - `docker/cron/` – start usługi `scheduler` (crond uruchamia `bin/cleanup.php` według `CLEANUP_SCHEDULE`).
+- `docs/` – dokumentacja szczegółowa w plikach Markdown, do których odsyła README, oraz zrzuty ekranu.
 
 ## Zasady pracy
 - Zachowuj `declare(strict_types=1)` we wszystkich nowych plikach PHP.
