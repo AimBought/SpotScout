@@ -1,7 +1,7 @@
 # Część wspólna wszystkich środowisk. Sama nie wystarcza do startu: nie ma tu haseł ani ich wartości domyślnych.
 #   Lokalnie:  docker compose up            (dołącza automatycznie docker-compose.override.yaml)
 #   Produkcja: docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up
-# Opis: README, sekcja "Konfiguracja i sekrety".
+# Opis: docs/konfiguracja.md.
 
 # Zmienne środowiskowe kodu PHP, wspólne dla aplikacji (php) i zadania cyklicznego (scheduler).
 x-php-environment: &php-environment
