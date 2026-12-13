@@ -3,7 +3,7 @@
 #   - hasła trafiają do kontenerów jako pliki /run/secrets/*, a nie jako zmienne środowiskowe,
 #   - adres aplikacji i serwer pocztowy nie mają wartości domyślnych,
 #   - nie ma pgAdmin, Mailpit, portu bazy na zewnątrz ani kont demonstracyjnych.
-# Opis: README, sekcja "Konfiguracja i sekrety".
+# Opis: docs/konfiguracja.md.
 
 x-prod-php-environment: &prod-php-environment
   # Aplikacja czyta hasło z pliku wskazanego przez zmienną z końcówką _FILE (App\Environment::secret()).
